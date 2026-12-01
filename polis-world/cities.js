@@ -167,10 +167,11 @@ export function cityColumn(plan, x, z, put) {
   if (plan.houseZone && !plan.houseZone(u, v)) { put(gy - 1, B.sand); return gy; }
   // Streets: a main avenue every 160 blocks (80 m) both ways, side streets every 40.
   const AV = 160, ST = 40, uu = ((u % AV) + AV) % AV, vv = ((v % AV) + AV) % AV;
-  const avenue = uu < 12 || vv < 12, su = ((u % ST) + ST) % ST, sv = ((v % ST) + ST) % ST, street = su < 6 || sv < 6;
+  const avenue = uu < 6 || vv < 6,   // (as wide as the streets, so no house is cut in half; paved better, with lamps)
+    su = ((u % ST) + ST) % ST, sv = ((v % ST) + ST) % ST, street = su < 6 || sv < 6;
   const outer = Math.max(0, Math.min(1, (d / R - 0.5) / 0.38));   // 0 in the middle of town, 1 out by the walls
   if (avenue || street) {
-    put(gy - 1, !avenue && outer > 0.5 ? (S.road === B.dirt ? B.dirt : B.gravel) : S.road);
+    put(gy - 1, avenue ? S.plaza : outer > 0.5 ? (S.road === B.dirt ? B.dirt : B.gravel) : S.road);
     // Lamps along the avenues, every 24 blocks.
     if (avenue && (uu === 1 || vv === 1) && ((uu === 1 ? v : u) % 24 + 24) % 24 === 0) { put(gy, B.fence); put(gy + 1, B.fence); put(gy + 2, B.lamp); }
     return gy;
