@@ -8,16 +8,36 @@
 // doesn't need to know the difference.
 
 import { BLOCKS, IS_SOLID, BLOCKS_SKY, GLOW, IS_WATER, IS_CROSS } from './engine.js';
-import { SIZE, H, SL, CS, MAPS, genChunk, column } from './geo.js';
+import { SIZE, H, SL, CS, BPM, MAPS, genChunk, column, sectionize } from './geo.js';
 
 export { SIZE, H, SL, CS };
+/// One block of a chunk (lx, lz 0 … 15).
+export function cget(c, lx, y, lz) {
+  if (y < 0) return 20;
+  const sec = c.secs[y >> 4];
+  return typeof sec === 'number' ? sec : sec === undefined ? 0 : sec[(((y & 15) * CS) + lz) * CS + lx];
+}
+export function cset(c, lx, y, lz, b) {
+  const sy = y >> 4;
+  if (sy >= H >> 4) return;
+  let sec = c.secs[sy];
+  if (typeof sec === 'number' || sec === undefined) {
+    const v = sec || 0;
+    if (v === b) return;
+    sec = new Uint8Array(4096);
+    if (v) sec.fill(v);
+    while (c.secs.length < sy) c.secs.push(0);
+    c.secs[sy] = sec;
+  }
+  sec[(((y & 15) * CS) + lz) * CS + lx] = b;
+}
 export const SKY_FALLOFF = [1, 0.84, 0.68, 0.53, 0.40, 0.29, 0.16];
 
 export class ChunkWorld {
   /// `map` is a key of MAPS; `edits` a Map of block index → block (the save).
   constructor(mapId, edits = new Map()) {
     this.mapId = mapId; this.map = MAPS[mapId];
-    this.n = SIZE; this.H = H; this.SL = SL; this.lightScale = 2;   // (torchlight reaches as far in metres as before)
+    this.n = SIZE; this.H = H; this.SL = SL; this.lightScale = BPM;   // (torchlight reaches as far in metres as before)
     this.chunks = new Map();          // "cx,cz" → { cells, tops, bio, used }
     this.edits = new Map();           // "cx,cz" → Map(index → block)
     this.lights = new Map();          // "cx,cz" → Set of glowing block indexes
@@ -45,13 +65,15 @@ export class ChunkWorld {
   allEdits() { const out = new Map(); for (const m of this.edits.values()) for (const [i, b] of m) out.set(i, b); return out; }
 
   // ---- chunks ----
+  // A chunk keeps its blocks in sections 16 blocks high. A section that is all one block (all air, all stone, all
+  // water: most of them) is kept as just that number; the rest as 16 × 16 × 16 bytes.
   /// The chunk at (cx, cz), made now if need be.
   chunk(cx, cz) {
     const ck = cx * 100003 + cz;
     if (ck === this._lastK) return this._last;
     const k = this.key(cx, cz);
     let c = this.chunks.get(k);
-    if (!c) c = this.accept(genChunk(this.map, cx, cz));
+    if (!c) c = this.accept(sectionize(genChunk(this.map, cx, cz)));
     c.used = this.clock;
     this._last = c; this._lastK = ck;
     return c;
@@ -67,36 +89,39 @@ export class ChunkWorld {
     this.pending.delete(k);
     const x0 = c.cx * CS, z0 = c.cz * CS, n = this.n;
     const ed = this.edits.get(k);
-    if (ed) { let top = 0; for (const i of ed.keys()) top = Math.max(top, this.unidx(i)[1]); this.grow(c, top); }
-    if (ed) for (const [i, b] of ed) {
-      const [x, y, z] = this.unidx(i), lx = x - x0, lz = z - z0;
-      c.cells[(y * CS + lz) * CS + lx] = b;
-    }
-    // Lights, and the tops of columns (with the edits in).
-    let lights = null;
-    for (let i = 0; i < c.cells.length; i++) {
-      const b = c.cells[i];
-      if (b && GLOW[b] > 0) {
-        const lx = i % CS, lz = Math.floor(i / CS) % CS, y = Math.floor(i / (CS * CS));
-        (lights ??= new Set()).add((y * n + z0 + lz) * n + x0 + lx);
+    if (ed) for (const [i, b] of ed) { const [x, y, z] = this.unidx(i); cset(c, x - x0, y, z - z0, b); }
+    // Lights, the highest block, and the lowest place anyone has changed (for meshing only what can be seen).
+    let lights = null, maxY = 0;
+    for (let sy = 0; sy < c.secs.length; sy++) {
+      const sec = c.secs[sy];
+      if (sec === 0 || sec === undefined) continue;
+      maxY = sy * 16 + 15;
+      if (typeof sec === 'number') continue;
+      let top = -1;
+      for (let i = 0; i < 4096; i++) {
+        const b = sec[i];
+        if (!b) continue;
+        top = i >> 8;
+        if (GLOW[b] > 0) (lights ??= new Set()).add(((sy * 16 + (i >> 8)) * n + z0 + ((i >> 4) & 15)) * n + x0 + (i & 15));
       }
+      maxY = sy * 16 + top;
     }
     if (lights) this.lights.set(k, lights);
-    // The highest block in the chunk, and the lowest place anyone has changed (for meshing only what can be seen).
-    let maxY = 0;
-    for (let i = c.cells.length - 1; i >= 0; i--) if (c.cells[i]) { maxY = Math.floor(i / (CS * CS)); break; }
     c.maxY = maxY;
     c.lowEdit = H;
     if (ed) for (const i of ed.keys()) c.lowEdit = Math.min(c.lowEdit, this.unidx(i)[1]);
     for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) c.tops[lz * CS + lx] = this.scanTopIn(c, lx, lz);
     return c;
   }
-  /// Makes room in a chunk for blocks up to height y (chunks only keep the layers they use).
-  grow(c, y) {
-    if ((y + 1) * CS * CS <= c.cells.length) return;
-    const n = new Uint8Array(H * CS * CS); n.set(c.cells); c.cells = n;
+  scanTopIn(c, lx, lz) {
+    for (let sy = c.secs.length - 1; sy >= 0; sy--) {
+      const sec = c.secs[sy];
+      if (sec === 0 || sec === undefined) continue;
+      if (typeof sec === 'number') { if (BLOCKS_SKY[sec]) return sy * 16 + 16; continue; }
+      for (let y = 15; y >= 0; y--) if (BLOCKS_SKY[sec[(y * CS + lz) * CS + lx]]) return sy * 16 + y + 1;
+    }
+    return 0;
   }
-  scanTopIn(c, lx, lz) { for (let y = Math.min(H, c.cells.length / (CS * CS)) - 1; y >= 0; y--) if (BLOCKS_SKY[c.cells[(y * CS + lz) * CS + lx]]) return y + 1; return 0; }
   /// Ask the workers for the chunks around (x, z) that aren't made yet, nearest first.
   request(list) {
     if (!this.workers.length) return false;
@@ -104,7 +129,7 @@ export class ChunkWorld {
     for (const [cx, cz] of list) {
       const k = this.key(cx, cz);
       if (this.chunks.has(k) || this.pending.has(k)) continue;
-      if (this.pending.size > 48) break;
+      if (this.pending.size > 64) break;
       this.pending.set(k, true);
       this.workers[w++ % this.workers.length].postMessage({ map: this.mapId, cx, cz });
     }
@@ -141,26 +166,25 @@ export class ChunkWorld {
   get(x, y, z) {
     if (y < 0) return 20;
     if (y >= H || x < 0 || z < 0 || x >= this.n || z >= this.n) return 0;
-    const c = this.chunk(Math.floor(x / CS), Math.floor(z / CS));
-    return c.cells[(y * CS + (z & 15)) * CS + (x & 15)] | 0;
+    const c = this.chunk(Math.floor(x / CS), Math.floor(z / CS)), sec = c.secs[y >> 4];
+    return typeof sec === 'number' ? sec : sec === undefined ? 0 : sec[(((y & 15) * CS) + (z & 15)) * CS + (x & 15)];
   }
   /// Like get, but never makes a chunk: unknown places read as `fallback`.
   peek(x, y, z, fallback = 0) {
     if (y < 0) return 20;
     if (y >= H || x < 0 || z < 0 || x >= this.n || z >= this.n) return 0;
     const c = this.chunks.get(this.key(Math.floor(x / CS), Math.floor(z / CS)));
-    return c ? c.cells[(y * CS + (z & 15)) * CS + (x & 15)] | 0 : fallback;
+    return c ? cget(c, x & 15, y, z & 15) : fallback;
   }
   solid(x, y, z) { return IS_SOLID[this.get(x, y, z)] === 1; }
   set(x, y, z, b) {
     if (!this.inb(x, z) || y < 0 || y >= H) return;
     const cx = Math.floor(x / CS), cz = Math.floor(z / CS), c = this.chunk(cx, cz), lx = x & 15, lz = z & 15;
-    if (b) this.grow(c, y);
-    const ci = (y * CS + lz) * CS + lx, old = c.cells[ci] | 0;
+    const old = cget(c, lx, y, lz);
     if (old === b) return;
     const i = this.idx(x, y, z), k = this.key(cx, cz);
     if (GLOW[old] > 0) this.lights.get(k)?.delete(i);
-    if (ci < c.cells.length) c.cells[ci] = b;
+    cset(c, lx, y, lz, b);
     if (GLOW[b] > 0) { if (!this.lights.has(k)) this.lights.set(k, new Set()); this.lights.get(k).add(i); }
     const ti = lz * CS + lx;
     if (BLOCKS_SKY[b] && y + 1 > c.tops[ti]) c.tops[ti] = y + 1;
@@ -178,9 +202,9 @@ export class ChunkWorld {
       lo = Math.min(lo, c.lowEdit - 1);
       for (let i = 0; i < CS * CS; i++) {
         // (the ground under the top: water tops sit on the bed, so this reaches the sea floor too)
-        const t = c.tops[i];
-        let y = t - 1;
-        while (y > 0 && c.cells[(y * CS + (i >> 4)) * CS + (i & 15)] && !IS_SOLID[c.cells[(y * CS + (i >> 4)) * CS + (i & 15)]]) y--;
+        let y = c.tops[i] - 1;
+        const lx = i & 15, lz = i >> 4;
+        for (let b = cget(c, lx, y, lz); y > 0 && b && !IS_SOLID[b]; b = cget(c, lx, --y, lz)) { /* down through water and plants */ }
         if (y - 1 < lo) lo = y - 1;
       }
     }
@@ -192,8 +216,8 @@ export class ChunkWorld {
   groundY(x, z, below = H - 1) {
     if (!this.inb(x, z)) return 0;
     const c = this.chunk(Math.floor(x / CS), Math.floor(z / CS)), lx = x & 15, lz = z & 15;
-    for (let y = Math.min(below, H - 1); y >= 0; y--) {
-      const b = c.cells[(y * CS + lz) * CS + lx];
+    for (let y = Math.min(below, H - 1, c.maxY + 1); y >= 0; y--) {
+      const b = cget(c, lx, y, lz);
       if (IS_SOLID[b]) return b === 34 || BLOCKS[b].gate ? y + 1.5 : (BLOCKS[b].shape === 'bed' ? y + 0.56 : y + 1);
     }
     return 0;

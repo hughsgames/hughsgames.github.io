@@ -16,6 +16,10 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { SKY_GLSL, CLOUD_GLSL, PANO_GLSL, HASH_GLSL } from './shaders.js';
 
+/// Metres per world unit (Polis World 2's blocks are a quarter of a metre): the clouds stay 160 m up.
+let UNIT_M = 1;
+export function setWorldUnit(m) { UNIT_M = m; }
+
 export const QUALITY = {
   fast: { name: 'Fast', post: false, maxDpr: 1.25, msaa: 0, shadow: 1024, shadowR: 36, shadowEvery: 2, rays: 0, raysScale: 0, ssr: false, pano: 0, panoRows: 0, bevel: false, normals: false, minScale: 1 },
   balanced: { name: 'Balanced', post: true, maxDpr: 1.5, msaa: 0, shadow: 2048, shadowR: 48, shadowEvery: 2, rays: 10, raysScale: 0.25, ssr: false, pano: 512, panoRows: 32, bevel: true, normals: true, minScale: 0.6 },
@@ -398,7 +402,7 @@ export function createGraphics(renderer, { shared, sun }) {
   const invProj = new THREE.Matrix4();
   function renderPano(camera) {
     if (!panoRT) return;
-    panoMat.uniforms.uCam.value.copy(camera.position);
+    panoMat.uniforms.uCam.value.copy(camera.position).multiplyScalar(UNIT_M);   // (the clouds are worked out in metres)
     panoMat.uniforms.uFrame.value = frame % 64;
     const rows = panoFull ? panoRT.height : Q.panoRows;
     panoRT.scissor.set(0, panoRow, panoRT.width, Math.min(rows, panoRT.height - panoRow));

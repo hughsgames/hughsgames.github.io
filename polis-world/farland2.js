@@ -10,8 +10,8 @@ export function createFarLand2({ mapId, scene, holeNear }) {
   const worker = new Worker(new URL('./chunkworker.js', import.meta.url), { type: 'module' });
   const center = new THREE.Vector3();
   const levels = [
-    { step: 8, n: 320, hole: holeNear, mesh: null, at: null, busy: false },
-    { step: 64, n: 200, hole: 8 * 320 * 0.42, mesh: null, at: null, busy: false },
+    { step: 16, n: 320, hole: holeNear, mesh: null, at: null, busy: false },
+    { step: 128, n: 200, hole: 16 * 320 * 0.42, mesh: null, at: null, busy: false },
   ];
   const group = new THREE.Group();
   scene.add(group);
@@ -36,7 +36,8 @@ export function createFarLand2({ mapId, scene, holeNear }) {
     const n = r.n, geo = new THREE.BufferGeometry(), pos = new Float32Array((n + 1) * (n + 1) * 3), col = new Float32Array((n + 1) * (n + 1) * 3);
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
       const k = j * (n + 1) + i;
-      pos[k * 3] = r.x0 + i * r.step; pos[k * 3 + 1] = r.h[k]; pos[k * 3 + 2] = r.z0 + j * r.step;
+      // (the near sheet sits a little under the real ground, so where both are drawn the blocks win)
+      pos[k * 3] = r.x0 + i * r.step; pos[k * 3 + 1] = r.h[k] - (lv === levels[0] ? 1.5 : 0); pos[k * 3 + 2] = r.z0 + j * r.step;
       // (sRGB bytes to the linear light the shaders work in)
       col[k * 3] = Math.pow(r.col[k * 3] / 255, 2.2); col[k * 3 + 1] = Math.pow(r.col[k * 3 + 1] / 255, 2.2); col[k * 3 + 2] = Math.pow(r.col[k * 3 + 2] / 255, 2.2);
     }
@@ -58,7 +59,7 @@ export function createFarLand2({ mapId, scene, holeNear }) {
     group.add(lv.mesh);
   };
   return {
-    group,
+    group, levels,
     /// Each frame: re-centre the sheets once you've walked far enough from where they were made.
     update(px, pz) {
       center.set(px, 0, pz);
@@ -71,6 +72,8 @@ export function createFarLand2({ mapId, scene, holeNear }) {
         worker.postMessage({ kind: 'far', map: mapId, id: ++id, x0, z0, step: lv.step, n: lv.n });
       }
     },
+    /// How far round you the real blocks are drawn (the near sheet is cut away inside that).
+    setHole(r) { levels[0].mat.userData.hole.value = r; },
     dispose() { worker.terminate(); scene.remove(group); },
   };
 }

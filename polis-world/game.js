@@ -2,7 +2,7 @@ import { huntingTarget, clearHuntPath } from './ecology.js';
 // Polis World (computer version): the game itself.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { H, WL, CS, T, BLOCKS, IS_CUBE, IS_SOLID, IS_CROSS, IS_CUT, GLOW, WATER, FALLING, IS_WATER, IS_WATERY, WATER_AMT, World, buildAtlas, paintAtlas, atlasTextures, tileUV, tileSheet, shared, blockMaterial, setBlockQuality, waterMaterial, meshChunk, makeSky, setSkyQuality, waterHeight, surfaceTable, normalAtlas } from './engine.js';
-import { createGraphics, QUALITY, installRoundBoxes, boxUvs } from './graphics.js';
+import { createGraphics, QUALITY, installRoundBoxes, boxUvs , setWorldUnit } from './graphics.js';
 import { createFarLand } from './farland.js';
 import { ITEM, SPEED, toolDamage, LOGS, RECIPES, Inventory } from './items.js';
 import { createDesigner, scrollPanel } from './designer.js';
@@ -35,9 +35,10 @@ const sound = new Sound();
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'polis-world-2';            // Polis World 2: the four big maps
 const OLD_SAVE_KEY = 'polis-world-web-1';    // the first world: never touched, and can be downloaded from the launch page
-// Polis World 2: a block is half a metre, so people are 3.6 blocks tall, and everything about how they move is measured
+// Polis World 2: a block is a quarter of a metre, so people are 7 blocks tall, and everything about how they move is measured
 // in blocks (U per metre). Bodies are built at the old size and drawn U times bigger.
-const U = 2;
+const U = 4;
+setWorldUnit(1 / U);
 // Bumped when the world itself changes (2: whole cities). Old saves keep everything, except changes inside the new cities.
 const WORLD_VERSION = 15;   // 15: the World Bank, in the middle of the map south of Babylon · 14: Hugh's megajungle on the north-east plateau (nothing rebuilt: what you built there stays) · 13: Florence rebuilt bigger, with Leonardo's working machines · 12: Florence, Leonardo's city, north of Rome · 11: the ruins of Liangzhu, the jade city, added south of the Yangtze   // 5: Olympia · 6: the Great Wall reaches round China · 7: Rome rebuilt around a full-size Colosseum · 8: Giza rebuilt at full size, with the tomb inside the Great Pyramid · 9: the tomb's passages made walkable and moved inside the stone · 10: a stair you can climb to the pyramid's door, and the Sphinx moved east with a chamber under it
 const LOG_LEAVES = { 7: 8, 9: 10, 11: 12, 24: 25, 124: 125, 126: 127, 128: 129, 130: 131, 132: 133, 157: 158 };   // every kind of trunk, and its own leaves
@@ -68,7 +69,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 6000);   // far enough to see the far land and the open sea
+const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 26000);   // far enough to see the far land (6 km of quarter-metre blocks) and the open sea
 scene.fog = new THREE.Fog(0x9cc4ee, 60, 150);
 const hemi = new THREE.HemisphereLight(0xbfd8ff, 0x6b5a45, 1.2);
 scene.add(hemi);
@@ -126,7 +127,7 @@ const P = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: -0.25, ground:
 // ---------- chunks ----------
 const chunks = new Map();          // "cx,cz" → THREE.Group
 const dirty = new Set();
-let viewChunks = 10;   // (half-metre blocks: 10 chunks is 80 m)
+let viewChunks = 14;   // (quarter-metre blocks: 14 chunks is 56 m; the far land does the rest)
 function chunkKey(cx, cz) { return cx + ',' + cz; }
 function buildChunk(cx, cz) {
   const k = chunkKey(cx, cz);
@@ -169,6 +170,9 @@ function streamChunks(budgetMs) {
   ask.sort((a, b) => a[2] - b[2]);
   world.request(ask);
   want.sort((a, b) => a[2] - b[2]);
+  // The far land fills in everything past the nearest chunk not drawn yet (so the sky never shows through a gap).
+  // (a chunk's nearest corner is 0.71 of a chunk nearer than its middle; past viewChunks nothing is drawn)
+  if (far2) far2.setHole(Math.max(CS, (Math.min(want.length ? want[0][2] : 1e9, viewChunks + 0.03) - 0.72) * CS));
   for (const [cx, cz] of want) {
     if (!(world.has(cx, cz) && world.has(cx + 1, cz) && world.has(cx - 1, cz) && world.has(cx, cz + 1) && world.has(cx, cz - 1))) continue;
     buildChunk(cx, cz);
@@ -518,7 +522,7 @@ function aimFrom(sx, sy) {
   else ray.setFromCamera(new THREE.Vector2((sx / innerWidth) * 2 - 1, -(sy / innerHeight) * 2 + 1), camera);
   const o = ray.ray.origin, d = ray.ray.direction;
   const eye = new THREE.Vector3(P.x, P.y + 1.6 * U, P.z);
-  const reach = 5.6 * U;   // (as far as before in metres: 11 half-metre blocks)
+  const reach = 5.6 * U;   // (as far as before in metres)
   // Step through the grid (a voxel ray march).
   let x = Math.floor(o.x), y = Math.floor(o.y), z = Math.floor(o.z);
   const sx2 = Math.sign(d.x), sy2 = Math.sign(d.y), sz2 = Math.sign(d.z);
@@ -569,7 +573,8 @@ function startBreak(t) {
   if (info.hard < 0) { message(`${info.name} can't be broken`); return; }
   if (breaking && breaking.x === t.x && breaking.y === t.y && breaking.z === t.z) return;
   const tool = heldTool();
-  let time = info.hard;
+  // Polis World 2: a block is a quarter of a metre, so it comes away much faster than the old metre blocks did.
+  let time = info.hard / 6;
   // A gem tool is quicker still at the job its gem suits: diamond on stone, emerald on wood,
   // amethyst on soil and sand, black opal as a blade.
   if (tool && tool.tool === info.tool) time /= SPEED[tool.tier] * (tool.best ? 1.6 : 1);
@@ -3081,7 +3086,7 @@ function updateCamera(dt) {
   if (shake > 0) { shake = Math.max(0, shake - dt); const s = shake * 0.3; camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; }
   sky.position.copy(camera.position);
 }
-let camCur = 5.5 * 2;
+let camCur = 5.5 * U;
 
 // ---------- day and night ----------
 let localLight = 1, localT = 0;
@@ -3235,7 +3240,7 @@ function updateDaylight(dt) {
   else { scene.fog.near = viewChunks * CS * 0.66; scene.fog.far = viewChunks * CS * 1.06; shared.uFogMode.value = 0; }
   shared.uFogNear.value = scene.fog.near; shared.uFogFar.value = scene.fog.far; shared.uFogFlat.value.copy(scene.fog.color);
   if (farland && shared.uFogMode.value === 0) { shared.uFogNear.value = 1400; shared.uFogFar.value = 3600; scene.fog.near = 200; scene.fog.far = 1600; }
-  if (far2 && shared.uFogMode.value === 0) { shared.uFogNear.value = 2800; shared.uFogFar.value = 9000; scene.fog.near = 900; scene.fog.far = 11000; }
+  if (far2 && shared.uFogMode.value === 0) { shared.uFogNear.value = 5600; shared.uFogFar.value = 18000; scene.fog.near = 1800; scene.fog.far = 22000; }
   if (farland) farland.update();
   $('underwater').hidden = !under;
   shared.uTime.value += dt;
@@ -5081,7 +5086,7 @@ async function boot() {
 /// Where your home is: you start here, your animals live here, and Home on the compass points here.
 function makeCamp(home) {
   const [x, z] = home.map(Math.round);
-  return { spawn: [x, z], door: [x, z + 8], pen: [x + 10, z - 6, x + 22, z + 6] };
+  return { spawn: [x, z], door: [x, z + 4 * U], pen: [x + 5 * U, z - 3 * U, x + 11 * U, z + 3 * U] };
 }
 function start() {
   // Polis World 2: the world comes from your save (or a friend's), or from the land and home you just picked.
@@ -5142,7 +5147,7 @@ function start() {
   // Build the chunks right around you before showing the world.
   setLoading('Drawing the land…', 0.92);
   // Make the land right round you now (it's only a few chunks), so you never start standing on nothing.
-  { const pcx = Math.floor(P.x / CS), pcz = Math.floor(P.z / CS); for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) world.chunk(pcx + dx, pcz + dz); }
+  { const pcx = Math.floor(P.x / CS), pcz = Math.floor(P.z / CS); for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) world.chunk(pcx + dx, pcz + dz); }
   streamChunks(500);
   G.started = true;
   $('loading').hidden = true;
@@ -5274,5 +5279,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
 boot();
