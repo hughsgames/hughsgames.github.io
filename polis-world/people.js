@@ -163,6 +163,8 @@ export function boxModel(boxes) {
 const W = 0x7a5232, DW = 0x5a3a22, IRON = 0x8a8f96, STONE = 0xc9c2b0, CLAY = 0xb5643a, GOLD = 0xe0b84a, LEAF = 0x4f8a3a;
 // Tools sit in the right hand: the hand is at (0, -0.66, 0) from the shoulder; +z points forward when the arm hangs down.
 export const TOOLS = {
+  // A woodcutter's axe: a long handle and a broad iron blade.
+  axe: [[-0.03, -0.7, -0.03, 0.03, -0.66, 0.55, W], [-0.025, -0.62, 0.38, 0.025, -0.52, 0.56, IRON], [-0.025, -0.84, 0.4, 0.025, -0.62, 0.52, IRON]],
   hammer: [[-0.03, -0.7, -0.03, 0.03, -0.66, 0.42, W], [-0.07, -0.74, 0.36, 0.07, -0.6, 0.5, IRON]],
   pick: [[-0.03, -0.7, -0.03, 0.03, -0.66, 0.5, W], [-0.04, -0.86, 0.44, 0.04, -0.5, 0.52, IRON]],
   chisel: [[-0.025, -0.7, 0, 0.025, -0.66, 0.26, IRON]],
@@ -176,7 +178,7 @@ export const TOOLS = {
   rod: [[-0.02, -0.7, -0.1, 0.02, -0.66, 1.9, DW]],
 };
 // How each tool is tipped in the hand (radians, toward the ground): a hoe points down at the soil, a rod up at the sky.
-const GRIP = { hoe: 1.15, sickle: 0.9, pick: 0.5, hammer: 0.35, chisel: 0.4, brush: 0.2, oar: 1.0, rod: -0.5, pipe: 1.5, tablet: 0, scroll: 0 };
+const GRIP = { axe: 0.35, hoe: 1.15, sickle: 0.9, pick: 0.5, hammer: 0.35, chisel: 0.4, brush: 0.2, oar: 1.0, rod: -0.5, pipe: 1.5, tablet: 0, scroll: 0 };
 const HAND = -0.68;
 /// The model of a tool, as it sits in the right hand (in the shoulder's frame).
 // The game can give the townspeople the very same tool models you hold (made from the item pictures in icons.js).

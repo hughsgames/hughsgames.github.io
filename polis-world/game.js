@@ -27,7 +27,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '1 Dec 2026 · Polis World 2 (test 7)';
+const BUILD = '1 Dec 2026 · Polis World 2 (test 8)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -38,6 +38,7 @@ const OLD_SAVE_KEY = 'polis-world-web-1';    // the first world: never touched, 
 // Polis World 2: a block is a quarter of a metre, so people are 7 blocks tall, and everything about how they move is measured
 // in blocks (U per metre). Bodies are built at the old size and drawn U times bigger.
 const U = 4;
+const DEBUG_PAGE = new URLSearchParams(location.search).has('debug');
 setWorldUnit(1 / U);
 setEcologyScale(U);
 // Bumped when the world itself changes (2: whole cities). Old saves keep everything, except changes inside the new cities.
@@ -408,6 +409,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => input.keys.delete(e.code));
 addEventListener('blur', () => { input.keys.clear(); input.mining = false; });
+document.addEventListener('mouseleave', () => { edgeAt = null; });
 
 canvas.addEventListener('mousedown', (e) => {
   setMode('desk');
@@ -421,11 +423,25 @@ canvas.addEventListener('mousedown', (e) => {
 });
 addEventListener('mouseup', (e) => { if (e.button === 0) input.mining = false; drag = null; });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-let drag = null;
+let drag = null, edgeAt = null;
+/// Keep turning while the pointer rests near the edge of the window (looking round without the mouse lock).
+function edgeTurn(dt) {
+  if (!input.freeLook || !edgeAt || !G.started || openPanel || dialogueOpen || document.pointerLockElement) return;
+  const [ex, ey] = edgeAt, k = (v) => (v < 0.08 ? -(0.08 - v) / 0.08 : v > 0.92 ? (v - 0.92) / 0.08 : 0);
+  P.yaw -= k(ex) * dt * 2.2;
+  P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - k(ey) * dt * 1.4));
+}
 const turnBy = (mx, my) => { P.yaw -= mx * 0.0024; P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - my * 0.0024)); };
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement === canvas) { turnBy(e.movementX, e.movementY); return; }
-  // Without the mouse lock (Safari and anything that refuses it) you look by dragging instead.
+  // Without the mouse lock (Safari, the Claude app's browser, anything that refuses it) you look round just by moving
+  // the mouse, no button needed; and with the pointer near the edge of the window you keep turning that way.
+  edgeAt = [e.clientX / innerWidth, e.clientY / innerHeight];
+  if (input.freeLook && G.started && !openPanel && !dialogueOpen) {
+    if (drag && !drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 3) { drag.moved = true; input.mining = false; }
+    turnBy((e.movementX || 0) * 1.6, (e.movementY || 0) * 1.6);
+    return;
+  }
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) > 3) { drag.moved = true; input.mining = false; }
@@ -452,7 +468,7 @@ function dragLookInstead() {
   input.freeLook = true;
   updateHelp();
   refreshPaused();
-  toast('Drag the mouse to look around', 'freelook');
+  toast('Move the mouse to look around', 'freelook');
 }
 let lockEverHeld = false;
 // The browser said no to holding the mouse: don't leave the player staring at the veil, switch to dragging.
@@ -2282,6 +2298,8 @@ function streetsNear(city, x, z, r, sides = false) {
   }
   return out.filter((q) => Math.hypot(q[0] - x, q[1] - z) <= r);
 }
+// The tool each kind of world-changing worker carries.
+const ROLE_TOOL = { farmer: 'sickle', woodcutter: 'axe', mason: 'hammer' };
 function makeCrowd(id, city) {
   if (city.v2) {
     city.streets = streetsNear(city, P.x, P.z, 90 * U); city.doors = streetsNear(city, P.x, P.z, 70 * U, true); city.okStreets = null; city.near = [P.x, P.z];
@@ -2309,6 +2327,8 @@ function makeCrowd(id, city) {
   for (let k = 0; k < n; k++) {
     const jobName = info.jobs[k % info.jobs.length][0], job = JOBS[jobName] || {};
     const worker = k < nWork;
+    // Polis World 2: some of the rest have work that changes the world (and the tool for it in their hand).
+    const role = city.v2 && !worker ? (k % 5 === 1 ? 'farmer' : k % 5 === 2 ? 'woodcutter' : k % 9 === 3 ? 'mason' : null) : null;
     let sp = spots[(k * 7919 + 13) % spots.length] || city.center;
     let work = null;
     let fixedRot, homeDoor;
@@ -2326,11 +2346,11 @@ function makeCrowd(id, city) {
     const pe = {
       kind: 'citizen', city: id, job: k, name: info.names[k % info.names.length], x, z, y: sp[2] ?? world.groundY(Math.floor(x), Math.floor(z)), rot: Math.random() * 6.28,
       tx: x, tz: z, wait: Math.random() * 4, phase: Math.random() * 6, t0: Math.random() * 10, moving: false, idle: Math.random() < 0.3, speed: 1 + Math.random() * 0.5,
-      ...d, anim: worker ? job.anim : null, work, settled: false, lift: 0, fixedRot, indoor: fixedRot !== undefined, homeDoor,
+      ...d, anim: worker ? job.anim : null, work, settled: false, lift: 0, fixedRot, indoor: fixedRot !== undefined, homeDoor, role,
     };
     if (worker && job.anim === 'run') pe.speed = 2.6 + Math.random() * 0.4;
     // What they hold, carry or work at (counted now, made into instanced models below).
-    for (const [kind, name] of [['tool', worker && job.tool], ['load', worker && job.load], ['prop', work && job.prop]]) {
+    for (const [kind, name] of [['tool', (worker && job.tool) || ROLE_TOOL[role]], ['load', worker && job.load], ['prop', work && job.prop]]) {
       if (!name) continue;
       const list = extras[kind][name] ??= [];
       pe[kind] = { name, i: list.length }; list.push(pe);
@@ -2538,7 +2558,7 @@ function updateCities(dt) {
         smoke(pe.propAt[0] + (Math.random() - 0.5) * 0.2, pe.propAt[1] + (pe.prop.name === 'kiln' ? 1.4 : 1.0), pe.propAt[2] + (Math.random() - 0.5) * 0.2);
     }
     // Some of the people who aren't at a stall do work that changes things round them.
-    if (city.v2 && !c.roles) { c.roles = true; c.people.forEach((pe, k) => { if (!pe.work) pe.role = k % 5 === 1 ? 'farmer' : k % 5 === 2 ? 'woodcutter' : k % 9 === 3 ? 'mason' : null; }); }
+    if (city.v2 && !c.roles) { c.roles = true; c.people.forEach((pe, k) => { if (!pe.work && pe.role === undefined) pe.role = k % 5 === 1 ? 'farmer' : k % 5 === 2 ? 'woodcutter' : k % 9 === 3 ? 'mason' : null; }); }
     for (const pe of c.people) {
       if (pe.role && !pe.talking && Math.abs(pe.x - P.x) < 90 * U && Math.abs(pe.z - P.z) < 90 * U) {
         if (pe.task && workAt(pe, dt)) continue;
@@ -3183,7 +3203,7 @@ function collides(x, y, z) {
   return !!ships && ships.solid(x, y, z);   // a warship's hull, and its deck to stand on
 }
 function updatePlayer(dt) {
-  if (G.hover) { P.vx = P.vy = P.vz = 0; playerBody.g.position.set(P.x, P.y, P.z); return; }   // (testing: hang in the air for overview pictures)
+  if (G.hover && DEBUG_PAGE) { P.vx = P.vy = P.vz = 0; playerBody.g.position.set(P.x, P.y, P.z); return; }   // (testing: hang in the air for overview pictures)
   const k = input.keys;
   let fwd = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
   let side = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
@@ -4198,7 +4218,7 @@ function updateHelp() {
   $('helpDesk').hidden = input.mode !== 'desk';
   $('helpTouch').hidden = input.mode !== 'touch';
   $('pausedHint').textContent = input.mode === 'desk' ? 'Click to play' : 'Tap to play';
-  $('helpLook').textContent = input.freeLook ? 'Drag to look around (hold the button and move)' : 'Look around';
+  $('helpLook').textContent = input.freeLook ? 'Move the mouse to look around (rest it by the edge to keep turning)' : 'Look around';
 }
 
 
@@ -5525,7 +5545,7 @@ function frame(now) {
     else outline.visible = false;
     streamChunks(6);
     if (far2) far2.update(P.x, P.z);
-    updateCursor();
+    updateCursor(); edgeTurn(dt);
     hudT -= dt; if (hudT <= 0) { hudT = 0.5; refreshHud(); refreshPaused(); }
     saveTimer -= dt; if (saveTimer <= 0 || (saveSoon && saveTimer < 12)) { saveTimer = 15; saveSoon = false; save(); }
   }
