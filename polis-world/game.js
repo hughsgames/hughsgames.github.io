@@ -21,13 +21,13 @@ import { createMegajungle, JUNGLE } from './megajungle.js';
 import { createNet, readCode, cleanName, MAX_GUESTS } from './net.js';
 import { ChunkWorld } from './world2.js';
 import { pickHome, citiesOf, mapPicture, CITY_NAME } from './v2.js';
-import { MAPS, KM, SIZE as MAP_SIZE } from './geo.js';
+import { MAPS, KM, SIZE as MAP_SIZE, planQ } from './geo.js';
 import { createFarLand2 } from './farland2.js';
 import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isFree } from './commerce.js';
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '1 Dec 2026 · Polis World 2 (test 4)';
+const BUILD = '1 Dec 2026 · Polis World 2 (test 5)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -2103,9 +2103,39 @@ const MODELS = {};   // tool, load and workplace models, made once and shared by
 const modelGeo = (kind, name) => MODELS[kind + name] ??= kind === 'tool' ? toolGeometry(name) : boxModel(kind === 'load' ? LOADS[name] : PROPS[name]);
 const _o = new THREE.Matrix4(), _m = new THREE.Matrix4(), _p = new THREE.Matrix4(), _r = new THREE.Matrix4(), _r2 = new THREE.Matrix4(), _s = new THREE.Matrix4(), _t = new THREE.Matrix4(), _l = new THREE.Matrix4(), _u = new THREE.Matrix4(), _c = new THREE.Color();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const _sU = new THREE.Matrix4().makeScale(U, U, U);
 function seeded(str) { let h = 2166136261; for (const ch of str) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507) + 0x6d2b79f5 | 0; h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; }
 const instanced = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n)); m.count = n; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; };
+// ---------- Polis World 2: the streets round you ----------
+// Cities with no people of their own borrow a nearby city's (their dress, their jobs, their names).
+const CITY_ALIAS = { memphis: 'giza', thebes: 'giza', chichenItza: 'teotihuacan', uxmal: 'teotihuacan', tulum: 'teotihuacan', tikal: 'teotihuacan', florence: 'rome', liangzhu: 'wu' };
+/// Spots along the middles of the streets within `r` blocks of (x, z): [x, z, y]. And `sides`: spots at the edges
+/// of the streets, in front of the houses, where people set up their stalls, ovens, looms and anvils.
+function streetsNear(city, x, z, r, sides = false) {
+  const P = city.plan, out = [], hx = Math.floor(x / 2), hz = Math.floor(z / 2), hr = Math.ceil(r / 2), y = P.gy * 2;
+  const ok = (qx, qz) => {
+    const u = qx - P.cx, v = qz - P.cz, d = Math.hypot(u, v);
+    if (d > P.R * 0.9) return false;
+    if (P.houseZone && !P.houseZone(u, v)) return false;
+    return !P.monuments.some((m) => u >= m.x0 - 4 && u <= m.x1 + 4 && v >= m.z0 - 4 && v <= m.z1 + 4);
+  };
+  const lines = (c0, c) => { const res = []; for (let k = Math.floor((c - hr - c0) / 40); k <= Math.ceil((c + hr - c0) / 40); k++) res.push(c0 + k * 40); return res; };
+  const offs = sides ? [1, 5] : [3];
+  // Streets running north–south (fixed x) and east–west (fixed z), a spot every 4 half-metre blocks along them.
+  for (const lx of lines(P.cx, hx)) for (const o of offs) for (let qz = hz - hr; qz <= hz + hr; qz += 4) {
+    const qx = lx + o;
+    if (((qz - P.cz) % 40 + 40) % 40 < 6) continue;   // (not in the crossings)
+    if (ok(qx, qz)) out.push([qx * 2 + 1, qz * 2 + 1, y]);
+  }
+  for (const lz of lines(P.cz, hz)) for (const o of offs) for (let qx = hx - hr; qx <= hx + hr; qx += 4) {
+    const qz = lz + o;
+    if (((qx - P.cx) % 40 + 40) % 40 < 6) continue;
+    if (ok(qx, qz)) out.push([qx * 2 + 1, qz * 2 + 1, y]);
+  }
+  return out.filter((q) => Math.hypot(q[0] - x, q[1] - z) <= r);
+}
 function makeCrowd(id, city) {
+  if (city.v2) { city.streets = streetsNear(city, P.x, P.z, 90 * U); city.doors = streetsNear(city, P.x, P.z, 70 * U, true); city.okStreets = null; city.near = [P.x, P.z]; }
   const info = CITY_INFO[id], looks = LOOKS[info.style] || LOOKS.roman, n = city.count, rnd = seeded(id);
   const meshes = {};
   for (const [name] of BODY) meshes[name] = instanced(PART_GEO, CROWD_MAT, n);
@@ -2115,10 +2145,10 @@ function makeCrowd(id, city) {
   const free = (q) => taken.every((t) => Math.abs(t[0] - q[0]) + Math.abs(t[1] - q[1]) > 3.5);
   // Only spots you can really stand on: a few street squares end up under a later building or the city wall, and a
   // person put there would be stuck inside it, walking on the spot.
-  const standable = (q) => { if (q.length < 3) return false; const g = walkable(q[0], q[2], q[1]); return g !== null && Math.abs(g - q[2]) < 1.1; };
+  const standable = (q) => { if (city.v2) return true; if (q.length < 3) return false; const g = walkable(q[0], q[2], q[1]); return g !== null && Math.abs(g - q[2]) < 1.1; };
   const doorSpots = city.doors.filter(standable), streetSpots = city.streets.filter(standable);
   city.okStreets = streetSpots;
-  if (scenery) scenery.decorateCity(id, city, info.style);
+  if (scenery && !city.v2) scenery.decorateCity(id, city, info.style);
   const order = (arr) => arr.map((q) => [rnd(), q]).sort((u, v) => u[0] - v[0]).map((u) => u[1]);
   const homes = order(scenery?.stats[id]?.found?.map((f) => ({ f })) ?? []);
   const workPlaces = order([...doorSpots, ...order(streetSpots).slice(0, 400)]);
@@ -2173,7 +2203,7 @@ function makeCrowd(id, city) {
 /// A worker's workplace goes in front of them, on level open ground; they face whichever way has room.
 function settleWorker(c, pe) {
   const cx = Math.floor(pe.x), cz = Math.floor(pe.z);
-  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (!chunks.has(chunkKey(Math.floor((cx + a * 3) / CS), Math.floor((cz + b * 3) / CS)))) return;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (!chunks.has(chunkKey(Math.floor((cx + a * 3 * U) / CS), Math.floor((cz + b * 3 * U) / CS)))) return;
   pe.settled = true;
   const job = JOBS[CITY_INFO[pe.city].jobs[pe.job % CITY_INFO[pe.city].jobs.length][0]] || {};
   const g0 = walkable(pe.x, pe.y, pe.z);
@@ -2183,8 +2213,8 @@ function settleWorker(c, pe) {
     // At home: the workplace goes where we worked out when we chose the house.
     pe.workRot = pe.rot = pe.fixedRot;
     if (pe.prop) {
-      const dist = PROP_DIST[pe.prop.name] ?? 0.85, fx = Math.sin(pe.fixedRot), fz = Math.cos(pe.fixedRot);
-      _p.makeRotationY(pe.fixedRot + Math.PI).setPosition(pe.x + fx * dist, pe.y, pe.z + fz * dist);
+      const dist = (PROP_DIST[pe.prop.name] ?? 0.85) * U, fx = Math.sin(pe.fixedRot), fz = Math.cos(pe.fixedRot);
+      _p.makeRotationY(pe.fixedRot + Math.PI).setPosition(pe.x + fx * dist, pe.y, pe.z + fz * dist).multiply(_sU);
       pe.propAt = [pe.x + fx * dist, pe.y, pe.z + fz * dist];
       c.models['prop' + pe.prop.name].setMatrixAt(pe.prop.i, _p);
       c.models['prop' + pe.prop.name].instanceMatrix.needsUpdate = true;
@@ -2192,18 +2222,18 @@ function settleWorker(c, pe) {
     return;
   }
   if (!pe.prop) { pe.workRot = pe.rot = Math.floor(rnd4() * 4) * Math.PI / 2; return; }
-  const dist = PROP_DIST[pe.prop.name] ?? 0.85, start = Math.floor(rnd4() * 4);
+  const dist = (PROP_DIST[pe.prop.name] ?? 0.85) * U, start = Math.floor(rnd4() * 4);
   for (let i = 0; i < 4; i++) {
     const r = ((start + i) % 4) * Math.PI / 2, fx = Math.sin(r), fz = Math.cos(r);
     // The workplace's spot (and, for long ones like a sledge, the ground halfway) must be clear and level.
     let ok = true;
-    for (const f of dist > 1.2 ? [0.9, dist, dist + 0.8] : [Math.max(dist, 0.6)]) {
+    for (const f of dist > 1.2 * U ? [0.9 * U, dist, dist + 0.8 * U] : [Math.max(dist, 0.6 * U)]) {
       const gx = walkable(pe.x + fx * f, pe.y, pe.z + fz * f);
-      if (gx === null || Math.abs(gx - pe.y) > 0.01) ok = false;
+      if (gx === null || Math.abs(gx - pe.y) > 0.6) ok = false;
     }
     if (!ok) continue;
     pe.workRot = pe.rot = r;
-    _p.makeRotationY(r + Math.PI).setPosition(pe.x + fx * dist, pe.y, pe.z + fz * dist);
+    _p.makeRotationY(r + Math.PI).setPosition(pe.x + fx * dist, pe.y, pe.z + fz * dist).multiply(_sU);
     pe.propAt = [pe.x + fx * dist, pe.y, pe.z + fz * dist];
     c.models['prop' + pe.prop.name].setMatrixAt(pe.prop.i, _p);
     c.models['prop' + pe.prop.name].instanceMatrix.needsUpdate = true;
@@ -2248,7 +2278,7 @@ function drawCrowd(c, time) {
       return;
     }
     const po = pose(pe.talking ? null : pe.anim, time + pe.t0, pe.moving, pe.phase);
-    _p.makeRotationY(pe.rot).setPosition(pe.x, pe.y + pe.lift, pe.z);
+    _p.makeRotationY(pe.rot).setPosition(pe.x, pe.y + pe.lift * U, pe.z).multiply(_sU);   // (built in metres, drawn U blocks to the metre)
     // The upper body leans round the hips.
     _u.copy(_p).multiply(_t.makeTranslation(0, 0.75, 0)).multiply(_r.makeRotationX(po.lean)).multiply(_m.makeTranslation(0, -0.75, 0));
     for (const j in JOINTS) {
@@ -2278,9 +2308,9 @@ function drawCrowd(c, time) {
 }
 function walkable(x, y, z) {
   const fx = Math.floor(x), fz = Math.floor(z);
-  const g = world.groundY(fx, fz, Math.floor(y + 1.05));
-  if (g > y + 1.05 || g < y - 2.5) return null;
-  if (world.solid(fx, Math.floor(g), fz) || world.solid(fx, Math.floor(g) + 1, fz)) return null;
+  const g = world.groundY(fx, fz, Math.floor(y + 0.55 * U));
+  if (g > y + 0.55 * U || g < y - 2.5 * U) return null;
+  for (let k = 0; k < 1.8 * U; k++) if (world.solid(fx, Math.floor(g) + k, fz)) return null;   // (room for a whole person)
   if (IS_WATERY[world.get(fx, Math.floor(g), fz)]) return null;
   return g;
 }
@@ -2329,9 +2359,23 @@ function updateCities(dt) {
     if (!city || !city.count || !CITY_INFO[id]) continue;
     const d = Math.hypot(city.center[0] - P.x, city.center[1] - P.z) - city.R;
     let c = crowds.get(id);
-    if (!c && d < 120) c = makeCrowd(id, city);
+    if (!c && d < (city.v2 ? 40 * U : 120)) c = makeCrowd(id, city);
     if (!c) continue;
-    const show = d < 150;
+    const show = d < (city.v2 ? 60 * U : 150);
+    // Polis World 2: the crowd keeps round you. As you walk on, the streets near you are worked out again, and anyone
+    // left far behind turns up somewhere ahead instead (out of sight), going about their business.
+    if (city.v2 && show && Math.hypot(P.x - city.near[0], P.z - city.near[1]) > 25 * U) {
+      city.near = [P.x, P.z];
+      city.streets = streetsNear(city, P.x, P.z, 90 * U); city.doors = streetsNear(city, P.x, P.z, 70 * U, true); city.okStreets = null;
+      for (const pe of c.people) {
+        if (Math.hypot(pe.x - P.x, pe.z - P.z) < 80 * U || pe.talking) continue;
+        const pool = (pe.work ? city.doors : city.streets).filter((q) => Math.hypot(q[0] - P.x, q[1] - P.z) > 35 * U);
+        if (!pool.length) continue;
+        const q = pool[Math.floor(Math.random() * pool.length)];
+        pe.x = q[0]; pe.z = q[1]; pe.y = q[2]; pe.path = null; pe.wait = Math.random() * 3;
+        if (pe.work) { pe.work = q; pe.settled = false; if (pe.prop) c.models['prop' + pe.prop.name].setMatrixAt(pe.prop.i, ZERO); }
+      }
+    }
     if (show !== c.visible) { c.visible = show; for (const m of [...Object.values(c.meshes), ...Object.values(c.models)]) m.visible = show; }
     if (!show) continue;
     // Smoke rises from the bakers' ovens and the glassblowers' kilns.
@@ -2343,7 +2387,7 @@ function updateCities(dt) {
     }
     for (const pe of c.people) {
       if (pe.talking) { pe.moving = false; pe.rot = angleLerp(pe.rot, Math.atan2(P.x - pe.x, P.z - pe.z), Math.min(dt * 8, 1)); continue; }
-      if (Math.abs(pe.x - P.x) > 90 || Math.abs(pe.z - P.z) > 90) continue;
+      if (Math.abs(pe.x - P.x) > 90 * U || Math.abs(pe.z - P.z) > 90 * U) continue;
       // Workers stay at their workplace and get on with their job (turning back to it after a chat).
       if (pe.work) { if (!pe.settled) settleWorker(c, pe); else if (pe.workRot !== undefined) pe.rot = angleLerp(pe.rot, pe.workRot, Math.min(dt * 4, 1)); pe.moving = false; continue; }
       pe.moving = false;
@@ -2360,23 +2404,25 @@ function updateCities(dt) {
         if (pathBudget <= 0) continue;
         pathBudget--;
         const streets = city.okStreets || city.streets;
-        const near = streets.filter((q) => Math.abs(q[0] - pe.x) < 16 && Math.abs(q[1] - pe.z) < 16);
+        const near = city.v2
+          ? streets.filter((q) => (Math.abs(q[0] - pe.x) < 1.5 || Math.abs(q[1] - pe.z) < 1.5) && Math.hypot(q[0] - pe.x, q[1] - pe.z) < 30 * U)   // (along the street they're on)
+          : streets.filter((q) => Math.abs(q[0] - pe.x) < 16 && Math.abs(q[1] - pe.z) < 16);
         const q = near.length ? near[Math.floor(Math.random() * near.length)] : streets[Math.floor(Math.random() * streets.length)];
-        pe.path = q ? findPath(pe.x, pe.y, pe.z, q[0], q[1]) : null;
+        pe.path = q ? (city.v2 ? [[q[0], q[1]]] : findPath(pe.x, pe.y, pe.z, q[0], q[1])) : null;
         pe.look = undefined;
         if (!pe.path) { pe.wait = 0.5 + Math.random(); continue; }
         continue;
       }
       const [wx, wz] = pe.path[0], dx = wx - pe.x, dz = wz - pe.z, dist = Math.hypot(dx, dz);
-      if (dist < 0.12) {
+      if (dist < 0.12 * U) {
         pe.path.shift();
         if (!pe.path.length) pe.wait = pe.idle ? 4 + Math.random() * 10 : 0.5 + Math.random() * 3;   // there: stop for a while
         continue;
       }
-      const step = Math.min(pe.speed * dt, dist), nx = pe.x + dx / dist * step, nz = pe.z + dz / dist * step;
+      const step = Math.min(pe.speed * dt * U, dist), nx = pe.x + dx / dist * step, nz = pe.z + dz / dist * step;
       const g = walkable(nx, pe.y, nz);
       if (g === null) { pe.path = null; pe.wait = 0.4; continue; }       // something new in the way (you built a wall?): find another way
-      pe.x = nx; pe.z = nz; pe.y = pe.y < g ? Math.min(g, pe.y + dt * 8) : Math.max(g, pe.y - dt * 10); pe.moving = true;
+      pe.x = nx; pe.z = nz; pe.y = pe.y < g ? Math.min(g, pe.y + dt * 8 * U) : Math.max(g, pe.y - dt * 10 * U); pe.moving = true;
       pe.phase += dt * 8;
       // Face the way you're walking (turning smoothly round corners).
       pe.rot = angleLerp(pe.rot, Math.atan2(dx, dz), Math.min(dt * 7, 1));
@@ -2391,8 +2437,8 @@ function aimCrowd(r, maxT) {
   for (const c of crowds.values()) {
     if (!c.visible) continue;
     for (const pe of c.people) {
-      if (Math.abs(pe.x - P.x) > 8 || Math.abs(pe.z - P.z) > 8) continue;
-      _box.min.set(pe.x - 0.32, pe.y, pe.z - 0.32); _box.max.set(pe.x + 0.32, pe.y + 2.05, pe.z + 0.32);
+      if (Math.abs(pe.x - P.x) > 8 * U || Math.abs(pe.z - P.z) > 8 * U) continue;
+      _box.min.set(pe.x - 0.32 * U, pe.y, pe.z - 0.32 * U); _box.max.set(pe.x + 0.32 * U, pe.y + 2.05 * U, pe.z + 0.32 * U);
       if (r.intersectBox(_box, _hit)) { const t = _hit.distanceTo(r.origin); if (t < bt) { bt = t; best = pe; } }
     }
   }
@@ -2895,7 +2941,7 @@ function updateMoney(dt) {
       G.talked.add('money:intro');
       const m = MONEY[here];
       showCard('Money has come to Polis World!', m ? `${SITE_TEXT[here].name} · ${m.units}` : 'The World Bank',
-        `Every city now has its own money, the money its people really used${m ? `: here it's ${m.units}` : ''}. Get some by selling things to the townspeople (talk to anyone and ask to trade), or by working for the city's ruler: look for the clerk with the purple crown over their head. The market trader, with the gold coin, buys and sells all sorts of things.\n\nIn the middle of the map, south of Babylon, the golden-domed World Bank changes any money for any other. In Athens, Carthage and Florence, where there was no king, you can own a market stall and put money into ships and companies.\n\nPress G (or tap Money) to see your purse.`);
+        `Every city now has its own money, the money its people really used${m ? `: here it's ${m.units}` : ''}. Get some by selling things to the townspeople: talk to anyone and ask to trade.\n\nThe World Bank, on the island of Sicily in the Mediterranean, changes any money for any other. In Athens, Carthage and Florence, where there was no king, you can own a market stall and put money into ships and companies.\n\nPress G (or tap Money) to see your purse.`);
     }
   }
   refreshMoney();
@@ -5135,6 +5181,13 @@ function start() {
   world = new ChunkWorld(choice.map, startEdits);
   world.startWorkers(Math.min(3, Math.max(2, (navigator.hardwareConcurrency || 4) >> 1)));
   G.placed = {}; G.cities = citiesOf(choice.map); G.camp = makeCamp(choice.home); G.lands = (s0 && s0.lands) || {};
+  // Townspeople: each city keeps a crowd of people round you as you walk its streets, doing their jobs.
+  for (const C of MAPS[choice.map].cities) {
+    const city = G.cities[C.id], alias = CITY_ALIAS[C.id];
+    if (!CITY_INFO[C.id] && alias && CITY_INFO[alias]) CITY_INFO[C.id] = { ...CITY_INFO[alias], name: CITY_NAME[C.id] };
+    if (!CITY_INFO[C.id]) continue;
+    Object.assign(city, { v2: true, plan: planQ(C), count: 56, streets: [], doors: [] });
+  }
   G.relicSpots = []; G.canyon = null; G.wake = []; G.leo = null; G.mj = null; G.bank = null;
   scenery = createScenery({ scene, world, H, WL, isSolid: (x, y, z) => world.solid(x, y, z), isAir: (x, y, z) => world.get(x, y, z) === 0,
     groundY: (x, z) => world.groundY(x, z), lights: world.lights, glow: (b) => GLOW[b] > 0, skyOpen: (x, y, z) => world.skyOpen(x, y, z) });

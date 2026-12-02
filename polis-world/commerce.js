@@ -595,7 +595,7 @@ export function createCommerce(api) {
   function renderPurse(el) {
     const held = CITIES.filter((c) => has(c) > 0);
     let html = head('Your purse', 'Every city has its own money. Change one for another at the World Bank, in the middle of the map.');
-    if (!held.length) html += '<p class="empty">No money yet! Sell things to the people in any city, or ask the ruler\'s clerk there for paid work. The World Bank, south of Babylon, also buys gold and gems.</p>';
+    if (!held.length) html += '<p class="empty">No money yet! Sell things to the people in any city, or ask the ruler\'s clerk there for paid work. The World Bank, on Sicily, also buys gold and gems.</p>';
     for (const c of held) html += `<div class="prow">${coinImg(c, 32)}<span><b>${fmt(c, has(c))}</b><small>${esc(api.cityName(c))} · ${esc(MONEY[c].about)}</small></span></div>`;
     const stalls = Object.entries(S.stall).filter(([, st]) => st.owned);
     if (stalls.length) {

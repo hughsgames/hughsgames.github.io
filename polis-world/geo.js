@@ -497,7 +497,7 @@ export function genChunk(map, cx, cz) {
 
 /// A city's plan in half-metre blocks (as cities.js draws it), with its centre and reach in our blocks too.
 const plansQ = new Map();
-function planQ(C) {
+export function planQ(C) {
   let P = plansQ.get(C.id);
   if (!P) { P = cityPlan(C, KM / 2, SL / 2); P.cxq = P.cx * 2; P.czq = P.cz * 2; P.Rq = P.R * 2; plansQ.set(C.id, P); }
   return P;
