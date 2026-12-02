@@ -18,7 +18,11 @@ import { SKY_GLSL, CLOUD_GLSL, PANO_GLSL, HASH_GLSL } from './shaders.js';
 
 /// Metres per world unit (Polis World 2's blocks are a quarter of a metre): the clouds stay 160 m up.
 let UNIT_M = 1;
-export function setWorldUnit(m) { UNIT_M = m; }
+export function setWorldUnit(m) {
+  UNIT_M = m;
+  // Shadows reach as far in metres as before.
+  for (const q of Object.values(QUALITY)) if (!q.metres) { q.metres = q.shadowR; q.shadowR = q.shadowR / m; }
+}
 
 export const QUALITY = {
   fast: { name: 'Fast', post: false, maxDpr: 1.25, msaa: 0, shadow: 1024, shadowR: 36, shadowEvery: 2, rays: 0, raysScale: 0, ssr: false, pano: 0, panoRows: 0, bevel: false, normals: false, minScale: 1 },

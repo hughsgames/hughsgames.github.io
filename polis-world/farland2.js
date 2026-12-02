@@ -3,7 +3,7 @@
 // The blocks near you are drawn in full (about 80 m round). Past them, two coarse sheets of land made from the map's
 // shape: one with a point every 4 m out to about 1.3 km, and one with a point every 32 m out to about 6 km. Each is
 // cut out in the middle where the finer one (or the real blocks) take over, and made again in the background as you
-// walk. Nothing here is saved or touched by the game: it's only a picture.
+// walk; and a third, very coarse, so the great mountains stand on the horizon 20 km away. Nothing here is saved or touched by the game: it's only a picture.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
 export function createFarLand2({ mapId, scene, holeNear }) {
@@ -12,6 +12,7 @@ export function createFarLand2({ mapId, scene, holeNear }) {
   const levels = [
     { step: 16, n: 320, hole: holeNear, mesh: null, at: null, busy: false },
     { step: 128, n: 200, hole: 16 * 320 * 0.42, mesh: null, at: null, busy: false },
+    { step: 1024, n: 160, hole: 128 * 200 * 0.42, mesh: null, at: null, busy: false },   // the far mountains, 20 km round
   ];
   const group = new THREE.Group();
   scene.add(group);

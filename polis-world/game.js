@@ -69,14 +69,14 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 26000);   // far enough to see the far land (6 km of quarter-metre blocks) and the open sea
+const camera = new THREE.PerspectiveCamera(68, 1, 0.2, 90000);   // far enough to see the far mountains (20 km of quarter-metre blocks)
 scene.fog = new THREE.Fog(0x9cc4ee, 60, 150);
 const hemi = new THREE.HemisphereLight(0xbfd8ff, 0x6b5a45, 1.2);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff2dd, 2.6);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 1, far: 320 });
+Object.assign(sun.shadow.camera, { left: -48 * U, right: 48 * U, top: 48 * U, bottom: -48 * U, near: 1, far: 2400 * U });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.05;
 scene.add(sun, sun.target);
@@ -831,9 +831,10 @@ function fellTree(x, y, z, log) {
   // 3. A little world with just the tree in it, drawn with the same blocks, to topple over.
   let ext = 2;
   for (const c of [...logs, ...leaves, ...extras]) ext = Math.max(ext, Math.abs(c[0] - x), Math.abs(c[2] - z));
-  const half = Math.min(ext + 1, 24), span = half * 2 + 1, cells = new Uint8Array(span * span * H);
-  const mini = { n: span, get(a, b, c) { return a < 0 || c < 0 || a >= span || c >= span || b < 0 || b >= H ? 0 : cells[(b * span + c) * span + a]; } };
-  const putMini = (cx, cy, cz, b) => { const lx = cx - x + half, lz = cz - z + half, ly = cy - y; if (lx >= 0 && lz >= 0 && lx < span && lz < span && ly >= 0 && ly < H) cells[(ly * span + lz) * span + lx] = b; };
+  const MH = 200;   // (a tree is never this tall: the little world only needs to hold it)
+  const half = Math.min(ext + 1, 64), span = half * 2 + 1, cells = new Uint8Array(span * span * MH);
+  const mini = { n: span, meshRange: () => [0, MH - 1], get(a, b, c) { return a < 0 || c < 0 || a >= span || c >= span || b < 0 || b >= MH ? 0 : cells[(b * span + c) * span + a]; } };
+  const putMini = (cx, cy, cz, b) => { const lx = cx - x + half, lz = cz - z + half, ly = cy - y; if (lx >= 0 && lz >= 0 && lx < span && lz < span && ly >= 0 && ly < MH) cells[(ly * span + lz) * span + lx] = b; };
   for (const [cx, cy, cz] of logs) putMini(cx, cy, cz, log);
   for (const [cx, cy, cz, b] of [...leaves, ...extras]) putMini(cx, cy, cz, b);
   const pivot = new THREE.Group(), inner = new THREE.Group();
@@ -3149,13 +3150,13 @@ function updateDaylight(dt) {
   const v = Math.round((_sy.x * P.x + _sy.y * P.y + _sy.z * P.z) / texel) * texel;
   const w = toSun.x * P.x + toSun.y * P.y + toSun.z * P.z;
   const target = _target.set(0, 0, 0).addScaledVector(_sx, u).addScaledVector(_sy, v).addScaledVector(toSun, w);
-  sun.position.copy(target).addScaledVector(toSun, 150);
+  sun.position.copy(target).addScaledVector(toSun, 1200 * U);   // (high enough over the tallest mountain to catch every shadow near you)
   sun.target.position.copy(target);
   sun.color = C(1, 0.96, 0.88).lerp(C(1, 0.66, 0.4), warmK * 0.85);
   if (!up || dayK < 0.05) sun.color = C(0.6, 0.68, 1);
   sun.intensity = 0.35 + 2.4 * dayK;
   localT -= dt;
-  if (localT <= 0) { localT = 0.25; localGoal = world.skyLight(Math.floor(P.x), Math.floor(P.y + 1.5), Math.floor(P.z)); }
+  if (localT <= 0) { localT = 0.25; localGoal = world.skyLight(Math.floor(P.x), Math.floor(P.y + 1.5 * U), Math.floor(P.z)); }
   localLight += (localGoal - localLight) * Math.min(dt * 1.5, 1);
   const adapt = 0.55 + 0.45 * localLight;
   hemi.intensity = (0.35 + 1.25 * dayK) * adapt;
@@ -3228,19 +3229,20 @@ function updateDaylight(dt) {
   // Haze: thin at noon, thicker at dawn (morning mist in the valleys), thick in the rain, and always closing in
   // just before the edge of the land that has been drawn.
   const mist = Math.max(0, 1 - Math.abs(hour - 6.3) / 1.8);
-  shared.uFogDensity.value = 0.0005 + 0.0035 * mist + 0.0055 * rain;
-  shared.uFogBase.value = 34 + (1 - mist) * 14; shared.uFogFall.value = 0.035;
+  // (all measured in metres, and turned into blocks: U to a metre)
+  shared.uFogDensity.value = (0.0005 + 0.0035 * mist + 0.0055 * rain) / U;
+  shared.uFogBase.value = WL + (2 + (1 - mist) * 14) * U; shared.uFogFall.value = 0.035 / U;
   scene.fog.color.copy(horizon);
   if (under) {
     const suit = G.worn && G.worn.head === 'divingSuit';
-    scene.fog.color.copy(deep).multiplyScalar(0.9 * localLight + 0.1); scene.fog.near = suit ? 4 : 0.5; scene.fog.far = (18 + 22 * dayK * localLight) * (suit ? 2.4 : 1);
+    scene.fog.color.copy(deep).multiplyScalar(0.9 * localLight + 0.1); scene.fog.near = (suit ? 4 : 0.5) * U; scene.fog.far = (18 + 22 * dayK * localLight) * (suit ? 2.4 : 1) * U;
     if (suit && !G.talked.has('_dive')) { G.talked.add('_dive'); addStars(1, 'You walked under the sea in Leonardo\'s diving hood!'); }
     shared.uFogMode.value = 1;
   } else if (jungle && jungle.state.mist) { scene.fog.color.setRGB(0.78, 0.78, 0.74); scene.fog.near = 1.5; scene.fog.far = 9; shared.uFogMode.value = 1; }   // a swarm of mist mimic moths
   else { scene.fog.near = viewChunks * CS * 0.66; scene.fog.far = viewChunks * CS * 1.06; shared.uFogMode.value = 0; }
   shared.uFogNear.value = scene.fog.near; shared.uFogFar.value = scene.fog.far; shared.uFogFlat.value.copy(scene.fog.color);
   if (farland && shared.uFogMode.value === 0) { shared.uFogNear.value = 1400; shared.uFogFar.value = 3600; scene.fog.near = 200; scene.fog.far = 1600; }
-  if (far2 && shared.uFogMode.value === 0) { shared.uFogNear.value = 5600; shared.uFogFar.value = 18000; scene.fog.near = 1800; scene.fog.far = 22000; }
+  if (far2 && shared.uFogMode.value === 0) { shared.uFogNear.value = 30000; shared.uFogFar.value = 85000; scene.fog.near = 3000; scene.fog.far = 85000; }
   if (farland) farland.update();
   $('underwater').hidden = !under;
   shared.uTime.value += dt;
@@ -3249,7 +3251,7 @@ function updateDaylight(dt) {
   shared.uWet.value += ((W.now > 0.05 ? 1 : 0) - shared.uWet.value) * Math.min(1, dt * (W.now > 0.05 ? 0.05 : 0.012));
   shared.uProjM.value.copy(camera.projectionMatrix);
   const torch = heldItem()?.id === 'torch';
-  shared.uHand.value.set(P.x, P.y + 1.5, P.z, torch ? 9 : 0);
+  shared.uHand.value.set(P.x, P.y + 1.5 * U, P.z, torch ? 9 * U : 0);
   // ----- the finished picture: how bright, what colour, how much sunbeam -----
   const gr = gfx.grade, beams = gfx.beams;
   gr.exposure = 1.1 * (1 + 0.45 * night) * (1 + 0.55 * (1 - localLight)) * (under ? 1.15 : 1);
@@ -3265,8 +3267,8 @@ function updateDaylight(dt) {
     let sy = cy; while (sy < H - 1 && IS_WATERY[world.get(cx, sy + 1, cz)]) sy++;
     beams.waterY = sy + waterHeight(world.get(cx, sy, cz), world.get(cx, sy + 1, cz));
   }
-  beams.maxDist = under ? 28 : gfx.settings.shadowR;
-  beams.ext = under ? 0.06 : 0.008;
+  beams.maxDist = under ? 28 * U : gfx.settings.shadowR;
+  beams.ext = (under ? 0.06 : 0.008) / U;
   beams.g = under ? 0.5 : 0.7;
   updateStorm(dt, under);
 }
@@ -4047,7 +4049,7 @@ function designAction() {
 function buildGhost() {
   if (D.ghost) { scene.remove(D.ghost); D.ghost.traverse((o) => o.geometry?.dispose()); }
   const d = designs[D.pick], r = rotated(d, D.rot);
-  const mini = { n: Math.max(r.w, r.d), get(x, y, z) { return x < 0 || z < 0 || x >= r.w || z >= r.d || y < 0 || y >= r.h ? 0 : r.at(x, y, z); } };
+  const mini = { n: Math.max(r.w, r.d), meshRange: () => [0, r.h], get(x, y, z) { return x < 0 || z < 0 || x >= r.w || z >= r.d || y < 0 || y >= r.h ? 0 : r.at(x, y, z); } };
   const g = new THREE.Group();
   if (!D.ghostMat) D.ghostMat = new THREE.MeshLambertMaterial({ map: atlasTex, transparent: true, opacity: 0.55, depthWrite: false, alphaTest: 0.1 });
   for (let cz = 0; cz * CS < mini.n; cz++) for (let cx = 0; cx * CS < mini.n; cx++) {

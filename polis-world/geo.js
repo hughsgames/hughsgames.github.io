@@ -12,7 +12,7 @@ import { cityPlan, cityColumn } from './cities.js';
 export const BPM = 4;                // blocks per metre (a block is a quarter of a metre)
 export const KM = 1000 * BPM;        // blocks per kilometre
 export const SIZE = 40 * KM;         // blocks across one map
-export const H = 896;                // world height in blocks (224 m: the Great Pyramid fits, at life size)
+export const H = 4096;               // world height in blocks: 1 km, so the Himalaya can be real mountains (only the layers in use are kept)
 export const SL = 192;               // sea level (the first y that is air above calm water): 48 m up
 export const CS = 16;                // chunk width
 
@@ -95,7 +95,7 @@ export const MAPS = {
       { pts: [[20.5, 13], [18.2, 9], [15.6, 5], [14.6, 1.2], [14.4, -0.5]], w: 0.16, valley: 1.2 },
       { pts: [[20.5, 13], [23.0, 9], [25.6, 5], [26.6, 1.4], [26.8, -0.5]], w: 0.16, valley: 1.2 },
     ],
-    ranges: [{ pts: [[38.5, 2.5], [36.5, 12], [35.5, 22], [36.5, 34]], r: 3.0, h: 55 }],      // the Red Sea hills
+    ranges: [{ pts: [[38.5, 2.5], [36.5, 12], [35.5, 22], [36.5, 34]], r: 3.0, h: 160 }],      // the Red Sea hills
     lakes: [{ e: [5, 20, 0.5, 0.35] }],                                                    // the oasis pool
     ruggedness: 10, plateau: 45,
     cities: [
@@ -110,7 +110,7 @@ export const MAPS = {
       if (Math.hypot(c.x - 5, c.z - 20) < 1.6) return BIOME.oasis;
       if (z < 13 && c.river < 6 && c.e < 9) return BIOME.delta;
       if (c.river < 1.6 + c.wob * 0.4) return BIOME.fields;
-      if (c.e > 50 && x > 33) return BIOME.rock;
+      if (c.e > 90 && x > 33) return BIOME.rock;
       return BIOME.desert;
     },
   },
@@ -131,11 +131,11 @@ export const MAPS = {
       { pts: [[25.5, 27], [26.8, 30.5], [28.5, 33.8], [29.5, 37], [30.2, 40.5]], w: 0.2, valley: 1.6 },  // the Mekong
     ],
     ranges: [
-      { pts: [[7.5, 3], [9.2, 12], [10, 20], [10.6, 28]], r: 2.4, h: 85 },          // the Zagros
-      { pts: [[13.5, 7.5], [17, 6.5], [21, 6.8], [24, 4.5]], r: 4.0, h: 140, snow: 95 },  // the Himalaya
-      { pts: [[19, 13], [20.5, 17.5], [19.5, 25.5]], r: 2.2, h: 95, snow: 105 },    // the mountains round Shu
-      { pts: [[25.5, 17.2], [29, 18.3], [32.5, 18]], r: 1.6, h: 70 },               // the Qinling
-      { pts: [[22.5, 3.5], [30, 2.2], [37, 3]], r: 1.6, h: 40 },                    // the northern hills, for the Great Wall
+      { pts: [[7.5, 3], [9.2, 12], [10, 20], [10.6, 28]], r: 2.6, h: 320, snow: 290 },          // the Zagros
+      { pts: [[13.5, 7.5], [17, 6.5], [21, 6.8], [24, 4.5]], r: 4.6, h: 920, snow: 420 },  // the Himalaya
+      { pts: [[19, 13], [20.5, 17.5], [19.5, 25.5]], r: 2.4, h: 420, snow: 360 },    // the mountains round Shu
+      { pts: [[25.5, 17.2], [29, 18.3], [32.5, 18]], r: 1.8, h: 260 },               // the Qinling
+      { pts: [[22.5, 3.5], [30, 2.2], [37, 3]], r: 1.6, h: 110 },                    // the northern hills, for the Great Wall
     ],
     lakes: [],
     ruggedness: 16, plateau: 20,
@@ -154,7 +154,7 @@ export const MAPS = {
       const x = c.x + c.wob * 4 + fbm(c.x, c.z, 1.1, 2, 7) * 1.2, z = c.z - c.wob * 4 + fbm(c.x, c.z, 1.1, 2, 8) * 1.2;
       if (c.e < 0.8) return c.sea ? BIOME.sea : BIOME.beach;
       if (c.snow && c.e > c.snow + c.wob * 8) return BIOME.snow;
-      if (c.e > 62 + c.wob * 10) return x > 19 && c.e < 80 ? BIOME.forest : BIOME.rock;
+      if (c.e > 150 + c.wob * 30) return x > 19 && c.e < 300 ? BIOME.forest : BIOME.rock;
       if (x < 12) return c.river < 1.4 + c.wob * 0.5 ? BIOME.fields : x > 7.5 ? BIOME.steppe : BIOME.desert;
       if (x < 18.5) return c.river < 2 + c.wob ? BIOME.fields : BIOME.savanna;
       if (z > 29 && x < 34) return BIOME.jungle;
@@ -182,10 +182,10 @@ export const MAPS = {
       { pts: [[39.6, 26], [39.4, 30], [39.6, 35.5]], w: 0.06, valley: 0.6, lake: true },      // the Jordan
     ],
     ranges: [
-      { pts: [[2, 1.5], [12, 2.5], [22, 1.8], [30, 2.6]], r: 2.6, h: 120, snow: 85 },   // the Alps
-      { pts: [[14.5, 6.5], [18.4, 9.8], [21.5, 13.5], [23.8, 19]], r: 1.3, h: 60 },     // the Apennines
-      { pts: [[33, 7], [33.8, 11], [33.6, 15]], r: 1.4, h: 70 },                        // the Pindus
-      { pts: [[3, 37], [11, 35.8], [16, 36.4]], r: 1.8, h: 55 },                        // the Atlas
+      { pts: [[2, 1.5], [12, 2.5], [22, 1.8], [30, 2.6]], r: 2.8, h: 560, snow: 330 },   // the Alps
+      { pts: [[14.5, 6.5], [18.4, 9.8], [21.5, 13.5], [23.8, 19]], r: 1.4, h: 220 },     // the Apennines
+      { pts: [[33, 7], [33.8, 11], [33.6, 15]], r: 1.5, h: 260 },                        // the Pindus
+      { pts: [[3, 37], [11, 35.8], [16, 36.4]], r: 2.0, h: 300, snow: 280 },                        // the Atlas
     ],
     lakes: [],
     ruggedness: 14, plateau: 12,
@@ -202,7 +202,7 @@ export const MAPS = {
       const x = c.x + c.wob * 4 + fbm(c.x, c.z, 1.1, 2, 7) * 1.2, z = c.z - c.wob * 4 + fbm(c.x, c.z, 1.1, 2, 8) * 1.2;
       if (c.e < 0.8) return c.sea ? BIOME.sea : BIOME.beach;
       if (c.snow && c.e > c.snow + c.wob * 8) return BIOME.snow;
-      if (c.e > 70) return BIOME.alpine;
+      if (c.e > 160) return BIOME.alpine;
       if (z > 34.5 && x < 37) return c.wob > 0.3 ? BIOME.scrub : BIOME.desert;
       if (z < 5.5) return BIOME.forest;
       if (c.river < 0.7) return BIOME.fields;
@@ -216,9 +216,9 @@ export const MAPS = {
     seas: [{ poly: [[-2, 7], [2.8, 9], [3.4, 15], [2.6, 21], [-2, 23]] }],     // the Gulf of Mexico
     rivers: [{ pts: [[18, 41], [22, 36.5], [27, 35.5], [31, 33.5], [34.4, 32]], w: 0.12, valley: 1.0 }],
     ranges: [
-      { pts: [[7, 21], [12, 23.5], [18, 25]], r: 1.6, h: 45 },                          // the Puuc hills
-      { pts: [[-1, 36.5], [6, 37.5], [14, 39.5], [22, 41.5]], r: 3.4, h: 120, snow: 118 },  // the highlands
-      { pts: [[3.5, 39.6], [3.6, 39.7]], r: 1.6, h: 130, snow: 118 },                   // a volcano
+      { pts: [[7, 21], [12, 23.5], [18, 25]], r: 1.6, h: 70 },                          // the Puuc hills
+      { pts: [[-1, 36.5], [6, 37.5], [14, 39.5], [22, 41.5]], r: 3.4, h: 360, snow: 400 },  // the highlands
+      { pts: [[3.5, 39.6], [3.6, 39.7]], r: 1.8, h: 620, snow: 470 },                   // a volcano
     ],
     lakes: [{ e: [26, 30.5, 1.0, 0.5] }],
     ruggedness: 5, plateau: 6, cenotes: true,
@@ -233,7 +233,7 @@ export const MAPS = {
       const x = c.x + c.wob * 4 + fbm(c.x, c.z, 1.1, 2, 7) * 1.2, z = c.z - c.wob * 4 + fbm(c.x, c.z, 1.1, 2, 8) * 1.2;
       if (c.e < 0.8) return c.sea ? BIOME.sea : c.wob > 0.2 ? BIOME.mangrove : BIOME.beach;
       if (c.snow && c.e > c.snow + c.wob * 6) return BIOME.snow;
-      if (c.e > 85) return BIOME.rock;
+      if (c.e > 260) return BIOME.rock;
       if (z < 14) return c.wob > 0.25 ? BIOME.jungle : BIOME.savanna;
       return BIOME.jungle;
     },
@@ -267,8 +267,13 @@ export function sample(map, x, z) {
   for (const R of map.ranges) {
     const [d] = lineDist(x, z, R.pts);
     if (d < R.r) {
-      const k = Math.pow(1 - d / R.r, 1.4), ridge = 1 - Math.abs(fbm(x, z, 1.3, 4, s + 9));
-      const add = R.h * k * (0.55 + 0.45 * ridge) * (land > 0 ? smooth(0, 1.5, land) : 0);
+      // Sharp ridges and separate peaks (a ridged noise, squared), rising out of rounded foothills.
+      const k = Math.pow(1 - d / R.r, 1.1);
+      let ridge = 0, amp = 1, f = 0.7, tot = 0;
+      for (let o = 0; o < 5; o++) { const r = 1 - Math.abs(noise(x * f, z * f, s + 9 + o * 13)); ridge += r * r * amp; tot += amp; amp *= 0.5; f *= 2.1; }
+      ridge /= tot;
+      const peaks = Math.pow(ridge, 2.2);
+      const add = R.h * k * (0.18 + 0.82 * peaks * (0.55 + 0.45 * k)) * (land > 0 ? smooth(0, 1.5, land) : 0);
       if (add > 0 && R.snow) snow = R.snow;
       e += add;
     }
@@ -357,9 +362,11 @@ export function column(map, bx, bz) {
 /// and biomes. Trees near the edge are drawn from both sides, so they cross chunk borders cleanly.
 export function genChunk(map, cx, cz) {
   const x0 = cx * CS, z0 = cz * CS, s = map.seed;
-  const cells = new Uint8Array(CS * CS * H), tops = new Int16Array(CS * CS), bio = new Uint8Array(CS * CS);
-  const put = (x, y, z, b) => { if (x >= 0 && z >= 0 && x < CS && z < CS && y >= 0 && y < H) cells[(y * CS + z) * CS + x] = b; };
-  const putSoft = (x, y, z, b) => { if (x >= 0 && z >= 0 && x < CS && z < CS && y > 0 && y < H && cells[(y * CS + z) * CS + x] === 0) cells[(y * CS + z) * CS + x] = b; };
+  // (the blocks are made once the heights are known: only as tall as this chunk needs)
+  let cells = null, HC = 0;
+  const tops = new Int16Array(CS * CS), bio = new Uint8Array(CS * CS);
+  const put = (x, y, z, b) => { if (x >= 0 && z >= 0 && x < CS && z < CS && y >= 0 && y < HC) cells[(y * CS + z) * CS + x] = b; };
+  const putSoft = (x, y, z, b) => { if (x >= 0 && z >= 0 && x < CS && z < CS && y > 0 && y < HC && cells[(y * CS + z) * CS + x] === 0) cells[(y * CS + z) * CS + x] = b; };
   // Columns, a little wider than the chunk so trees reaching in from outside know where they stand.
   const PADW = 12, W = CS + PADW * 2, colY = new Int16Array(W * W), colB = new Uint8Array(W * W), colWet = new Uint8Array(W * W);
   // The land is sampled every 8 blocks (2 m) and smoothed between, which is plenty for ground and much faster.
@@ -374,13 +381,22 @@ export function genChunk(map, cx, cz) {
     const near = tx < 0.5 ? (tz < 0.5 ? a : c) : (tz < 0.5 ? b : d);
     // Small bumps a block or two high so the ground isn't too smooth up close.
     const bump = noise(bx / 46, bz / 46, s + 78) * 1.8 + noise(bx / 122, bz / 122, s + 79) * 2.4;
-    colY[j * W + i] = Math.max(4, Math.min(H - 8, SL + Math.round(e * BPM + (e > 1 ? bump : 0))));
+    colY[j * W + i] = Math.max(20, Math.min(H - 40, SL + Math.round(e * BPM + (e > 1 ? bump : 0))));
     colB[j * W + i] = near.biome;
     colWet[j * W + i] = near.cenote ? 1 : 0;
   }
+  let maxCol = 0;
+  for (let i = 0; i < W * W; i++) maxCol = Math.max(maxCol, colY[i]);
+  HC = Math.min(H, maxCol + 100);
+  for (const C of map.cities) { const P = planQ(C); if (Math.hypot(x0 - P.cxq, z0 - P.czq) < P.Rq + 64) HC = Math.min(H, Math.max(HC, P.gy * 2 + 1300)); }
+  HC = Math.ceil(HC / 16) * 16;
+  cells = new Uint8Array(CS * CS * HC);
   const oreLayer = []; for (let sy = 0; sy < H / 16; sy++) oreLayer.push(hash2(cx * 31 + sy, cz * 17 - sy, s + 91) < 0.22);
   for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
-    const k = (z + PADW) * W + x + PADW, top = colY[k], biome = colB[k], g = GROUND[biome] || GROUND[BIOME.fields];
+    const k = (z + PADW) * W + x + PADW, top = colY[k], biome = colB[k];
+    // Steep ground is bare rock (cliffs and mountainsides), and snow only lies where it can.
+    const slope = Math.max(Math.abs(colY[k + 2] - colY[k - 2]), Math.abs(colY[k + 2 * W] - colY[k - 2 * W]));
+    const g = top > SL + 2 && slope > 7 ? (biome === BIOME.snow && slope < 12 ? [T.snow, T.stone, T.granite] : [T.stone, T.stone, biome === BIOME.snow || biome === BIOME.rock ? T.granite : T.stone]) : GROUND[biome] || GROUND[BIOME.fields];
     tops[z * CS + x] = top; bio[z * CS + x] = biome;
     const bx = x0 + x, bz = z0 + z;
     for (let y = 0; y < 16; y++) put(x, y, z, 20);   // (the bottom 4 m are bedrock)
@@ -402,7 +418,7 @@ export function genChunk(map, cx, cz) {
       if (biome === BIOME.sea && top < SL - 12 && hash2(bx, bz, s + 61) < 0.04) put(x, top, z, hash2(bx, bz, s + 62) < 0.5 ? 66 : 65);
     }
     // The snow line.
-    if (biome === BIOME.snow && top > SL) put(x, top - 1, z, T.snow);
+    if (biome === BIOME.snow && top > SL && slope <= 7) put(x, top - 1, z, T.snow);
   }
   // Which cities reach this chunk (with the padding, so no tree from outside grows into a street).
   const near = [];
@@ -440,10 +456,10 @@ export function genChunk(map, cx, cz) {
       if (Math.hypot(bx - P.cxq, bz - P.czq) > P.Rq + 12) continue;
       if (tops[z * CS + x] <= SL && Math.hypot(bx - P.cxq, bz - P.czq) < P.Rq) break;   // the river
       const gyq = P.gy * 2;
-      for (let y = gyq - 12; y < H; y++) cells[(y * CS + z) * CS + x] = 0;
+      for (let y = gyq - 12; y < HC; y++) cells[(y * CS + z) * CS + x] = 0;
       for (let y = Math.max(1, tops[z * CS + x] - 4); y < gyq - 8; y++) cells[(y * CS + z) * CS + x] = 3;
       // (the city is planned in half-metre blocks: each one becomes 2 × 2 × 2 of ours)
-      const put = (y, b) => { if (y > 0 && 2 * y + 1 < H) { cells[(2 * y * CS + z) * CS + x] = b; cells[((2 * y + 1) * CS + z) * CS + x] = b; } };
+      const put = (y, b) => { if (y > 0 && 2 * y + 1 < HC) { cells[(2 * y * CS + z) * CS + x] = b; cells[((2 * y + 1) * CS + z) * CS + x] = b; } };
       const g = cityColumn(P, Math.floor(bx / 2), Math.floor(bz / 2), put);
       if (g == null) { for (let y = gyq - 12; y < gyq; y++) cells[(y * CS + z) * CS + x] = y === gyq - 1 ? 1 : 2; tops[z * CS + x] = gyq; }
       else tops[z * CS + x] = g * 2;

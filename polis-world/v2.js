@@ -43,7 +43,7 @@ export function homeOK(mapId, bx, bz) {
   const c = sample(MAPS[mapId], bx / KM, bz / KM);
   if (c.sea || c.e < 1 || c.river < 0.3 || c.cenote) return 'That spot is in the water. Pick some dry land.';
   if (c.city) return `That's inside ${CITY_NAME[c.city.id] || 'a city'}. Pick a spot outside the city walls (close by is fine).`;
-  if (c.e > 90) return "That's high in the mountains. Pick somewhere lower down.";
+  if (c.e > 250) return "That's high in the mountains. Pick somewhere lower down.";
   if (bx < SIZE / 100 || bz < SIZE / 100 || bx > SIZE * 0.99 || bz > SIZE * 0.99) return "That's right at the edge of the map. Pick somewhere further in.";
   return null;
 }

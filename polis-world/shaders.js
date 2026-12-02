@@ -91,8 +91,10 @@ vec3 atmos(vec3 col, vec3 wp) { return mix(col, atmosColor(wp), atmosAmount(wp))
 // the same map darkens the ground where their shadows fall.
 export const CLOUD_GLSL = /* glsl */ `
 uniform sampler2D uNoise; uniform vec2 uWind; uniform float uCover;
-#define CLOUD_BASE 160.0
-#define CLOUD_TOP 240.0
+#define CLOUD_BASE 300.0   // (metres: above the highest mountains, 224 m)
+#define CLOUD_TOP 380.0
+// Polis World 2: the world is in quarter-metre blocks; clouds are worked out in metres.
+#define WORLD_M 0.25
 float cloudMap(vec2 p) {
   vec2 q = (p + uWind) * (1.0 / 6144.0);
   vec4 a = texture2D(uNoise, q);
@@ -116,6 +118,7 @@ float cloudDensityDetail(vec3 p) {
 }
 // How much a spot on the ground is shaded by the clouds overhead (1 = full sun).
 float cloudShadow(vec3 wp, vec3 L) {
+  wp *= WORLD_M;
   vec2 p = wp.xz + L.xz / max(L.y, 0.2) * ((CLOUD_BASE + 30.0) - wp.y);
   float m = cloudMap(p);
   return 1.0 - smoothstep(0.05, 0.75, m) * 0.62 * smoothstep(0.02, 0.2, L.y);

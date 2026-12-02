@@ -3,7 +3,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { SKY_GLSL, CLOUD_GLSL, PANO_GLSL, HASH_GLSL, makeNoiseTexture } from './shaders.js';
 import { buildAtlasData } from './textures.js';
 
-export const H = 896, WL = 192, CS = 16;   // Polis World 2: quarter-metre blocks, 224 m of height, the sea at 48 m
+export const H = 4096, WL = 192, CS = 16;   // Polis World 2: quarter-metre blocks, 1 km of height, the sea at 48 m
 
 // Tiles in the block atlas (same order as the iPhone game).
 export const T = {
@@ -1041,14 +1041,15 @@ vec4 traceReflection(vec3 wp, vec3 R) {
 }
 #endif
 void main() {
+  vec3 vWm = vWp * WORLD_M;   // (waves, ripples and foam are sized in metres; the world is in quarter-metre blocks)
   vec3 V = normalize(cameraPosition - vWp);
   bool top = vN.y > 0.5, fall = vFlag > 3.5;
   vec3 N = normalize(vN);
   if (top) {
-    N = waveNormal(vWp.xz);
-    if (uRain > 0.02) { vec2 rg = rainRings(vWp.xz) * uRain * 0.22; N = normalize(N + vec3(-rg.x, 0.0, -rg.y)); }
+    N = waveNormal(vWm.xz);
+    if (uRain > 0.02) { vec2 rg = rainRings(vWm.xz) * uRain * 0.22; N = normalize(N + vec3(-rg.x, 0.0, -rg.y)); }
   } else if (!fall) {
-    vec2 q = (abs(N.x) > 0.5 ? vWp.zy : vWp.xy) * 0.3 + vec2(0.0, uTime * 0.12);
+    vec2 q = (abs(N.x) > 0.5 ? vWm.zy : vWm.xy) * 0.3 + vec2(0.0, uTime * 0.12);
     N = normalize(N + 0.15 * (vec3(texture2D(uNoise, q).g, texture2D(uNoise, q + 0.31).g, texture2D(uNoise, q + 0.67).g) - 0.5));
   }
   if (dot(N, V) < 0.0) N = -N;
@@ -1068,19 +1069,19 @@ void main() {
   // What's behind the surface, and how far through the water you are looking.
   vec2 suv = gl_FragCoord.xy / uScreen;
   vec4 bg = texture2D(tRefr, suv);
-  float thick = max(bg.a - vDist, 0.0);
-  vec2 off = N.xz * (0.05 * clamp(thick * 0.6, 0.0, 1.0) / (1.0 + vDist * 0.04));
+  float thick = max(bg.a - vDist, 0.0) * WORLD_M;   // (in metres)
+  vec2 off = N.xz * (0.05 * clamp(thick * 0.6, 0.0, 1.0) / (1.0 + vDist * WORLD_M * 0.04));
   if (!top) off = (N.xy - vN.xy) * 0.02;
   vec2 ruv = suv + off;
   vec4 rb = texture2D(tRefr, ruv);
   if (rb.a < vDist + 0.05) { rb = bg; }
-  float thickR = max(rb.a - vDist, 0.0);
+  float thickR = max(rb.a - vDist, 0.0) * WORLD_M;
   vec3 body = uDeep * (0.35 + 0.65 * vSky) + vFire * 0.12;
   vec3 refr;
   if (uCamUnder > 0.5) {
     // Looking up from under the water: the world above, bent and tinted, and past the edge of the bright circle
     // overhead the surface turns into a mirror of the deep.
-    float path = vDist;
+    float path = vDist * WORLD_M;
     refr = rb.rgb * exp(-${ABSORB} * path) + body * (1.0 - exp(-0.055 * path));
     float tir = smoothstep(0.62, 0.5, NoV);
     refr = mix(refr, body * 1.1, tir);
@@ -1109,18 +1110,18 @@ void main() {
   col += sunC * (pow(NoH, 1400.0) * 9.0 + pow(NoH, 160.0) * 0.5) * shadow * F * 4.0;
   col += vFire * pow(NoV, 2.0) * 0.08;
   // Foam where the water is shallow against the shore, pulsing with the swell.
-  float foamN = texture2D(uNoise, vWp.xz * 0.33 + vec2(uTime * 0.03, uTime * 0.021)).b;
-  float pulse = 0.55 + 0.45 * sin(uTime * 1.6 + vWp.x * 0.7 + vWp.z * 0.5);
+  float foamN = texture2D(uNoise, vWm.xz * 0.33 + vec2(uTime * 0.03, uTime * 0.021)).b;
+  float pulse = 0.55 + 0.45 * sin(uTime * 1.6 + vWm.x * 0.7 + vWm.z * 0.5);
   float foam = (1.0 - smoothstep(0.0, 0.45 + 0.25 * pulse, thick)) * smoothstep(0.32, 0.62, foamN + 0.2 * pulse);
   if (!top) foam = 0.0;
   vec3 lit = (sunC * max(L.y, 0.0) * shadow + hemi) * RECIPROCAL_PI * 0.9 + vFire;
   col = mix(col, lit, foam * 0.8);
   if (fall) {
     // A waterfall: white streaks of foam rushing down a sheet of blue-green water.
-    float across = abs(vN.x) > 0.5 ? vWp.z : vWp.x;
+    float across = abs(vN.x) > 0.5 ? vWm.z : vWm.x;
     float lane = floor(across * 6.0);
     float seed = fract(sin(lane * 12.9898) * 43758.5453);
-    float streak = fract(vWp.y * (0.28 + seed * 0.2) + uTime * (1.5 + seed * 1.2) + seed * 7.0);
+    float streak = fract(vWm.y * (0.28 + seed * 0.2) + uTime * (1.5 + seed * 1.2) + seed * 7.0);
     float band = smoothstep(0.0, 0.18, streak) * smoothstep(1.0, 0.45, streak);
     col = mix(mix(refr, body * 1.6, 0.6), lit * 1.1, 0.3 + 0.55 * band);
   }
@@ -1316,7 +1317,7 @@ export function meshChunk(w, cx, cz, only = null) {
     return v;
   };
   let maxY = 0, minY = 0;
-  if (!only && w.meshRange) [minY, maxY] = w.meshRange(cx, cz);   // (a chunked world knows where its blocks are)
+  if (w.meshRange) [minY, maxY] = w.meshRange(cx, cz);   // (a chunked world knows where its blocks are)
   else for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) { for (let y = H - 1; y > maxY; y--) if (get(x, y, z)) { maxY = y; break; } }
   for (let y = minY; y <= maxY; y++) for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) {
     const b = get(x, y, z);
@@ -1517,8 +1518,9 @@ uniform mat3 uStarRot; uniform float uRainbow; uniform float uTime; uniform vec3
 varying vec3 vDir;
 vec4 flatClouds(vec3 rd) {
   if (rd.y < 0.015) return vec4(0.0);
-  float t = (CLOUD_BASE + 30.0 - cameraPosition.y) / rd.y;
-  vec3 p = cameraPosition + rd * t;
+  vec3 cam = cameraPosition * WORLD_M;
+  float t = (CLOUD_BASE + 30.0 - cam.y) / rd.y;
+  vec3 p = cam + rd * t;
   float d = cloudMap(p.xz), ln = cloudMap(p.xz + uCloudSunDir.xz * 60.0);
   float a = smoothstep(0.0, 0.55, d) * (1.0 - smoothstep(6000.0, 11000.0, t));
   vec3 c = uCloudSun * (0.25 + 0.3 * (1.0 - ln)) + uCloudAmb * 0.9;
