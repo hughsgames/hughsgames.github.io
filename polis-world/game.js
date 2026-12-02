@@ -27,7 +27,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '1 Dec 2026 · Polis World 2 (test 5)';
+const BUILD = '1 Dec 2026 · Polis World 2 (test 6)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -2115,7 +2115,7 @@ function streetsNear(city, x, z, r, sides = false) {
   const P = city.plan, out = [], hx = Math.floor(x / 2), hz = Math.floor(z / 2), hr = Math.ceil(r / 2), y = P.gy * 2;
   const ok = (qx, qz) => {
     const u = qx - P.cx, v = qz - P.cz, d = Math.hypot(u, v);
-    if (d > P.R * 0.9) return false;
+    if (d > P.R - 14) return false;   // (right out to the walls: the lanes between the fields too)
     if (P.houseZone && !P.houseZone(u, v)) return false;
     return !P.monuments.some((m) => u >= m.x0 - 4 && u <= m.x1 + 4 && v >= m.z0 - 4 && v <= m.z1 + 4);
   };
@@ -2135,7 +2135,11 @@ function streetsNear(city, x, z, r, sides = false) {
   return out.filter((q) => Math.hypot(q[0] - x, q[1] - z) <= r);
 }
 function makeCrowd(id, city) {
-  if (city.v2) { city.streets = streetsNear(city, P.x, P.z, 90 * U); city.doors = streetsNear(city, P.x, P.z, 70 * U, true); city.okStreets = null; city.near = [P.x, P.z]; }
+  if (city.v2) {
+    city.streets = streetsNear(city, P.x, P.z, 90 * U); city.doors = streetsNear(city, P.x, P.z, 70 * U, true); city.okStreets = null; city.near = [P.x, P.z];
+    // No streets near you yet (you're just outside the walls): the people come once you're in among them.
+    if (city.streets.length < 12 || city.doors.length < 12) return null;
+  }
   const info = CITY_INFO[id], looks = LOOKS[info.style] || LOOKS.roman, n = city.count, rnd = seeded(id);
   const meshes = {};
   for (const [name] of BODY) meshes[name] = instanced(PART_GEO, CROWD_MAT, n);
@@ -2359,7 +2363,7 @@ function updateCities(dt) {
     if (!city || !city.count || !CITY_INFO[id]) continue;
     const d = Math.hypot(city.center[0] - P.x, city.center[1] - P.z) - city.R;
     let c = crowds.get(id);
-    if (!c && d < (city.v2 ? 40 * U : 120)) c = makeCrowd(id, city);
+    if (!c && d < (city.v2 ? 40 * U : 120) && !(city.v2 && (city.tryT = (city.tryT || 0) - dt) > 0)) { c = makeCrowd(id, city); if (!c) city.tryT = 1; }
     if (!c) continue;
     const show = d < (city.v2 ? 60 * U : 150);
     // Polis World 2: the crowd keeps round you. As you walk on, the streets near you are worked out again, and anyone
