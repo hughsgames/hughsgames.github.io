@@ -55,6 +55,51 @@ export const WILD = {
   fox: { hp: 5, speed: 1.7, fast: 5.2, temper: 'flee', drops: [['leather', 0, 1]], name: 'fox', size: [0.3, 0.38, 0.8],
     fact: 'Foxes live nearly everywhere, from Egypt to Britain. Aesop, who told fables in Greece, made the fox the clever trickster of his stories.' },
   // The one creature here that never lived: a griffon, guarding its nest on the highest peaks.
+  // ---------- Polis World 2: more of the ancient world's wildlife ----------
+  snowLeopard: { hp: 14, speed: 1.6, fast: 4.6, temper: 'fight', bite: 2, drops: [['leather', 1, 2]], name: 'snow leopard', size: [0.5, 0.6, 1.3],
+    fact: 'Snow leopards live high in the Himalaya and the mountains of Central Asia. Their huge furry tails keep them warm and help them balance on cliffs.' },
+  leopard: { hp: 14, speed: 1.6, fast: 4.6, temper: 'fight', bite: 2, drops: [['leather', 1, 2]], name: 'leopard', size: [0.52, 0.6, 1.3],
+    fact: 'Leopards climb trees and carry their food up into the branches, out of reach of lions and hyenas. Ancient Egyptian priests wore leopard skins.' },
+  cheetah: { hp: 10, speed: 1.6, fast: 7.5, temper: 'flee', drops: [['leather', 1, 1]], name: 'cheetah', size: [0.45, 0.7, 1.25],
+    fact: 'The cheetah is the fastest animal on land. Egyptian pharaohs and Persian kings kept tame cheetahs and took them hunting.' },
+  lynx: { hp: 10, speed: 1.5, fast: 4.6, temper: 'fight', bite: 1, drops: [['leather', 1, 1]], name: 'lynx', size: [0.45, 0.55, 0.95],
+    fact: 'A lynx has tufts of black fur on its ears and big furry feet that work like snowshoes. The Greeks believed lynxes could see through walls.' },
+  hyena: { hp: 12, speed: 1.5, fast: 4.4, temper: 'fight', bite: 1, drops: [['leather', 1, 1]], name: 'hyena', size: [0.5, 0.7, 1.2],
+    fact: 'Striped hyenas lived in Egypt and the Middle East. They mostly eat what other animals leave behind, and their laugh-like call carries far at night.' },
+  jackal: { hp: 6, speed: 1.7, fast: 5.2, temper: 'flee', drops: [['leather', 0, 1]], name: 'golden jackal', size: [0.35, 0.5, 0.85],
+    fact: 'The Egyptian god Anubis, who watched over the dead, had the head of a jackal. Jackals were often seen prowling round desert tombs.' },
+  waterBuffalo: { hp: 22, speed: 1.1, fast: 3.6, temper: 'fight', bite: 2, push: 7, drops: [['rawBeef', 2, 3], ['leather', 1, 2]], name: 'water buffalo', size: [0.9, 1.1, 1.8],
+    fact: 'Water buffaloes love wallowing in mud. Farmers in India, China and Southeast Asia have used them to plough wet rice fields for thousands of years.' },
+  rhino: { hp: 34, speed: 1.0, fast: 3.8, temper: 'fight', bite: 3, push: 9, drops: [['leather', 2, 3]], name: 'rhinoceros', size: [1.0, 1.2, 2.0],
+    fact: 'Indian rhinos have one horn and thick folds of skin that look like armour plates. Seals from Mohenjo-daro, 4,500 years old, show rhinos.' },
+  tapir: { hp: 14, speed: 1.1, fast: 3.4, temper: 'flee', drops: [['leather', 1, 2]], name: 'tapir', size: [0.6, 0.8, 1.5],
+    fact: 'A tapir has a short bendy trunk for grabbing leaves. Baby tapirs are covered in stripes and spots like a watermelon.' },
+  coati: { hp: 5, speed: 1.4, fast: 4.4, temper: 'flee', drops: [], name: 'coati', size: [0.3, 0.35, 0.7],
+    fact: 'Coatis hold their long striped tails straight up as they walk through the jungle in groups, sniffing out insects and fruit.' },
+  armadillo: { hp: 6, speed: 0.9, fast: 2.6, temper: 'flee', drops: [], name: 'armadillo', size: [0.32, 0.28, 0.6],
+    fact: 'An armadillo is covered in bony bands of armour. The Maya called it a "turtle-rabbit". It digs burrows with its strong claws.' },
+  mouflon: { hp: 9, speed: 1.6, fast: 5.0, temper: 'flee', drops: [['rawMutton', 1, 2], ['wool', 1, 2]], name: 'mouflon', size: [0.5, 0.7, 1.0],
+    fact: 'The mouflon is a wild sheep with great curling horns. It still lives wild on the islands of Corsica, Sardinia and Cyprus.' },
+  iguana: { hp: 5, speed: 0.9, fast: 3.0, temper: 'flee', drops: [], name: 'iguana', size: [0.3, 0.25, 1.1],
+    fact: 'Green iguanas bask in the sun on the Maya ruins of Tulum. They are good swimmers and can drop from high branches without getting hurt.' },
+  cobra: { hp: 4, speed: 0.8, fast: 2.6, temper: 'fight', bite: 2, drops: [], name: 'cobra', size: [0.25, 0.4, 1.0],
+    fact: 'The Egyptian cobra was the symbol of the goddess Wadjet. Pharaohs wore a golden cobra, the uraeus, on the front of their crowns.' },
+  scorpion: { hp: 3, speed: 0.9, fast: 2.4, temper: 'fight', bite: 1, drops: [], name: 'scorpion', size: [0.3, 0.15, 0.4],
+    fact: 'The Egyptian goddess Serket had a scorpion on her head and was said to protect people from stings.' },
+  gibbon: { hp: 6, speed: 1.4, fast: 5.6, temper: 'flee', drops: [], name: 'gibbon', size: [0.35, 0.6, 0.4],
+    fact: 'Gibbons swing through the treetops on their very long arms and sing loud songs together every morning. Chinese painters loved them.' },
+  redPanda: { hp: 6, speed: 1.1, fast: 3.6, temper: 'flee', drops: [], name: 'red panda', size: [0.35, 0.4, 0.7],
+    fact: 'The red panda lives in the cool mountain forests of the Himalaya. It was called a panda first, long before the giant panda.' },
+  flamingo: { hp: 4, speed: 1.0, fast: 6.0, temper: 'fly', drops: [['whiteFeather', 1, 2], ['redFeather', 0, 1]], name: 'flamingo', size: [0.35, 1.2, 0.5],
+    fact: 'Flamingos are pink because of the tiny shrimps they eat. The Egyptians used the flamingo as a picture-sign for the colour red.' },
+  ibis: { hp: 3, speed: 1.0, fast: 6.0, temper: 'fly', drops: [['whiteFeather', 1, 2]], name: 'sacred ibis', size: [0.3, 0.7, 0.5],
+    fact: 'The ibis was the bird of Thoth, the Egyptian god of writing and wisdom. Millions of ibis mummies have been found in Egypt.' },
+  crane: { hp: 4, speed: 1.1, fast: 6.0, temper: 'fly', drops: [['whiteFeather', 1, 3]], name: 'crane', size: [0.35, 1.2, 0.6],
+    fact: 'In China the crane stood for a long life. Cranes dance with each other, bowing and leaping with their wings spread.' },
+  pelican: { hp: 5, speed: 1.0, fast: 5.0, temper: 'fly', drops: [['whiteFeather', 1, 3]], name: 'pelican', size: [0.5, 0.8, 0.8],
+    fact: 'A pelican scoops up fish in the big pouch under its beak. Pelicans have lived round the Nile and the Mediterranean since ancient times.' },
+  toucan: { hp: 3, speed: 1.1, fast: 6.5, temper: 'fly', drops: [['yellowFeather', 1, 1], ['redFeather', 0, 1]], name: 'toucan', size: [0.25, 0.35, 0.45],
+    fact: 'A toucan\'s huge colourful beak is light and hollow, and helps it reach fruit at the very ends of the branches.' },
   griffon: { hp: 40, speed: 1.9, fast: 6.4, temper: 'fight', bite: 4, push: 8, drops: [['yellowFeather', 2, 4], ['whiteFeather', 1, 2], ['leather', 1, 2]], name: 'griffon', size: [0.9, 1.25, 1.9],
     fact: 'A griffon has the head and wings of an eagle and the body of a lion. The Greeks said griffons lived in the far mountains and dug gold out of the ground, and guarded it fiercely. Nobody has ever found one — but people told stories about them for more than 3,000 years.' },
 };
@@ -84,6 +129,127 @@ export function buildWild(kind) {
   const legs4 = (w, l, h, thick, color, hoof, y = h) => { legH = h; for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) parts.push(limb(thick, h, thick, color, sx * w, y, sz * l, hoof)); };
   const eyes = (x, y, z, c = 0x111111) => { cbox(L, -x, y, z, 0.07, 0.07, 0.02, c); cbox(L, x, y, z, 0.07, 0.07, 0.02, c); };
   switch (kind) {
+    // ---------- Polis World 2: more of the ancient world's wildlife ----------
+    case 'snowLeopard': case 'leopard': case 'cheetah': case 'lynx': case 'hyena': case 'jackal': {
+      // Cats and dogs of the wild, all on one plan: a body, a head, a tail, spots or stripes.
+      const [c, mark, h, len, tail, headW] = {
+        snowLeopard: [0xd9d6ce, 0x4a4a46, 0.36, 1.0, 0.95, 0.3], leopard: [0xdba24a, 0x2a2018, 0.4, 1.0, 0.8, 0.3], cheetah: [0xe0b868, 0x1a1a18, 0.46, 0.95, 0.75, 0.26],
+        lynx: [0xae9068, 0x3a2a1e, 0.38, 0.8, 0.14, 0.3], hyena: [0xb8a07a, 0x3a3026, 0.46, 0.9, 0.3, 0.32], jackal: [0xc89850, 0x6a4a2a, 0.34, 0.7, 0.32, 0.24],
+      }[kind];
+      legs4(0.16, len * 0.33, h, 0.11, c, mark);
+      const back = kind === 'hyena' ? 0.12 : 0;   // a hyena's back slopes down to its tail
+      cbox(L, 0, h + 0.17 + back * 0.5, len * 0.12, 0.36, 0.32 + back, len * 0.45, c);
+      cbox(L, 0, h + 0.15, -len * 0.18, 0.34, 0.3, len * 0.4, c);
+      for (let k = 0; k < 14; k++) {
+        const sx = (k % 3 - 1) * 0.12, sz = -len * 0.35 + (k * 0.13) % (len * 0.75);
+        if (kind === 'hyena' || kind === 'jackal') { if (k % 3 === 1) cbox(L, 0, h + 0.33 + back, sz, 0.08, 0.04, 0.12, mark); }
+        else cbox(L, sx, h + 0.33 + (k % 2) * 0.01, sz, 0.07, 0.03, 0.07, mark);
+      }
+      cbox(L, 0, h + 0.3 + back, len * 0.45, headW, 0.26, 0.26, c);
+      cbox(L, 0, h + 0.24 + back, len * 0.45 + 0.16, headW * 0.6, 0.14, 0.12, kind === 'jackal' || kind === 'hyena' ? c : 0xe8e0d4);
+      cbox(L, 0, h + 0.27 + back, len * 0.45 + 0.225, 0.06, 0.05, 0.02, 0x1a1a1a);
+      eyes(0.08, h + 0.36 + back, len * 0.45 + 0.13);
+      for (const sd of [-1, 1]) { cbox(L, sd * headW * 0.32, h + 0.47 + back, len * 0.45, 0.08, 0.1 + (kind === 'jackal' ? 0.06 : 0), 0.05, c); if (kind === 'lynx') cbox(L, sd * headW * 0.32, h + 0.58, len * 0.45, 0.03, 0.08, 0.03, mark); }
+      if (kind === 'cheetah') for (const sd of [-1, 1]) cbox(L, sd * 0.06, h + 0.27, len * 0.45 + 0.13, 0.02, 0.12, 0.02, mark);   // the tear lines
+      for (let k = 0; k < 5; k++) if (k * 0.2 < tail) cbox(L, 0, h + 0.22 - k * 0.04 + (kind === 'snowLeopard' ? k * 0.03 : 0), -len * 0.42 - k * 0.18, 0.1 + (kind === 'snowLeopard' ? 0.05 : 0), 0.1, 0.2, k === 4 ? mark : c);
+      break;
+    }
+    case 'waterBuffalo': case 'rhino': case 'tapir': {
+      const [c, dk, h, w, len] = { waterBuffalo: [0x3e3c3a, 0x262422, 0.62, 0.8, 1.6], rhino: [0x8a8680, 0x5a5650, 0.6, 0.95, 1.8], tapir: [0x2c2a2c, 0x181818, 0.52, 0.55, 1.3] }[kind];
+      legs4(w * 0.36, len * 0.32, h, 0.2, c, dk);
+      cbox(L, 0, h + 0.36, 0, w, 0.72, len, c);
+      if (kind === 'tapir') cbox(L, 0, h + 0.38, -0.1, w + 0.02, 0.6, 0.5, 0xe8e4dc);   // a white saddle
+      if (kind === 'rhino') for (const z of [-0.3, 0.35]) cbox(L, 0, h + 0.4, z, w + 0.04, 0.7, 0.06, dk);   // folds of armour
+      cbox(L, 0, h + 0.36, len * 0.5 + 0.22, w * 0.5, 0.44, 0.48, c);
+      eyes(w * 0.22, h + 0.5, len * 0.5 + 0.43);
+      if (kind === 'waterBuffalo') for (const sd of [-1, 1]) { cbox(L, sd * 0.34, h + 0.64, len * 0.5 + 0.2, 0.36, 0.1, 0.12, 0xd8d0c0); cbox(L, sd * 0.56, h + 0.56, len * 0.5 + 0.12, 0.1, 0.18, 0.1, 0xd8d0c0); }
+      if (kind === 'rhino') { cbox(L, 0, h + 0.42, len * 0.5 + 0.5, 0.12, 0.34, 0.12, 0xb8b0a0); for (const sd of [-1, 1]) cbox(L, sd * 0.18, h + 0.66, len * 0.5 + 0.1, 0.08, 0.12, 0.05, c); }
+      if (kind === 'tapir') cbox(L, 0, h + 0.2, len * 0.5 + 0.5, 0.14, 0.24, 0.14, c);   // the little trunk
+      cbox(L, 0, h + 0.4, -len * 0.5 - 0.06, 0.06, 0.32, 0.06, dk);
+      break;
+    }
+    case 'mouflon': {
+      const c = 0x8a5a34, pale = 0xe8dcc8;
+      legs4(0.16, 0.3, 0.42, 0.09, 0x6a4a2a, 0x2a2018);
+      cbox(L, 0, 0.66, 0, 0.42, 0.42, 0.86, c); cbox(L, 0, 0.5, 0, 0.36, 0.1, 0.7, pale);
+      for (const sd of [-1, 1]) cbox(L, sd * 0.215, 0.68, -0.05, 0.02, 0.2, 0.3, pale);
+      cbox(L, 0, 0.86, 0.5, 0.24, 0.26, 0.3, c); cbox(L, 0, 0.8, 0.68, 0.16, 0.14, 0.1, pale); eyes(0.08, 0.9, 0.655);
+      for (const sd of [-1, 1]) { cbox(L, sd * 0.16, 1.02, 0.44, 0.1, 0.1, 0.18, 0xb8a888); cbox(L, sd * 0.24, 0.94, 0.36, 0.1, 0.18, 0.1, 0xb8a888); cbox(L, sd * 0.24, 0.84, 0.48, 0.1, 0.1, 0.14, 0xb8a888); }
+      break;
+    }
+    case 'coati': case 'redPanda': case 'armadillo': {
+      const [c, dk, ring] = { coati: [0x8a6a4a, 0x3a2a1e, 0xd8c8a8], redPanda: [0xc0502a, 0x2a1a14, 0xe8c8a0], armadillo: [0x9a8a78, 0x6a5a4a, 0xb8a890] }[kind];
+      legs4(0.1, 0.2, 0.16, 0.07, dk);
+      if (kind === 'armadillo') { cbox(L, 0, 0.32, 0, 0.3, 0.24, 0.56, c); for (let k = 0; k < 6; k++) cbox(L, 0, 0.45, -0.22 + k * 0.09, 0.32, 0.03, 0.03, dk); cbox(L, 0, 0.26, 0.34, 0.12, 0.12, 0.16, ring); eyes(0.04, 0.3, 0.42); cbox(L, 0, 0.22, -0.36, 0.05, 0.05, 0.2, c); break; }
+      cbox(L, 0, 0.3, 0, 0.26, 0.24, 0.5, c);
+      cbox(L, 0, 0.36, 0.3, 0.22, 0.2, 0.2, kind === 'redPanda' ? c : c);
+      cbox(L, 0, 0.32, 0.44, kind === 'coati' ? 0.08 : 0.12, 0.08, kind === 'coati' ? 0.16 : 0.08, kind === 'redPanda' ? ring : c);
+      if (kind === 'redPanda') for (const sd of [-1, 1]) cbox(L, sd * 0.07, 0.38, 0.405, 0.05, 0.08, 0.01, ring);
+      eyes(0.06, 0.4, 0.405);
+      for (const sd of [-1, 1]) cbox(L, sd * 0.08, 0.48, 0.3, 0.06, 0.06, 0.04, kind === 'redPanda' ? ring : c);
+      // The ringed tail: straight up for a coati, long and bushy behind a red panda.
+      for (let k = 0; k < 6; k++) kind === 'coati' ? cbox(L, 0, 0.42 + k * 0.08, -0.26, 0.06, 0.08, 0.06, k % 2 ? ring : dk) : cbox(L, 0, 0.3 - k * 0.01, -0.3 - k * 0.08, 0.14, 0.14, 0.08, k % 2 ? ring : c);
+      break;
+    }
+    case 'iguana': case 'cobra': case 'scorpion': {
+      legH = 0.02;
+      if (kind === 'iguana') {
+        const c = 0x5a9a3a, dk = 0x2f5a22;
+        legs4(0.14, 0.2, 0.1, 0.06, c);
+        cbox(L, 0, 0.16, 0, 0.22, 0.14, 0.5, c); cbox(L, 0, 0.18, 0.32, 0.14, 0.12, 0.18, c); eyes(0.06, 0.21, 0.4);
+        for (let k = 0; k < 6; k++) cbox(L, 0, 0.25, -0.2 + k * 0.1, 0.02, 0.05, 0.03, dk);
+        for (let k = 0; k < 5; k++) cbox(L, 0, 0.12, -0.3 - k * 0.12, 0.08 - k * 0.01, 0.06, 0.12, k % 2 ? dk : c);
+      } else if (kind === 'cobra') {
+        const c = 0x6a5030, pale = 0xc8b088;
+        for (let k = 0; k < 8; k++) cbox(L, Math.sin(k * 0.9) * 0.1, 0.05, -0.4 + k * 0.08, 0.08, 0.08, 0.1, c);
+        for (let k = 0; k < 4; k++) cbox(L, 0, 0.1 + k * 0.08, 0.26, 0.08, 0.1, 0.08, c);
+        cbox(L, 0, 0.36, 0.28, 0.22, 0.16, 0.04, c); cbox(L, 0, 0.36, 0.3, 0.12, 0.1, 0.01, pale);   // the hood
+        cbox(L, 0, 0.44, 0.32, 0.1, 0.06, 0.12, c); eyes(0.03, 0.46, 0.385);
+      } else {
+        const c = 0x2a2420;
+        for (const sd of [-1, 1]) for (let k = 0; k < 4; k++) cbox(L, sd * 0.14, 0.04, -0.06 + k * 0.06, 0.1, 0.02, 0.02, c);
+        cbox(L, 0, 0.06, 0, 0.14, 0.06, 0.22, c);
+        for (const sd of [-1, 1]) { cbox(L, sd * 0.1, 0.06, 0.16, 0.04, 0.04, 0.1, c); cbox(L, sd * 0.12, 0.06, 0.24, 0.07, 0.05, 0.05, c); }
+        for (let k = 0; k < 5; k++) cbox(L, 0, 0.08 + k * 0.05, -0.14 - Math.min(k, 3) * 0.04 + (k > 3 ? 0.04 : 0), 0.04, 0.04, 0.05, k === 4 ? 0x8a2a1a : c);
+      }
+      break;
+    }
+    case 'gibbon': {
+      const c = 0x4a3a2c, face = 0x1a1410, pale = 0xd8c8a8;
+      legH = 0.25;
+      for (const [sx, sz] of [[-1, -1], [1, -1]]) parts.push(limb(0.07, 0.25, 0.07, c, sx * 0.08, 0.25, sz * 0.02));
+      for (const sx of [-1, 1]) parts.push(limb(0.06, 0.55, 0.06, c, sx * 0.18, 0.68, 0.04));   // long arms
+      cbox(L, 0, 0.5, 0, 0.24, 0.32, 0.2, c); cbox(L, 0, 0.75, 0.02, 0.2, 0.18, 0.18, c);
+      cbox(L, 0, 0.74, 0.11, 0.14, 0.12, 0.02, pale); cbox(L, 0, 0.74, 0.12, 0.1, 0.08, 0.01, face); eyes(0.03, 0.77, 0.125);
+      break;
+    }
+    case 'flamingo': case 'ibis': case 'crane': case 'pelican': case 'toucan': {
+      // Birds: long legs (or short), a body, a neck, a bill, and wings that flap.
+      const [body, wingC, billC, legC, legLen, neck, bill] = {
+        flamingo: [0xf2a0a8, 0xe07080, 0x2a2a2a, 0xe8808a, 0.6, 0.5, 0.18], ibis: [0xf4f2ec, 0x1a1a1a, 0x1a1a1a, 0x2a2a2a, 0.36, 0.26, 0.24],
+        crane: [0xb8bcc0, 0x3a3a3a, 0x3a3a2a, 0x3a3a3a, 0.62, 0.48, 0.16], pelican: [0xf4f2ec, 0x2a2a2a, 0xe8a83a, 0x9a9a9a, 0.24, 0.3, 0.42],
+        toucan: [0x1a1a1a, 0x1a1a1a, 0xf08a1a, 0x4a6aa8, 0.1, 0.06, 0.22],
+      }[kind];
+      legH = legLen;
+      parts.push(limb(0.04, legLen, 0.04, legC, -0.06, legLen, 0), limb(0.04, legLen, 0.04, legC, 0.06, legLen, 0));
+      const by = legLen + 0.14, bw = kind === 'pelican' ? 0.34 : kind === 'toucan' ? 0.18 : 0.24;
+      cbox(L, 0, by, 0, bw, bw * 0.9, bw * 1.6, body);
+      for (let k = 0; k < 4; k++) cbox(L, 0, by + 0.1 + (neck * k) / 4, bw * 0.6 + (kind === 'flamingo' && k === 2 ? 0.06 : 0), 0.07, neck / 4 + 0.02, 0.07, body);
+      const hy = by + 0.12 + neck;
+      cbox(L, 0, hy, bw * 0.62, 0.12, 0.12, 0.14, kind === 'crane' ? 0x1a1a1a : body);
+      if (kind === 'crane') cbox(L, 0, hy + 0.07, bw * 0.62, 0.07, 0.02, 0.07, 0xc82a2a);   // the red cap
+      if (kind === 'toucan') cbox(L, 0, hy - 0.04, bw * 0.7, 0.1, 0.06, 0.04, 0xf2e04a);
+      cbox(L, 0, hy - (kind === 'flamingo' || kind === 'ibis' ? 0.04 : 0), bw * 0.62 + 0.07 + bill / 2, 0.05 + (kind === 'pelican' || kind === 'toucan' ? 0.04 : 0), kind === 'pelican' ? 0.1 : 0.05, bill, billC);
+      if (kind === 'flamingo' || kind === 'ibis') cbox(L, 0, hy - 0.1, bw * 0.62 + 0.07 + bill, 0.04, 0.08, 0.04, billC);   // the bill bends down
+      eyes(0.05, hy + 0.02, bw * 0.62 + 0.07);
+      cbox(L, 0, by + 0.02, -bw * 0.8 - 0.06, bw * 0.6, 0.05, 0.14, wingC);
+      for (const sd of [-1, 1]) {
+        const list = []; box(list, sd > 0 ? 0 : -0.34, -0.03, -0.2, sd > 0 ? 0.34 : 0, 0.03, 0.12, body); box(list, sd > 0 ? 0.18 : -0.34, -0.035, -0.2, sd > 0 ? 0.34 : -0.18, 0.035, 0.12, wingC);
+        const key = kind + 'wing' + sd; if (!geoCache.has(key)) geoCache.set(key, mergeBoxes(list));
+        const p = new THREE.Group(); p.position.set(sd * bw * 0.5, by + 0.06, 0); parts.push({ p, geo: geoCache.get(key), wing: sd });
+      }
+      break;
+    }
     // ---------- the animals people keep ----------
     case 'sheep': {
       const wool = 0xf0ece2, face = 0x4a4038;
@@ -582,6 +748,28 @@ export const HOME = {
   crocodile: { lands: ['egypt', 'india', 'seasia', 'africa'], ground: ['river', 'lake', 'plain', 'beach'], water: true },
   hippo: { lands: ['egypt', 'africa'], ground: ['river', 'lake', 'plain'], water: true },
   turtle: { lands: ALL_LANDS, ground: ['beach'] },
+  snowLeopard: { lands: ['china', 'india', 'persia', 'steppe'], ground: ['mountain', 'hill'] },
+  leopard: { lands: ['africa', 'india', 'seasia', 'levant', 'persia'], ground: ['forest', 'hill', 'plain'] },
+  cheetah: { lands: ['egypt', 'africa', 'persia', 'india', 'mesopotamia'], ground: ['desert', 'plain'] },
+  lynx: { lands: ['medit', 'steppe', 'china'], ground: ['forest', 'hill', 'mountain'] },
+  hyena: { lands: ['egypt', 'africa', 'levant', 'mesopotamia', 'india', 'persia'], ground: ['desert', 'plain', 'hill'] },
+  jackal: { lands: ['egypt', 'levant', 'mesopotamia', 'india', 'persia', 'medit'], ground: ['desert', 'plain', 'oasis', 'hill'] },
+  waterBuffalo: { lands: ['india', 'seasia', 'china'], ground: ['river', 'plain', 'lake'] },
+  rhino: { lands: ['india', 'seasia'], ground: ['plain', 'forest'] },
+  tapir: { lands: ['america'], ground: ['forest', 'river'] },
+  coati: { lands: ['america'], ground: ['forest', 'plain'] },
+  armadillo: { lands: ['america'], ground: ['plain', 'forest', 'hill'] },
+  mouflon: { lands: ['medit', 'persia', 'levant'], ground: ['hill', 'mountain'] },
+  iguana: { lands: ['america'], ground: ['beach', 'forest'] },
+  cobra: { lands: ['egypt', 'india', 'africa'], ground: ['desert', 'plain', 'forest', 'oasis'] },
+  scorpion: { lands: ['egypt', 'mesopotamia', 'persia', 'africa', 'levant'], ground: ['desert'] },
+  gibbon: { lands: ['seasia', 'china'], ground: ['forest'] },
+  redPanda: { lands: ['china', 'india'], ground: ['forest', 'mountain', 'hill'] },
+  flamingo: { lands: ['egypt', 'africa', 'medit', 'levant', 'india'], ground: ['lake', 'beach', 'river'], water: true },
+  ibis: { lands: ['egypt', 'africa', 'mesopotamia'], ground: ['river', 'plain', 'lake'], water: true },
+  crane: { lands: ['china', 'medit', 'steppe', 'persia'], ground: ['plain', 'river', 'lake'], water: true },
+  pelican: { lands: ['medit', 'egypt', 'levant', 'india'], ground: ['beach', 'lake', 'river'], water: true },
+  toucan: { lands: ['america'], ground: ['forest'] },
 };
 /// Everything that could turn up on this ground, in this part of the world.
 export function wildHere(land, biome, byWater) {
@@ -602,4 +790,6 @@ export const GROUP = {
   tiger: 1, jaguar: 1, lion: 2, wolf: 3, bear: 1, fox: 1, crocodile: 1, hippo: 2, elephant: 2, panda: 1,
   parrot: 3, peacock: 2, ostrich: 2, monkey: 4, turtle: 2, boar: 2, deer: 3, horse: 3, llama: 2,
   aurochs: 2, yak: 2, ibex: 3, gazelle: 4, camel: 2, griffon: 1, duck: 4,
+  snowLeopard: 1, leopard: 1, cheetah: 1, lynx: 1, hyena: 3, jackal: 2, waterBuffalo: 3, rhino: 1, tapir: 1, coati: 4, armadillo: 1, mouflon: 3,
+  iguana: 2, cobra: 1, scorpion: 2, gibbon: 3, redPanda: 1, flamingo: 6, ibis: 4, crane: 3, pelican: 3, toucan: 2,
 };

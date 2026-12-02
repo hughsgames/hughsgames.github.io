@@ -1,4 +1,4 @@
-import { huntingTarget, clearHuntPath } from './ecology.js';
+import { huntingTarget, clearHuntPath , setScale as setEcologyScale } from './ecology.js';
 // Polis World (computer version): the game itself.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { H, WL, CS, T, BLOCKS, IS_CUBE, IS_SOLID, IS_CROSS, IS_CUT, GLOW, WATER, FALLING, IS_WATER, IS_WATERY, WATER_AMT, World, buildAtlas, paintAtlas, atlasTextures, tileUV, tileSheet, shared, blockMaterial, setBlockQuality, waterMaterial, meshChunk, makeSky, setSkyQuality, waterHeight, surfaceTable, normalAtlas } from './engine.js';
@@ -27,7 +27,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '1 Dec 2026 · Polis World 2 (test 2)';
+const BUILD = '1 Dec 2026 · Polis World 2 (test 3)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -39,6 +39,7 @@ const OLD_SAVE_KEY = 'polis-world-web-1';    // the first world: never touched, 
 // in blocks (U per metre). Bodies are built at the old size and drawn U times bigger.
 const U = 4;
 setWorldUnit(1 / U);
+setEcologyScale(U);
 // Bumped when the world itself changes (2: whole cities). Old saves keep everything, except changes inside the new cities.
 const WORLD_VERSION = 15;   // 15: the World Bank, in the middle of the map south of Babylon · 14: Hugh's megajungle on the north-east plateau (nothing rebuilt: what you built there stays) · 13: Florence rebuilt bigger, with Leonardo's working machines · 12: Florence, Leonardo's city, north of Rome · 11: the ruins of Liangzhu, the jade city, added south of the Yangtze   // 5: Olympia · 6: the Great Wall reaches round China · 7: Rome rebuilt around a full-size Colosseum · 8: Giza rebuilt at full size, with the tomb inside the Great Pyramid · 9: the tomb's passages made walkable and moved inside the stone · 10: a stair you can climb to the pyramid's door, and the Sphinx moved east with a chamber under it
 const LOG_LEAVES = { 7: 8, 9: 10, 11: 12, 24: 25, 124: 125, 126: 127, 128: 129, 130: 131, 132: 133, 157: 158 };   // every kind of trunk, and its own leaves
@@ -682,6 +683,28 @@ function useOrHit(sx, sy) {
   if (a.who) { interact(a.who); input.mining = false; return; }
   if (a.block) startBreak(a.block);
 }
+// ---------- treasure chests (Polis World 2) ----------
+// Hidden in ruins, caves, wrecks, towers, mines and Atlantis. What's inside is decided by where the chest is, so it
+// never changes; once opened it stays empty.
+const LOOT = {
+  common: [['bread', 1, 3], ['apple', 2, 5], ['torch', 3, 8], ['copperIngot', 1, 4], ['ironIngot', 1, 3], ['feather', 1, 4], ['salt', 1, 3], ['honey', 1, 2], ['honeyCake', 1, 2], ['tinIngot', 1, 3]],
+  rare: [['goldIngot', 1, 3], ['diamond', 1, 2], ['emerald', 1, 2], ['amethyst', 1, 3], ['jade', 1, 2], ['silk', 1, 3], ['goldNecklace', 1, 1], ['bronzeSword', 1, 1], ['ironSword', 1, 1], ['bronzeHelmet', 1, 1]],
+  legendary: [['goldCrown', 1, 1], ['goldenMask', 1, 1], ['blackOpal', 1, 2], ['diamondSword', 1, 1], ['goldBlock', 1, 2], ['silkRobe', 1, 1]],
+};
+function openChest(x, y, z) {
+  const rnd = seeded(`chest${world.mapId}${x},${y},${z}`);
+  const sunk = world.mapId === 'mediterranean' && Math.hypot(x / 2 - 21000, z / 2 - 52000) < 900;   // (Atlantis)
+  const got = [];
+  const take = (list) => { const [id, a, b] = list[Math.floor(rnd() * list.length)]; const n = a + Math.floor(rnd() * (b - a + 1)); give(id, n); got.push(`${n} ${ITEM[id].name}`); };
+  for (let k = 0, n = 2 + Math.floor(rnd() * 2); k < n; k++) take(LOOT.common);
+  if (sunk || rnd() < 0.6) take(LOOT.rare);
+  if (sunk || rnd() < 0.08) take(LOOT.legendary);
+  setBlock(x, y, z, 163);
+  sound.play?.('pickup');
+  addStars(sunk ? 3 : 1, sunk ? 'Treasure from Atlantis!' : 'You found a treasure chest!');
+  message(`Inside: ${got.join(', ')}.`);
+  scheduleSave();
+}
 function useOrPlace(sx, sy) {
   // Standing by a ship's steering oars: take them, or let them go again.
   if (ships && (ships.helm || ships.helmHere(P.x, P.z, P.y))) {
@@ -730,6 +753,7 @@ function useOrPlace(sx, sy) {
   if (a.who) { interact(a.who); return; }
   const t = a.block;
   if (t && isDoorish(t.b)) { toggleDoor(t.x, t.y, t.z); return; }
+  if (t && t.b === 162) { openChest(t.x, t.y, t.z); return; }
   if (t && (t.b === 59 || t.b === 60)) { openFurnace(); return; }
   if (t && (t.b === 37 || t.b === 38)) { sleep(); return; }
   if (t && t.b === 58) { const s = heldItem(); if (s && ITEM[s.id].cooked) { cook(s.id); return; } }
@@ -1176,36 +1200,37 @@ function roomFor(x, z, y, r, h) {
   return true;
 }
 /// How wide an animal is, as a radius, and how many blocks tall.
-const mobR = (sp) => Math.max(0.28, Math.min(0.9, Math.max(sp.size ? sp.size[0] : 0.6, sp.size ? sp.size[2] : 0.6) * 0.42));
-const mobH = (sp) => Math.max(1, Math.min(3, Math.ceil((sp.size ? sp.size[1] : 1) * 0.9)));
+// (Polis World 2: sizes in metres, times U blocks to the metre)
+const mobR = (sp) => Math.max(0.28, Math.min(0.9, Math.max(sp.size ? sp.size[0] : 0.6, sp.size ? sp.size[2] : 0.6) * 0.42)) * U;
+const mobH = (sp) => Math.max(1, Math.min(3 * U, Math.ceil((sp.size ? sp.size[1] : 1) * 0.9 * U)));
 
 let herdT = 0;
 function updateHerds(dt) {
   herdT -= dt;
   if (herdT > 0) return;
   herdT = 3;
-  for (let i = mobs.length - 1; i >= 0; i--) { const m = mobs[i]; if (!isKept(m) && !m.tame && Math.hypot(m.x - P.x, m.z - P.z) > 90) { entityGroup.remove(m.g); mobs.splice(i, 1); } }
+  for (let i = mobs.length - 1; i >= 0; i--) { const m = mobs[i]; if (!isKept(m) && !m.tame && Math.hypot(m.x - P.x, m.z - P.z) > 90 * U) { entityGroup.remove(m.g); mobs.splice(i, 1); } }
   breed();
   if (mobs.filter((m) => !isKept(m) && !m.tame).length >= 22) return;
-  const a = Math.random() * Math.PI * 2, d = 28 + Math.random() * 30;
+  const a = Math.random() * Math.PI * 2, d = (28 + Math.random() * 30) * U;
   const [x, z] = world.nearestLand(Math.floor(P.x + Math.cos(a) * d), Math.floor(P.z + Math.sin(a) * d));
-  if (Math.hypot(x - P.x, z - P.z) < 20) return;
+  if (Math.hypot(x - P.x, z - P.z) < 20 * U) return;
   if (jungle && jungle.inside(x, z)) return;   // the megajungle has creatures of its own
-  const bi = world.bio[z * world.n + x];
+  const bi = world.biomeAt ? world.biomeAt(x, z) : world.bio[z * world.n + x];
   const kinds = bi === 6 ? ['goat', 'camel'] : bi === 9 || bi === 10 ? ['goat', 'sheep'] : bi === 8 ? ['pig', 'cow', 'chicken'] : ['sheep', 'cow', 'chicken', 'pig'];
   let kind = kinds[Math.floor(Math.random() * kinds.length)];
   // Wild animals of this part of the world, on ground that suits them: lions and gazelles in the desert, pandas in
   // the bamboo hills of Shu, hippos in the Nile, ibex up the mountains, turtles on the beaches.
   let near = null, nd = 260;
   for (const [id, c] of Object.entries(G.cities)) { const dd = c ? Math.hypot(c.center[0] - x, c.center[1] - z) : Infinity; if (dd < nd) { nd = dd; near = id; } }
-  const wetBy = [[3, 0], [-3, 0], [0, 3], [0, -3], [5, 5], [-5, -5]].some(([ox, oz]) => world.hasWater(x + ox, z + oz));
-  const wild = wildHere(near ? LAND[near] : null, bi, wetBy);
+  const wetBy = [[3, 0], [-3, 0], [0, 3], [0, -3], [5, 5], [-5, -5]].map(([ox, oz]) => [ox * U, oz * U]).some(([ox, oz]) => world.hasWater(x + ox, z + oz));
+  const wild = wildHere(world.landAt ? world.landAt(x, z) : near ? LAND[near] : null, bi, wetBy);
   if (bi === 4 && Math.random() < 0.5) kind = 'turtle';
   else if (wetBy && bi !== 4 && Math.random() < 0.3) kind = 'duck';   // ducks on every river bank and lake shore
   else if (wild.length && Math.random() < 0.7) kind = wild[Math.floor(Math.random() * wild.length)];
   if (G.camp && Math.hypot(x - G.camp.spawn[0], z - G.camp.spawn[1]) < 45 && WILD[kind]?.temper === 'fight') kind = 'deer';   // nothing fierce right by your camp
   const count = GROUP[kind] ?? (kind === 'chicken' ? 4 : 3);
-  for (let k = 0; k < count; k++) { const [mx, mz] = world.nearestLand(x + k * 2 - 2, z + (k % 2) * 2); addMob(kind, mx + 0.5, mz + 0.5); }
+  for (let k = 0; k < count; k++) { const [mx, mz] = world.nearestLand(x + (k * 2 - 2) * U, z + (k % 2) * 2 * U); addMob(kind, mx + 0.5, mz + 0.5); }
 }
 // ---------- riding ----------
 // The same riding as the iPhone game. Each animal has its own pace, the ground it is fastest on, how high you
@@ -1485,11 +1510,11 @@ function updateMobs(dt) {
       ? huntingTarget(m, mobs, playerByFire ? null : P, (x,y,z) => world.solid(x,y,z)) : null;
     const prey = m.prey;
     m.hunting = !!(prey && !prey.dead && !prey.tame && !prey.ridden && !prey.protected && !m.tame && !m.sated && !m.angry
-      && !(prey === P && playerByFire) && Math.hypot(prey.x-m.x, prey.z-m.z) < 22);
+      && !(prey === P && playerByFire) && Math.hypot(prey.x-m.x, prey.z-m.z) < 22 * U);
     if (m.hunting) {
       m.tx = prey.x; m.tz = prey.z; m.wait = 0;
       if (prey !== P) { prey.escapeFrom = m; prey.escapeTime = 2; }
-      if (Math.hypot(prey.x-m.x, prey.z-m.z) < 1.5 && Math.abs(prey.y-m.y) < 1.8
+      if (Math.hypot(prey.x-m.x, prey.z-m.z) < 1.5 * U && Math.abs(prey.y-m.y) < 1.8 * U
           && m.huntCooldown === 0 && clearHuntPath(m, prey, (x,y,z) => world.solid(x,y,z))) {
         m.huntCooldown = 1.8;
         if (prey === P) { hurt(sp0.bite || 1, m); m.sated = 12; }
@@ -1499,7 +1524,7 @@ function updateMobs(dt) {
             prey.dead = true;
             entityGroup.remove(prey.g);
             m.sated = 80; m.hunting = false; m.prey = null;
-            if (dP < 30) message(`A ${sp0.name} caught a ${SPECIES[prey.kind].name}.`);
+            if (dP < 30 * U) message(`A ${sp0.name} caught a ${SPECIES[prey.kind].name}.`);
           }
         }
       }
@@ -1513,52 +1538,52 @@ function updateMobs(dt) {
       m.wait = 0;
     }
     // The first time you come near something you could ride, say so — otherwise you'd never know.
-    if (RIDE[m.kind] && !m.tame && !P.ride && dP < 7 && !G.talked.has('_ridehint')) {
+    if (RIDE[m.kind] && !m.tame && !P.ride && dP < 7 * U && !G.talked.has('_ridehint')) {
       G.talked.add('_ridehint');
       message(`You could ride that ${SPECIES[m.kind].name}! Hold an apple, some wheat or a loaf of bread and press X to make friends with it.`);
     }
     // How each animal reacts to you. A frightened turtle heads for the sea, and a parrot takes off if you come close.
-    if (sp0.temper === 'sea' && !m.inSea && !m.toSea && dP < 5 && !m.tame && !coaxing) goToSea(m);
-    if (sp0.temper === 'fly' && !m.fly && dP < 3.5 && !P.water && !m.tame && !coaxing) takeOff(m);
+    if (sp0.temper === 'sea' && !m.inSea && !m.toSea && dP < 5 * U && !m.tame && !coaxing) goToSea(m);
+    if (sp0.temper === 'fly' && !m.fly && dP < 3.5 * U && !P.water && !m.tame && !coaxing) takeOff(m);
     if (m.fly) { flyMob(m, dt); continue; }
     if (m.angry > 0) {
       // Fighting back: it chases you and bites (twice at most), then gives up and slinks off.
       m.angry -= dt; m.biteT = Math.max(0, (m.biteT || 0) - dt);
       m.tx = P.x; m.tz = P.z; m.wait = 0;
-      const reach = sp0.size[2] * 0.5 + 0.7;
-      if (dP < reach && m.biteT <= 0 && Math.abs(P.y - m.y) < 1.8 && clearHuntPath(m, P, (x,y,z) => world.solid(x,y,z))) { m.biteT = 1.4; m.bites = (m.bites || 0) + 1; hurt(sp0.bite || 1, m); }
-      if (dP > 26 || m.bites >= 2 || G.health <= 0) { m.angry = 0; m.flee = 4; }
-    } else if (m.flee > 0 && !m.escapeFrom) { m.flee -= dt; const ax = m.x - P.x, az = m.z - P.z, l = Math.hypot(ax, az) || 1; m.tx = m.x + ax / l * 4; m.tz = m.z + az / l * 4; m.wait = 0; }
+      const reach = (sp0.size[2] * 0.5 + 0.7) * U;
+      if (dP < reach && m.biteT <= 0 && Math.abs(P.y - m.y) < 1.8 * U && clearHuntPath(m, P, (x,y,z) => world.solid(x,y,z))) { m.biteT = 1.4; m.bites = (m.bites || 0) + 1; hurt(sp0.bite || 1, m); }
+      if (dP > 26 * U || m.bites >= 2 || G.health <= 0) { m.angry = 0; m.flee = 4; }
+    } else if (m.flee > 0 && !m.escapeFrom) { m.flee -= dt; const ax = m.x - P.x, az = m.z - P.z, l = Math.hypot(ax, az) || 1; m.tx = m.x + ax / l * 4 * U; m.tz = m.z + az / l * 4 * U; m.wait = 0; }
     let moving = false;
     const dx = m.tx - m.x, dz = m.tz - m.z, dist = Math.hypot(dx, dz);
     if (m.wait > 0) m.wait -= dt;
     else if (dist < 0.2) {
-      if (m.toSea && m.toSea.n > 0) { m.toSea.n--; m.tx = m.x + m.toSea.dx * 3; m.tz = m.z + m.toSea.dz * 3; }   // keep swimming out a little
+      if (m.toSea && m.toSea.n > 0) { m.toSea.n--; m.tx = m.x + m.toSea.dx * 3 * U; m.tz = m.z + m.toSea.dz * 3 * U; }   // keep swimming out a little
       else {
         if (m.toSea) { m.toSea = null; m.home = [m.x, m.z]; }
         m.wait = 1 + Math.random() * 4;
         for (let k = 0; k < 6; k++) {
-          const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 6, tx = m.home[0] + Math.cos(a) * r, tz = m.home[1] + Math.sin(a) * r;
+          const a = Math.random() * Math.PI * 2, r = (2 + Math.random() * 6) * U, tx = m.home[0] + Math.cos(a) * r, tz = m.home[1] + Math.sin(a) * r;
           // A turtle in the sea stays in the sea; everyone else stays on land.
           if (m.inSea ? world.hasWater(Math.floor(tx), Math.floor(tz)) : true) { m.tx = tx; m.tz = tz; break; }
         }
       }
     } else {
       const fast = m.angry > 0 || m.flee > 0 || m.toSea || m.hunting || m.escapeFrom;
-      const sp = (fast ? (sp0.fast ?? sp0.speed * 1.9) : sp0.speed) * dt;
+      const sp = (fast ? (sp0.fast ?? sp0.speed * 1.9) : sp0.speed) * dt * U;
       const nx = m.x + dx / dist * Math.min(sp, dist), nz = m.z + dz / dist * Math.min(sp, dist);
-      const g = world.groundY(Math.floor(nx), Math.floor(nz), Math.floor(m.y + 1.05));
+      const g = world.groundY(Math.floor(nx), Math.floor(nz), Math.floor(m.y + 0.55 * U));
       const wet = world.hasWater(Math.floor(nx), Math.floor(nz)) && g < WL;
-      if ((sp0.swims || !wet) && g <= m.y + 1.05 && (g > m.y - 3.5 || wet)
+      if ((sp0.swims || !wet) && g <= m.y + 0.55 * U && (g > m.y - 3.5 * U || wet)
           && roomFor(nx, nz, Math.max(g, wet ? WL - 1 : g), mobR(sp0), mobH(sp0))) {
         m.x = nx; m.z = nz; moving = true;
         m.g.rotation.y = angleLerp(m.g.rotation.y, Math.atan2(dx, dz), Math.min(dt * 6, 1));
       } else { m.tx = m.x; m.tz = m.z; if (m.angry > 0) m.angry = Math.min(m.angry, 0.5); }
     }
-    const g = world.groundY(Math.floor(m.x), Math.floor(m.z), Math.floor(m.y + 1.05));
+    const g = world.groundY(Math.floor(m.x), Math.floor(m.z), Math.floor(m.y + 0.55 * U));
     m.inSea = sp0.swims && world.hasWater(Math.floor(m.x), Math.floor(m.z)) && g < WL;
-    const floor = m.inSea ? WL - 0.62 + Math.sin(performance.now() / 700 + m.x) * 0.04 : g;   // swimmers float with their backs out of the water
-    m.y = m.y < floor ? Math.min(floor, m.y + dt * 6) : Math.max(floor, m.y - dt * 10);
+    const floor = m.inSea ? WL - 0.62 * U + Math.sin(performance.now() / 700 + m.x) * 0.04 * U : g;   // swimmers float with their backs out of the water
+    m.y = m.y < floor ? Math.min(floor, m.y + dt * 6 * U) : Math.max(floor, m.y - dt * 10 * U);
     m.phase = moving ? m.phase + dt * (m.angry > 0 || m.flee > 0 || m.hunting || m.escapeFrom ? 16 : 10) : 0;
     m.legs.forEach((l, i) => { l.rotation.x = (moving ? Math.sin(m.phase) * 0.6 : 0) * (i === 0 || i === 3 ? 1 : -1); });
     if (m.wings) m.wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * (Math.sin(performance.now() / 900 + m.x) > 0.97 ? 0.6 : 0.05); });
@@ -3235,7 +3260,8 @@ function updateDaylight(dt) {
   scene.fog.color.copy(horizon);
   if (under) {
     const suit = G.worn && G.worn.head === 'divingSuit';
-    scene.fog.color.copy(deep).multiplyScalar(0.9 * localLight + 0.1); scene.fog.near = (suit ? 4 : 0.5) * U; scene.fog.far = (18 + 22 * dayK * localLight) * (suit ? 2.4 : 1) * U;
+    scene.fog.color.copy(deep).multiplyScalar(0.9 * localLight + 0.1); const depthM = Math.max(0, (WL - camera.position.y) / U);   // (deeper down, the light fades: you see less far)
+    scene.fog.near = (suit ? 4 : 0.5) * U; scene.fog.far = Math.max(8, (18 + 22 * dayK * localLight) * (suit ? 2.4 : 1) - depthM * 0.5) * U;
     if (suit && !G.talked.has('_dive')) { G.talked.add('_dive'); addStars(1, 'You walked under the sea in Leonardo\'s diving hood!'); }
     shared.uFogMode.value = 1;
   } else if (jungle && jungle.state.mist) { scene.fog.color.setRGB(0.78, 0.78, 0.74); scene.fog.near = 1.5; scene.fog.far = 9; shared.uFogMode.value = 1; }   // a swarm of mist mimic moths

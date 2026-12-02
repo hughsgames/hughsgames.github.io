@@ -32,6 +32,8 @@ export const T = {
   nestTop: 129, nestSide: 130, hive: 131, cocoon: 132, appleLeaves: 133,
   // Hugh's megajungle.
   ironwoodSide: 134, ironwoodLeaves: 135, waterMoss: 136, drainerVine: 137, floodHole: 138, ironwoodTop: 139,
+  // Polis World 2: treasure chests.
+  chestTop: 140, chestFront: 141, chestOpen: 142,
 };
 // 32 rows of 8 pictures. The padded atlas built from this is 128 × 512, which stays a power of two
 // so the blur used on far-away blocks still works. Rows 10 upwards are drawn by paintTiles below.
@@ -201,6 +203,9 @@ def(160, 'Drainer Vine', T.drainerVine, T.drainerVine, T.drainerVine, 0.3, '', 0
 BLOCKS[160].climb = true; BLOCKS[73].climb = true;
 // A flash-flood hole: step too close and water bursts out of it.
 def(161, 'Flash-Flood Hole', T.floodHole, T.grassSide, T.dirt, -1, '', 0, null);
+// Polis World 2: treasure chests, hidden in ruins, caves, wrecks and Atlantis. Open one (X) to take what's inside.
+def(162, 'Treasure Chest', T.chestTop, T.chestFront, T.chestTop, 2.5, 'axe', 0, 'planks');
+def(163, 'Empty Chest', T.chestOpen, T.chestFront, T.chestTop, 2.5, 'axe', 0, 'planks');
 // Flowing water: 81–87 are thinner and thinner sheets spreading out, 88 is water falling straight down.
 for (let a = 1; a <= 8; a++) def(80 + a, 'Water', T.water, T.water, T.water, -1, '', 0, null, 'liquid');
 for (let i = 0; i < 256; i++) if (!BLOCKS[i]) def(i, 'Air', 0, 0, 0, 0, '', 0, null, 'none');
@@ -524,6 +529,15 @@ function paintTiles(g) {
     if ((x === 1 || x === 4 || x === 7) && y % 3 === 1) return [hex(0xe8d8c8)];
     return clear;
   });
+  // Treasure chests: dark oak boards bound with iron bands, a gold lock on the front; an open one shows its empty inside.
+  const chestWood = (x, y, r) => shade(hex(0x6e4424), (y % 3 === 0 ? 0.78 : 1) * (0.9 + r * 0.2));
+  each(T.chestTop, (x, y, r) => [x === 0 || x === 9 || y === 0 || y === 9 ? hex(0x3a3a40) : x === 3 || x === 6 ? shade(hex(0x5a5a62), 0.9 + r * 0.2) : chestWood(x, y, r)]);
+  each(T.chestFront, (x, y, r) => {
+    if (x >= 4 && x <= 5 && y >= 3 && y <= 5) return [y === 4 && x === 4 ? hex(0x3a2a10) : hex(0xf2c230)];
+    if (x === 0 || x === 9 || y === 0 || y === 9 || y === 3) return [hex(0x3a3a40)];
+    return [chestWood(x, y, r)];
+  });
+  each(T.chestOpen, (x, y, r) => [x === 0 || x === 9 || y === 0 || y === 9 ? hex(0x3a3a40) : shade(hex(0x2a1a10), 0.8 + r * 0.3)]);
   // A flash-flood hole: a dark hole in the ground with water glinting at the bottom.
   each(T.floodHole, (x, y, r) => {
     const d = Math.hypot(x - 4.5, y - 4.5);

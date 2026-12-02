@@ -8,7 +8,7 @@
 // doesn't need to know the difference.
 
 import { BLOCKS, IS_SOLID, BLOCKS_SKY, GLOW, IS_WATER, IS_CROSS } from './engine.js';
-import { SIZE, H, SL, CS, BPM, MAPS, genChunk, column, sectionize } from './geo.js';
+import { SIZE, H, SL, CS, BPM, MAPS, BIOME_NAME, genChunk, column, sectionize } from './geo.js';
 
 export { SIZE, H, SL, CS };
 /// One block of a chunk (lx, lz 0 … 15).
@@ -50,6 +50,26 @@ export class ChunkWorld {
     for (const [i, b] of edits) this.remember(i, b);
   }
   bio = { get: () => 0 };
+  /// The kind of ground here, as the animals know it (animals.js GROUND: 0 ocean … 10 mountain).
+  biomeAt(x, z) {
+    const c = this.chunk(Math.floor(x / CS), Math.floor(z / CS)), b = c.bio[(z & 15) * CS + (x & 15)], top = c.tops[(z & 15) * CS + (x & 15)];
+    const hill = top > SL + 120;   // (30 m up)
+    switch (BIOME_NAME[b]) {
+      case 'sea': return 1; case 'beach': case 'mangrove': return 4; case 'oasis': return 5; case 'desert': return hill ? 9 : 6;
+      case 'rock': case 'snow': case 'alpine': return 10; case 'forest': case 'jungle': case 'bamboo': return 8;
+      case 'scrub': return 9; default: return hill ? 9 : 7;
+    }
+  }
+  /// Which part of the ancient world this is, as the animals know it (animals.js LAND).
+  landAt(x, z) {
+    const kx = x / (SIZE / 40), kz = z / (SIZE / 40);
+    switch (this.mapId) {
+      case 'egypt': return 'egypt';
+      case 'yucatan': return 'america';
+      case 'mediterranean': return kz > 27 && kx < 37 ? 'africa' : kx > 37 && kz > 21 ? 'levant' : 'medit';
+      default: return kx < 8 ? 'mesopotamia' : kx < 12.5 ? 'persia' : kx < 18.5 ? 'india' : kz > 28 ? 'seasia' : kz < 10 ? 'steppe' : 'china';
+    }
+  }
   idx(x, y, z) { return (y * this.n + z) * this.n + x; }
   unidx(i) { const n = this.n; return [i % n, Math.floor(i / (n * n)), Math.floor(i / n) % n]; }
   inb(x, z) { return x >= 0 && z >= 0 && x < this.n && z < this.n; }

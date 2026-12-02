@@ -8,6 +8,7 @@
 // This file has no DOM and no imports, so it runs in a worker or in Node as well as on the page.
 
 import { cityPlan, cityColumn } from './cities.js';
+import { siteIn, siteColumn, CELL } from './sites.js';
 
 export const BPM = 4;                // blocks per metre (a block is a quarter of a metre)
 export const KM = 1000 * BPM;        // blocks per kilometre
@@ -164,7 +165,7 @@ export const MAPS = {
     },
   },
   mediterranean: {
-    name: 'The Mediterranean', seed: 37,
+    name: 'The Mediterranean', seed: 37, atlantis: [21000, 52000],   // (half-metre blocks: in the sea between Sardinia and Africa)
     blurb: 'A sea of islands: Rome and Florence in Italy, Athens and Olympia in Greece, Carthage in Africa, Jerusalem in the east.',
     land: [
       { poly: [[-2, -2], [42, -2], [42, 5.5], [33, 6.2], [26, 5.2], [20, 5.6], [12, 4.6], [5, 6.0], [-2, 5.2]] },   // Europe
@@ -313,6 +314,11 @@ export function sample(map, x, z) {
   const sea = e < 0;
   const c = { x, z, e, sea, wob, river, snow, land, cenote, city };
   c.biome = cenote ? BIOME.jungle : map.climate(c);
+  // Great forests: patches of open country grown over with woods (not in Egypt, where nothing grows past the river).
+  if (map.id !== 'egypt' && !city && river > 0.6 && (c.biome === BIOME.fields || c.biome === BIOME.scrub || c.biome === BIOME.steppe || c.biome === BIOME.savanna)) {
+    const f = fbm(x, z, 0.28, 3, s + 60);
+    if (f > 0.2) c.biome = map.id === 'yucatan' || (map.id === 'asia' && z > 27) ? BIOME.jungle : (map.id === 'asia' && x > 18 && f > 0.35) ? BIOME.bamboo : BIOME.forest;
+  }
   return c;
 }
 
@@ -389,6 +395,15 @@ export function genChunk(map, cx, cz) {
   for (let i = 0; i < W * W; i++) maxCol = Math.max(maxCol, colY[i]);
   HC = Math.min(H, maxCol + 100);
   for (const C of map.cities) { const P = planQ(C); if (Math.hypot(x0 - P.cxq, z0 - P.czq) < P.Rq + 64) HC = Math.min(H, Math.max(HC, P.gy * 2 + 1300)); }
+  // The hidden places near this chunk (ruins, caves, waterfalls, wrecks, Atlantis…): they may build up high too.
+  const sites = [];
+  const look = (hx, hz) => { const c = sample(map, hx / (KM / 2), hz / (KM / 2)); return { ...c, gy: SL / 2 + Math.round(c.e * BPM / 2), biomeName: BIOME_NAME[c.biome], nearCity: map.cities.some((C) => Math.hypot(C.x - c.x, C.z - c.z) < C.r + 0.5) }; };
+  { const h0 = Math.floor(x0 / 2), h1 = Math.floor((x0 + CS) / 2), k0 = Math.floor(z0 / 2), k1 = Math.floor((z0 + CS) / 2);
+    for (let j = Math.floor((k0 - 430) / CELL); j <= Math.floor((k1 + 430) / CELL); j++) for (let i = Math.floor((h0 - 430) / CELL); i <= Math.floor((h1 + 430) / CELL); i++) {
+      const st = siteIn(map, i, j, look);
+      if (st && h1 >= st.x - st.r - 1 && h0 <= st.x + st.r + 1 && k1 >= st.z - st.r - 1 && k0 <= st.z + st.r + 1) sites.push(st);
+    } }
+  if (sites.length) HC = Math.min(H, HC + 220);
   HC = Math.ceil(HC / 16) * 16;
   cells = new Uint8Array(CS * CS * HC);
   const oreLayer = []; for (let sy = 0; sy < H / 16; sy++) oreLayer.push(hash2(cx * 31 + sy, cz * 17 - sy, s + 91) < 0.22);
@@ -466,6 +481,16 @@ export function genChunk(map, cx, cz) {
       bio[z * CS + x] = BIOME.fields;
       break;
     }
+  }
+  // The hidden places, built over the land (in half-metre blocks, doubled; under the sea, "air" is water).
+  for (const st of sites) for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
+    const ti = z * CS + x;
+    const put = (y, b) => {
+      if (y <= 0 || 2 * y + 1 >= HC) return;
+      if (b === 0 && 2 * y < SL) b = 40;
+      cells[(2 * y * CS + z) * CS + x] = b; cells[((2 * y + 1) * CS + z) * CS + x] = b;
+    };
+    if (siteColumn(st, Math.floor((x0 + x) / 2), Math.floor((z0 + z) / 2), Math.floor(tops[ti] / 2), put)) bio[ti] = bio[ti] || BIOME.fields;
   }
   return { cx, cz, cells, tops, bio };
 }
