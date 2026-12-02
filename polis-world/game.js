@@ -27,7 +27,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '1 Dec 2026 · Polis World 2 (test 6)';
+const BUILD = '1 Dec 2026 · Polis World 2 (test 7)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -2092,6 +2092,154 @@ function spawnTraders() {
     if (isFree(id)) showStall(id);
   }
 }
+// ---------- Polis World 2: people who change the world ----------
+// Some townspeople don't stay at a stall: farmers cut the ripe wheat (it grows again), woodcutters fell trees and
+// plant a sapling in the stump (it grows back into the same tree), and masons build little stone houses, a block at
+// a time. Everything they do is real: the blocks change, for you and for friends playing with you.
+const TREE_LOGS = new Set(Object.keys(LOG_LEAVES).map(Number));
+let GROW = [];        // things growing back: [x, y, z, 'crop' | 'tree', ready (game clock), box]
+let growT = 0, workScans = 0;
+function updateGrowth(dt) {
+  workScans = 1;      // one search for work per frame, so the busiest street never stutters
+  growT -= dt;
+  if (growT > 0) return;
+  growT = 1.5;
+  for (let i = GROW.length - 1; i >= 0; i--) {
+    const g = GROW[i];
+    if (G.clock < g[4]) continue;
+    const [x, y, z, kind] = g, b = world.peek(x, y, z, -1);
+    if (b === -1) continue;                     // (not in memory just now: it waits)
+    if (kind === 'crop') {
+      if (b >= 47 && b < 49) { setBlock(x, y, z, b + 1); g[4] = G.clock + 40 + Math.random() * 40; continue; }
+      if (b === 49) regrow(x, y, z, x, y, z);   // ripe again, just as it was
+    } else if (kind === 'tree' && b === 164) {
+      const [x0, y0, z0, x1, y1, z1] = g[5];
+      regrow(x0, y0, z0, x1, y1, z1);           // the sapling becomes the tree that was cut
+      if (Math.hypot(x - P.x, z - P.z) < 40 * U) message('A tree has grown back.');
+    }
+    GROW.splice(i, 1);
+  }
+}
+/// Puts a box of the world back as it first was (see world.revertBox) and redraws it.
+function regrow(x0, y0, z0, x1, y1, z1) {
+  world.revertBox(x0, y0, z0, x1, y1, z1, (i) => { G.edits.delete(i); if (net.role && !netApplying) netEdits.push(i, world.get(...world.unidx(i))); });
+  for (let cz = Math.floor(z0 / CS) - 1; cz <= Math.floor(z1 / CS) + 1; cz++) for (let cx = Math.floor(x0 / CS) - 1; cx <= Math.floor(x1 / CS) + 1; cx++) if (chunks.has(chunkKey(cx, cz))) dirty.add(chunkKey(cx, cz));
+}
+/// Look round a working person for something to do. Returns a task: where to stand, what to do there, and for how long.
+function findTask(pe) {
+  const x0 = Math.floor(pe.x), z0 = Math.floor(pe.z), y0 = Math.floor(pe.y), R = 14 * U;
+  if (pe.role === 'farmer') {
+    let best = null, bd = 1e9;
+    for (let dz = -R; dz <= R; dz += 2) for (let dx = -R; dx <= R; dx += 2) for (let dy = -1; dy <= 2; dy++) {
+      if (world.peek(x0 + dx, y0 + dy, z0 + dz) !== 50) continue;
+      const d = dx * dx + dz * dz;
+      if (d < bd) { bd = d; best = [x0 + dx, y0 + dy, z0 + dz]; }
+    }
+    if (!best) return null;
+    return { kind: 'harvest', at: best, stand: [best[0] + 0.5, best[2] + 0.5], anim: 'dig', t: 2.2 };
+  }
+  if (pe.role === 'woodcutter') {
+    let best = null, bd = 1e9;
+    for (let dz = -R * 1.5; dz <= R * 1.5; dz += 2) for (let dx = -R * 1.5; dx <= R * 1.5; dx += 2) for (let dy = 0; dy <= 3; dy++) {
+      const b = world.peek(x0 + dx, y0 + dy, z0 + dz);
+      if (!TREE_LOGS.has(b)) continue;
+      const d = dx * dx + dz * dz;
+      if (d < bd) { bd = d; best = [x0 + dx, y0 + dy, z0 + dz]; }
+      break;
+    }
+    if (!best) return null;
+    let [tx, ty, tz] = best;
+    while (TREE_LOGS.has(world.get(tx, ty - 1, tz))) ty--;
+    // Stand beside the trunk, on your own side of it.
+    const ax = pe.x - tx, az = pe.z - tz, l = Math.hypot(ax, az) || 1;
+    return { kind: 'fell', at: [tx, ty, tz], stand: [tx + 0.5 + (ax / l) * 1.2 * U, tz + 0.5 + (az / l) * 1.2 * U], anim: 'hammer', t: 6 };
+  }
+  if (pe.role === 'mason') {
+    if ((G.built || 0) >= 40) return null;   // (enough new houses for one world)
+    // A patch of level open ground for a little house: 12 × 10 blocks (3 × 2.5 m), nothing on it.
+    for (let tries = 0; tries < 6; tries++) {
+      const a = Math.random() * Math.PI * 2, r = (4 + Math.random() * 10) * U;
+      const sx = Math.floor(pe.x + Math.cos(a) * r), sz = Math.floor(pe.z + Math.sin(a) * r);
+      const g = Math.floor(world.groundY(sx, sz));
+      let ok = Math.abs(g - y0) < 6;
+      for (let dz = -1; dz <= 10 && ok; dz++) for (let dx = -1; dx <= 12 && ok; dx++) {
+        if (Math.floor(world.groundY(sx + dx, sz + dz)) !== g) ok = false;
+        else for (let dy = 0; dy < 12 && ok; dy++) { const b = world.get(sx + dx, g + dy, sz + dz); if (b && !IS_CROSS[b]) ok = false; }
+        if (ok && IS_WATERY[world.get(sx + dx, g - 1, sz + dz)]) ok = false;
+      }
+      if (!ok) continue;
+      const plan = [];
+      const mat = [55, 41, 52, 96][Math.floor(Math.random() * 4)];
+      for (let y = 0; y < 10; y++) for (let dz = 0; dz < 10; dz++) for (let dx = 0; dx < 12; dx++) {
+        const edge = dx === 0 || dx === 11 || dz === 0 || dz === 9;
+        if (!edge) continue;
+        if (dz === 0 && (dx === 5 || dx === 6) && y < 8) continue;                       // the doorway
+        if ((dx === 0 || dx === 11) && dz >= 4 && dz <= 5 && y >= 4 && y <= 6) continue; // windows
+        plan.push([sx + dx, g + y, sz + dz, (dx === 0 || dx === 11) && (dz === 0 || dz === 9) ? 23 : mat]);
+      }
+      for (let dz = -1; dz <= 10; dz++) for (let dx = -1; dx <= 12; dx++) plan.push([sx + dx, g + 10, sz + dz, 94]);   // a tiled roof
+      return { kind: 'build', plan, i: 0, stand: [sx + 6, sz - 3 * U], anim: 'hammer', t: 1e9, face: [sx + 6, sz + 5] };
+    }
+    return null;
+  }
+  return null;
+}
+/// Working at a task: true while they're busy with it (the street walking is skipped).
+function workAt(pe, dt) {
+  const T = pe.task;
+  if (pe.path && pe.path.length) return false;                     // still walking there
+  if (Math.hypot(pe.x - T.stand[0], pe.z - T.stand[1]) > 1.5 * U) { pe.task = null; pe.anim = null; return false; }   // couldn't get there
+  pe.moving = false; pe.anim = T.anim;
+  const f = T.face || T.at;
+  pe.rot = angleLerp(pe.rot, Math.atan2(f[0] + 0.5 - pe.x, f[T.face ? 1 : 2] + 0.5 - pe.z), Math.min(dt * 6, 1));
+  if (T.kind === 'build') {
+    T.t2 = (T.t2 || 0) + dt;
+    // A block every quarter second (four at a time, up close it looks like a busy builder).
+    while (T.t2 > 0.25 && T.i < T.plan.length) {
+      T.t2 -= 0.25;
+      for (let n = 0; n < 4 && T.i < T.plan.length; n++) {
+        const [x, y, z, b] = T.plan[T.i++], cur = world.get(x, y, z);
+        if (cur === 0 || IS_CROSS[cur]) setBlock(x, y, z, b);
+      }
+    }
+    if (T.i >= T.plan.length) {
+      G.built = (G.built || 0) + 1; pe.task = null; pe.anim = null; pe.wait = 3; scheduleSave();
+      if (Math.hypot(pe.x - P.x, pe.z - P.z) < 30 * U) message(`${pe.name} has finished building a little house.`);
+    }
+    return true;
+  }
+  T.t -= dt;
+  if (T.t > 0) return true;
+  const [x, y, z] = T.at;
+  if (T.kind === 'harvest' && world.get(x, y, z) === 50) {
+    setBlock(x, y, z, 47);   // cut, and the stubble sprouts again
+    GROW.push([x, y, z, 'crop', G.clock + 40 + Math.random() * 40]);
+  }
+  if (T.kind === 'fell' && TREE_LOGS.has(world.get(x, y, z))) fellTreeFor(pe, x, y, z);
+  pe.task = null; pe.anim = null; pe.wait = 1 + Math.random() * 2;
+  return true;
+}
+/// A woodcutter brings a tree down: the trunk and its own leaves go, and a sapling goes in the stump.
+function fellTreeFor(pe, x, y, z) {
+  const log = world.get(x, y, z), leaf = LOG_LEAVES[log], seen = new Set(), q = [[x, y, z]], box = [x, y, z, x, y, z], parts = [];
+  while (q.length && parts.length < 6000) {
+    const [cx, cy, cz] = q.pop(), k = cx + ',' + cy + ',' + cz;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const b = world.get(cx, cy, cz);
+    if (b !== log && b !== leaf) continue;
+    if (Math.abs(cx - x) > 14 * U || Math.abs(cz - z) > 14 * U || cy < y) continue;
+    parts.push([cx, cy, cz]);
+    box[0] = Math.min(box[0], cx); box[1] = Math.min(box[1], cy); box[2] = Math.min(box[2], cz);
+    box[3] = Math.max(box[3], cx); box[4] = Math.max(box[4], cy); box[5] = Math.max(box[5], cz);
+    for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) q.push([cx + dx, cy + dy, cz + dz]);
+  }
+  for (const [cx, cy, cz] of parts) setBlock(cx, cy, cz, 0);
+  setBlock(x, y, z, 164);
+  GROW.push([x, y, z, 'tree', G.clock + 240 + Math.random() * 120, box]);   // (four to six hours of the game's day)
+  if (Math.hypot(x - P.x, z - P.z) < 30 * U) { sound.play('chop'); message(`${pe.name} cut down a tree and planted a sapling in its place.`); }
+  scheduleSave();
+}
 // ---------- townspeople: crowds in the city streets ----------
 // Each city's people are drawn as instances (one mesh per body part for the whole crowd), so a city can have
 // well over a hundred people walking about without slowing the game down.
@@ -2389,7 +2537,17 @@ function updateCities(dt) {
       for (const pe of c.people) if (pe.propAt && (pe.prop?.name === 'oven' || pe.prop?.name === 'kiln') && Math.abs(pe.x - P.x) < 50 && Math.abs(pe.z - P.z) < 50 && Math.random() < 0.6)
         smoke(pe.propAt[0] + (Math.random() - 0.5) * 0.2, pe.propAt[1] + (pe.prop.name === 'kiln' ? 1.4 : 1.0), pe.propAt[2] + (Math.random() - 0.5) * 0.2);
     }
+    // Some of the people who aren't at a stall do work that changes things round them.
+    if (city.v2 && !c.roles) { c.roles = true; c.people.forEach((pe, k) => { if (!pe.work) pe.role = k % 5 === 1 ? 'farmer' : k % 5 === 2 ? 'woodcutter' : k % 9 === 3 ? 'mason' : null; }); }
     for (const pe of c.people) {
+      if (pe.role && !pe.talking && Math.abs(pe.x - P.x) < 90 * U && Math.abs(pe.z - P.z) < 90 * U) {
+        if (pe.task && workAt(pe, dt)) continue;
+        if (!pe.task && !(pe.path && pe.path.length) && pe.wait <= 0 && workScans > 0 && Math.random() < 0.5) {
+          workScans--;
+          const t = findTask(pe);
+          if (t) { pe.task = t; pe.path = [[t.stand[0], t.stand[1]]]; pe.wait = 0; }
+        }
+      }
       if (pe.talking) { pe.moving = false; pe.rot = angleLerp(pe.rot, Math.atan2(P.x - pe.x, P.z - pe.z), Math.min(dt * 8, 1)); continue; }
       if (Math.abs(pe.x - P.x) > 90 * U || Math.abs(pe.z - P.z) > 90 * U) continue;
       // Workers stay at their workplace and get on with their job (turning back to it after a chat).
@@ -4282,7 +4440,7 @@ function save() {
     for (const [i, b] of world.allEdits()) edits.push(i, b);
     const bag = new Inventory(); bag.slots = inv.slots.map((s) => s && { ...s });
     for (const d of drops) bag.add(d.id, d.n);
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, home: G.camp.spawn, lands: G.lands || {}, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, machines: machines ? machines.state() : undefined,
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, home: G.camp.spawn, lands: G.lands || {}, grow: GROW, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, machines: machines ? machines.state() : undefined,
       animals: keptAnimals(), money: money.state() }));
   } catch (_) { /* storage may be off (private window): the game still plays */ }
 }
@@ -5185,6 +5343,7 @@ function start() {
   world = new ChunkWorld(choice.map, startEdits);
   world.startWorkers(Math.min(3, Math.max(2, (navigator.hardwareConcurrency || 4) >> 1)));
   G.placed = {}; G.cities = citiesOf(choice.map); G.camp = makeCamp(choice.home); G.lands = (s0 && s0.lands) || {};
+  GROW = (s0 && Array.isArray(s0.grow)) ? s0.grow : []; G.built = (s0 && s0.built) || 0;
   // Townspeople: each city keeps a crowd of people round you as you walk its streets, doing their jobs.
   for (const C of MAPS[choice.map].cities) {
     const city = G.cities[C.id], alias = CITY_ALIAS[C.id];
@@ -5353,7 +5512,7 @@ function frame(now) {
     updateFx(dt); updateDrops(dt); updateParticles(dt); updateFurnaces(dt);
     updateMobs(dt); guardNests(dt); updateTravellers(dt); updateNpcs(dt); updateHerds(dt); updateCities(dt); updateDiscovery(dt); updateVillage(dt); updateMoney(dt);
     updateFlow(dt); updateSwimmers(dt); updateRelics(dt); updateDesign(dt); updateSpray(dt);
-    updateSurvival(dt); updateDaylight(dt); updateCityVisits(dt);
+    updateSurvival(dt); updateDaylight(dt); updateCityVisits(dt); updateGrowth(dt);
     updateSound(dt); sound.tick();
     if (scenery) scenery.update(dt, { P, ...look });
     if (openPanel === 'inventory') dressPreview.render(dt);

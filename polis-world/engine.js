@@ -33,7 +33,7 @@ export const T = {
   // Hugh's megajungle.
   ironwoodSide: 134, ironwoodLeaves: 135, waterMoss: 136, drainerVine: 137, floodHole: 138, ironwoodTop: 139,
   // Polis World 2: treasure chests.
-  chestTop: 140, chestFront: 141, chestOpen: 142,
+  chestTop: 140, chestFront: 141, chestOpen: 142, sapling: 143,
 };
 // 32 rows of 8 pictures. The padded atlas built from this is 128 × 512, which stays a power of two
 // so the blur used on far-away blocks still works. Rows 10 upwards are drawn by paintTiles below.
@@ -206,6 +206,8 @@ def(161, 'Flash-Flood Hole', T.floodHole, T.grassSide, T.dirt, -1, '', 0, null);
 // Polis World 2: treasure chests, hidden in ruins, caves, wrecks and Atlantis. Open one (X) to take what's inside.
 def(162, 'Treasure Chest', T.chestTop, T.chestFront, T.chestTop, 2.5, 'axe', 0, 'planks');
 def(163, 'Empty Chest', T.chestOpen, T.chestFront, T.chestTop, 2.5, 'axe', 0, 'planks');
+// A young tree, planted where one was cut down. In a few minutes it grows into a whole tree again.
+def(164, 'Sapling', T.sapling, T.sapling, T.sapling, 0.05, '', 0, 'stick', 'cross', true);
 // Flowing water: 81–87 are thinner and thinner sheets spreading out, 88 is water falling straight down.
 for (let a = 1; a <= 8; a++) def(80 + a, 'Water', T.water, T.water, T.water, -1, '', 0, null, 'liquid');
 for (let i = 0; i < 256; i++) if (!BLOCKS[i]) def(i, 'Air', 0, 0, 0, 0, '', 0, null, 'none');
@@ -536,6 +538,12 @@ function paintTiles(g) {
     if (x >= 4 && x <= 5 && y >= 3 && y <= 5) return [y === 4 && x === 4 ? hex(0x3a2a10) : hex(0xf2c230)];
     if (x === 0 || x === 9 || y === 0 || y === 9 || y === 3) return [hex(0x3a3a40)];
     return [chestWood(x, y, r)];
+  });
+  each(T.sapling, (x, y, r) => {
+    if (x >= 4 && x <= 5 && y >= 5) return [shade(hex(0x6a4a2a), 0.9 + r * 0.2)];
+    const d = Math.hypot(x - 4.5, y - 3.2);
+    if (d < 3.3 && r > 0.15) return [shade(hex(0x4f8f36), 0.8 + r * 0.4)];
+    return [hex(0x000000), 0];
   });
   each(T.chestOpen, (x, y, r) => [x === 0 || x === 9 || y === 0 || y === 9 ? hex(0x3a3a40) : shade(hex(0x2a1a10), 0.8 + r * 0.3)]);
   // A flash-flood hole: a dark hole in the ground with water glinting at the bottom.

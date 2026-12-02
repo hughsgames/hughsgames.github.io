@@ -213,6 +213,30 @@ export class ChunkWorld {
     if (b && y > c.maxY) c.maxY = y;
     if (y < c.lowEdit) c.lowEdit = y;
   }
+  /// Puts a box of the world back as the land first made it, forgetting any changes there (a cut tree grows back
+  /// exactly as it was, a harvested field ripens again), so regrowing things never fill up the save.
+  /// Calls `each(index)` for every block whose change was forgotten.
+  revertBox(x0, y0, z0, x1, y1, z1, each) {
+    for (let cz = Math.floor(z0 / CS); cz <= Math.floor(z1 / CS); cz++) for (let cx = Math.floor(x0 / CS); cx <= Math.floor(x1 / CS); cx++) {
+      if (!this.has(cx, cz)) continue;
+      const k = this.key(cx, cz), c = this.chunk(cx, cz), ed = this.edits.get(k);
+      if (!ed) continue;
+      let fresh = null;
+      for (const i of [...ed.keys()]) {
+        const [x, y, z] = this.unidx(i);
+        if (x < x0 || x > x1 || y < y0 || y > y1 || z < z0 || z > z1) continue;
+        fresh ??= sectionize(genChunk(this.map, cx, cz));
+        const lx = x - cx * CS, lz = z - cz * CS, b = cget(fresh, lx, y, lz), old = cget(c, lx, y, lz);
+        ed.delete(i);
+        if (GLOW[old] > 0) this.lights.get(k)?.delete(i);
+        cset(c, lx, y, lz, b);
+        if (GLOW[b] > 0) { if (!this.lights.has(k)) this.lights.set(k, new Set()); this.lights.get(k).add(i); }
+        if (b && y > c.maxY) c.maxY = y;
+        c.tops[lz * CS + lx] = this.scanTopIn(c, lx, lz);
+        each?.(i);
+      }
+    }
+  }
   /// The heights worth meshing in a chunk: from just below the lowest ground (or dug hole) round it to its top.
   meshRange(cx, cz) {
     let lo = H, hi = 0;
