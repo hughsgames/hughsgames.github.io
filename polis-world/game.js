@@ -27,7 +27,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '1 Dec 2026 · Polis World 2 (test 3)';
+const BUILD = '1 Dec 2026 · Polis World 2 (test 4)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -413,7 +413,7 @@ canvas.addEventListener('mousedown', (e) => {
   setMode('desk');
   if (!G.started) return;
   if (!document.pointerLockElement && !input.freeLook) { requestLock(); return; }
-  if (input.freeLook) drag = { x: e.clientX, y: e.clientY, moved: false };
+  if (input.freeLook) { drag = { x: e.clientX, y: e.clientY, moved: false }; try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* still refused */ } }
   if (D.mode) { if (e.button === 2 && D.mode === 'place') { D.rot = (D.rot + 1) % 4; buildGhost(); } else if (e.button === 0) designAction(); return; }
   if (e.button === 0 && machines && machines.riding) { machineClick = true; return; }   // in a machine, a click fires its guns or its bow
   if (e.button === 0) { const a = aimFrom(); if (a.who) interact(a.who); else input.mining = true; }
@@ -444,7 +444,7 @@ function requestLock() {
   try { const p = canvas.requestPointerLock(); asked = true; if (p && p.catch) p.catch(dragLookInstead); } catch (_) { dragLookInstead(); }
   // Some browsers refuse to hold the mouse and never say so. If it has never once caught, play without it.
   // (Only ever: the game lets go of the mouse itself whenever a window opens, and that mustn't count as a refusal.)
-  if (asked) setTimeout(() => { if (!lockEverHeld && document.pointerLockElement !== canvas) dragLookInstead(); }, 700);
+  if (asked) setTimeout(() => { if (!lockEverHeld && document.pointerLockElement !== canvas) dragLookInstead(); }, 2500);
 }
 /// This browser won't let the game hold the mouse, so the player looks around by dragging instead.
 function dragLookInstead() {
@@ -459,7 +459,7 @@ let lockEverHeld = false;
 document.addEventListener('pointerlockerror', () => { if (!lockEverHeld) { console.warn('Polis World: this browser refused the mouse lock, switching to drag-to-look'); dragLookInstead(); } });
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
-  if (locked) lockEverHeld = true;
+  if (locked) { lockEverHeld = true; if (input.freeLook) { input.freeLook = false; updateHelp(); } }
   // A late lock while a window is open (designer, inventory…) would swallow its clicks: let go again.
   if (locked && (openPanel || dialogueOpen)) { document.exitPointerLock(); return; }
   refreshPaused();
@@ -3743,7 +3743,16 @@ function closeDialogue(who) {
   dialogueOpen = false; $('dialogue').hidden = true;
   if (input.mode === 'desk') requestLock();
 }
-function refreshPaused() { $('paused').hidden = document.pointerLockElement === canvas || input.freeLook || !G.started || input.mode !== 'desk' || !!openPanel || dialogueOpen; }
+function refreshPaused() {
+  $('paused').hidden = document.pointerLockElement === canvas || input.freeLook || !G.started || input.mode !== 'desk' || !!openPanel || dialogueOpen;
+  updateCursor();
+}
+/// Hide the mouse pointer while you play (even when the browser won't let the game hold the mouse); it comes back
+/// for windows, talking, menus and the pause veil.
+function updateCursor() {
+  const playing = G.started && input.mode === 'desk' && !openPanel && !dialogueOpen && (document.pointerLockElement === canvas || input.freeLook);
+  if (playing !== document.body.classList.contains('playing')) document.body.classList.toggle('playing', playing);
+}
 function togglePanel(name) { if (openPanel === name) closePanels(); else { closePanels(true); openPanel = name; renderPanel(); if (document.pointerLockElement) document.exitPointerLock(); } }
 function closePanels(keepUnlocked) {
   for (const id of ['inventory', 'map', 'help', 'card', 'designs', 'friends', 'shop']) $(id).hidden = true;
@@ -5300,6 +5309,7 @@ function frame(now) {
     else outline.visible = false;
     streamChunks(6);
     if (far2) far2.update(P.x, P.z);
+    updateCursor();
     hudT -= dt; if (hudT <= 0) { hudT = 0.5; refreshHud(); refreshPaused(); }
     saveTimer -= dt; if (saveTimer <= 0 || (saveSoon && saveTimer < 12)) { saveTimer = 15; saveSoon = false; save(); }
   }

@@ -153,6 +153,7 @@ body.designing #crosshair { display: block !important; }
 .lkeys { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; font-size: 12px; font-weight: 800; color: var(--ink-dim); }
 .lkeys kbd { font: inherit; background: rgba(0, 0, 0, 0.45); border-radius: 4px; padding: 1px 6px; color: var(--ink); }
 #paused { cursor: pointer; }
+body.playing, body.playing canvas, body.playing #hud { cursor: none; }
 #paused .panel { padding: 22px 26px; text-align: center; display: flex; flex-direction: column; gap: 8px; }
 #pausedHint { font-family: var(--display); font-size: 28px; font-weight: 800; color: var(--gold); }
 .card { width: min(440px, 100%); padding: 22px; display: flex; flex-direction: column; gap: 10px; }
