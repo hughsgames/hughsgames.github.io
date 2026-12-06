@@ -26,8 +26,8 @@ export function setWorldUnit(m) {
 
 export const QUALITY = {
   fast: { name: 'Fast', post: false, maxDpr: 1.25, msaa: 0, shadow: 1024, shadowR: 36, shadowEvery: 2, rays: 0, raysScale: 0, ssr: false, pano: 0, panoRows: 0, bevel: false, normals: false, minScale: 1 },
-  balanced: { name: 'Balanced', post: true, maxDpr: 1.5, msaa: 0, shadow: 2048, shadowR: 48, shadowEvery: 2, rays: 10, raysScale: 0.25, ssr: false, pano: 512, panoRows: 32, bevel: true, normals: true, minScale: 0.6 },
-  amazing: { name: 'Amazing', post: true, maxDpr: 2, msaa: 4, shadow: 4096, shadowR: 64, shadowEvery: 1, rays: 20, raysScale: 0.5, ssr: true, pano: 1024, panoRows: 64, bevel: true, normals: true, minScale: 0.6 },
+  balanced: { name: 'Balanced', post: true, maxDpr: 1.5, msaa: 0, shadow: 2048, shadowR: 48, shadowEvery: 2, rays: 10, raysScale: 0.25, ssr: false, pano: 0, flare: true, panoRows: 32, bevel: true, normals: true, minScale: 0.6 },
+  amazing: { name: 'Amazing', post: true, maxDpr: 2, msaa: 4, shadow: 4096, shadowR: 64, shadowEvery: 1, rays: 20, raysScale: 0.5, ssr: true, pano: 0, flare: true, panoRows: 64, bevel: true, normals: true, minScale: 0.6 },
 };
 const STORE = 'polis-graphics';
 
@@ -385,7 +385,7 @@ export function createGraphics(renderer, { shared, sun }) {
     shared.uPost.value = Q.post ? 1 : 0;
     volMat.defines.STEPS = Math.max(4, Q.rays); volMat.needsUpdate = true;
     panoMat.defines.STEPS = Q.pano >= 1024 ? 14 : 10; panoMat.needsUpdate = true;
-    compMat.defines = {}; if (Q.rays) compMat.defines.VOL = ''; if (Q.post) compMat.defines.BLOOM = ''; if (Q.pano) compMat.defines.FLARE = ''; if (Math.min(Q.msaa, maxSamples) === 0) compMat.defines.FXAA = ''; compMat.needsUpdate = true;
+    compMat.defines = {}; if (Q.rays) compMat.defines.VOL = ''; if (Q.post) compMat.defines.BLOOM = ''; if (Q.flare) compMat.defines.FLARE = ''; if (Math.min(Q.msaa, maxSamples) === 0) compMat.defines.FXAA = ''; compMat.needsUpdate = true;
     resize(W, H);
     allocPano();
     for (const f of listeners) f(Q, S.q);

@@ -870,10 +870,15 @@ void main() {
   #ifdef CLOUDSHADOW
     cs = cloudShadow(vWp, L);
   #endif
+  // (leaves shading leaves made a crown a speckle of black and bright: inside a crown, the shade is softer)
+  if (mB.g > 0.0) shadow = mix(shadow, 1.0, 0.55);
   float vis = shadow * sunOpen * cs;
   float NoL = max(dot(N, L), 0.0) * smoothstep(-0.08, 0.12, dot(Ng, L));
   float amb = vSky * vAO * (1.0 + edgeK * 0.18);
-  vec3 col = diffCol * RECIPROCAL_PI * (sunC * NoL * vis * mix(1.0, vAO, 0.35) + hemi * amb);
+  // Leaves: light comes through a crown from every side, so its inside is never black.
+  if (mB.g > 0.0) amb = max(amb, vSky * 1.1);
+  // Sunlight bounced off the sunny ground round about fills the shadows a little (they were too black).
+  vec3 col = diffCol * RECIPROCAL_PI * (sunC * NoL * vis * mix(1.0, vAO, 0.35) + hemi * amb + sunC * 0.07 * vSky * vAO);
   col += albedo * vFire;
   // Leaves and grass glow when the sun shines through them from behind.
   if (mB.g > 0.0) {
@@ -1559,14 +1564,48 @@ ${PANO_GLSL}
 uniform sampler2D tPano; uniform float uPanoOn; uniform vec3 uSunDisk; uniform float uNight; uniform vec3 uMoonDir; uniform vec3 uMoonLit;
 uniform mat3 uStarRot; uniform float uRainbow; uniform float uTime; uniform vec3 uCloudSunDir; uniform vec3 uCloudSun; uniform vec3 uCloudAmb; uniform float uFlash; uniform vec3 uFlashDir;
 varying vec3 vDir;
+// ---- the 8-bit sky (December 2026) ----
+// The sky is drawn in big square pixels, about half a degree across, with a few flat bands of colour (dithered where
+// they meet, like an old games machine): a square sun and moon, square stars, and flat clouds made of square cells.
+#define SKY_PX 0.0085
+vec2 skyCell(vec3 d) {
+  float el = asin(clamp(d.y, -1.0, 1.0)), az = atan(d.z, d.x);
+  float ey = floor(el / SKY_PX) + 0.5;
+  float ring = max(floor(6.2831853 * cos(ey * SKY_PX) / SKY_PX), 8.0);
+  return vec2(floor((az / 6.2831853 + 0.5) * ring) + 0.5, ey);
+}
+vec3 cellDir(vec2 cell) {
+  float el = cell.y * SKY_PX, ring = max(floor(6.2831853 * cos(el) / SKY_PX), 8.0), az = (cell.x / ring - 0.5) * 6.2831853;
+  return vec3(cos(el) * cos(az), sin(el), cos(el) * sin(az));
+}
+float bayer4(vec2 c) {
+  vec2 m = mod(c, 4.0);
+  int i = int(m.x) + int(m.y) * 4;
+  float b[16];
+  b[0] = 0.0; b[1] = 8.0; b[2] = 2.0; b[3] = 10.0; b[4] = 12.0; b[5] = 4.0; b[6] = 14.0; b[7] = 6.0;
+  b[8] = 3.0; b[9] = 11.0; b[10] = 1.0; b[11] = 9.0; b[12] = 15.0; b[13] = 7.0; b[14] = 13.0; b[15] = 5.0;
+  float v = 0.0;
+  for (int k = 0; k < 16; k++) if (k == i) v = b[k];
+  return (v + 0.5) / 16.0;
+}
+vec3 posterize(vec3 c, vec2 cell, float levels) {
+  vec3 g = pow(max(c, 0.0), vec3(1.0 / 2.2));
+  g = floor(g * levels + bayer4(cell)) / levels;
+  return pow(g, vec3(2.2));
+}
 vec4 flatClouds(vec3 rd) {
   if (rd.y < 0.015) return vec4(0.0);
   vec3 cam = cameraPosition * WORLD_M;
   float t = (CLOUD_BASE + 30.0 - cam.y) / rd.y;
   vec3 p = cam + rd * t;
-  float d = cloudMap(p.xz), ln = cloudMap(p.xz + uCloudSunDir.xz * 60.0);
-  float a = smoothstep(0.0, 0.55, d) * (1.0 - smoothstep(6000.0, 11000.0, t));
-  vec3 c = uCloudSun * (0.25 + 0.3 * (1.0 - ln)) + uCloudAmb * 0.9;
+  // Clouds made of flat square cells 24 m across, each either there or not.
+  vec2 cell = floor(p.xz / 24.0) * 24.0 + 12.0;
+  float d = cloudMap(cell), ln = cloudMap(cell + uCloudSunDir.xz * 72.0);
+  float a = step(0.28, d) * (1.0 - smoothstep(6000.0, 11000.0, t));
+  vec2 f = fract(p.xz / 24.0);
+  float rim = step(0.28, cloudMap(cell + vec2(0.0, 24.0))) * step(0.28, cloudMap(cell + vec2(24.0, 0.0)));   // the cell's far edges are shaded where the cloud ends
+  vec3 c = uCloudSun * (0.32 + 0.3 * (1.0 - step(0.28, ln))) + uCloudAmb * 0.9;
+  if (rim < 0.5 && (f.x > 0.85 || f.y > 0.85)) c *= 0.82;
   c = mix(c, skyColor(rd), 1.0 - exp(-t / 5200.0));
   return vec4(c * a, a);
 }
@@ -1584,48 +1623,40 @@ vec3 stars(vec3 d) {
   float band = exp(-pow(dot(sd, mw) / 0.17, 2.0));
   float dust = texture2D(uNoise, panoUV(sd) * vec2(3.0, 1.5)).r * texture2D(uNoise, panoUV(sd) * vec2(9.0, 4.5)).g;
   vec3 glow = vec3(0.55, 0.6, 0.8) * band * smoothstep(0.12, 0.45, dust) * 0.05;
-  if (h < 0.955 - band * 0.03) return glow;
-  vec2 pos = vec2(hash13(vec3(cell, face + 7.0)), hash13(vec3(cell, face + 13.0))) * 0.6 + 0.2;
-  float px = max(fwidth(g.x), 0.05);
-  float r = length(f - pos) / max(px * 0.9, 0.06);
-  float b = pow(hash13(vec3(cell, face + 3.0)), 5.0) * 7.0 + 0.25;
-  float tw = 0.65 + 0.35 * sin(uTime * (1.7 + h * 4.0) + h * 91.0);
+  if (h < 0.986 - band * 0.02) return glow;
+  // (the 8-bit sky: each star fills one whole sky pixel, and twinkles by stepping between a few brightnesses)
+  float b = pow(hash13(vec3(cell, face + 3.0)), 5.0) * 4.0 + 0.4;
+  float tw = 0.7 + 0.3 * step(0.5, fract(uTime * (0.3 + h) + h * 9.0));
   vec3 tint = mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.85, 0.65), hash13(vec3(cell, face + 21.0)));
-  return glow + tint * b * tw * exp(-r * r * 1.6);
+  return glow + tint * b * tw;
 }
 void main() {
-  vec3 d = normalize(vDir);
+  vec3 d0 = normalize(vDir);
+  // Everything in the sky is worked out once per big sky pixel, at the pixel's middle.
+  vec2 cell = skyCell(d0);
+  vec3 d = cellDir(cell);
   vec3 c = skyColor(d);
-  vec4 cl = vec4(0.0);
-  #ifdef PANO
-    if (uPanoOn > 0.5) cl = texture2D(tPano, panoUV(d)); else cl = flatClouds(d);
-  #else
-    cl = flatClouds(d);
-  #endif
+  vec4 cl = flatClouds(d);
   vec3 behind = vec3(0.0);
-  // The sun: a bright disc, a little darker round its rim.
-  float mu = dot(d, uSunDir), sr = 0.99976;
-  if (mu > sr - 0.0004) {
-    float r = clamp((1.0 - mu) / (1.0 - sr), 0.0, 2.0);
-    float edge = 1.0 - smoothstep(0.85, 1.15, r);
-    behind += uSunDisk * edge * (1.0 - 0.5 * (1.0 - sqrt(max(1.0 - r * r, 0.0))));
+  // The sun: a square, with a paler square in its middle (and a square halo round it).
+  vec3 sx = normalize(cross(vec3(0.0, 1.0, 0.0), uSunDir + vec3(0.0, 0.0, 1e-4))), sy = cross(uSunDir, sx);
+  vec2 sq = vec2(dot(d, sx), dot(d, sy)) / SKY_PX;
+  if (dot(d, uSunDir) > 0.0) {
+    float m = max(abs(sq.x), abs(sq.y));
+    if (m < 3.0) behind += uSunDisk * (m < 1.5 ? 1.0 : 0.75);
+    else if (m < 4.0) c += uSunDisk * 0.0009;
   }
   if (uNight > 0.01) {
-    // The moon, with the side facing the sun lit (so it waxes and wanes), and grey seas on its face.
-    float mmu = dot(d, uMoonDir), mr = 0.99962;
-    if (mmu > mr) {
-      vec3 mx = normalize(cross(vec3(0.0, 1.0, 0.0), uMoonDir)), my = cross(uMoonDir, mx);
-      vec2 q = vec2(dot(d, mx), dot(d, my)) / sqrt(1.0 - mr * mr);
-      float r2 = dot(q, q);
-      if (r2 < 1.0) {
-        vec3 n = q.x * mx + q.y * my - sqrt(1.0 - r2) * uMoonDir;
-        float lit = smoothstep(-0.05, 0.12, dot(n, uMoonLit));
-        float seas = texture2D(uNoise, q * 0.18 + 0.4).r;
-        float alb = 0.62 + 0.38 * smoothstep(0.42, 0.62, seas) - 0.12 * smoothstep(0.65, 0.8, texture2D(uNoise, q * 0.6 + 0.1).b);
-        behind += vec3(1.0, 0.97, 0.92) * (2.4 * lit * alb + 0.03) * smoothstep(1.0, 0.94, r2) * uNight;
-      }
+    // The moon: a square of pale pixels, lit on the side facing the sun (so it still waxes and wanes), with grey seas.
+    vec3 mx = normalize(cross(vec3(0.0, 1.0, 0.0), uMoonDir + vec3(0.0, 0.0, 1e-4))), my = cross(uMoonDir, mx);
+    vec2 q = vec2(dot(d, mx), dot(d, my)) / SKY_PX;
+    if (dot(d, uMoonDir) > 0.0 && max(abs(q.x), abs(q.y)) < 3.0) {
+      vec2 qq = q / 3.0;
+      vec3 n = normalize(qq.x * mx + qq.y * my - sqrt(max(1.0 - dot(qq, qq) * 0.5, 0.05)) * uMoonDir);
+      float lit = step(0.0, dot(n, uMoonLit));
+      float seas = step(0.55, hash12(floor(q + 3.0)));
+      behind += vec3(1.0, 0.97, 0.92) * (2.2 * lit * (1.0 - seas * 0.35) + 0.04) * uNight;
     }
-    behind += vec3(0.5, 0.6, 0.85) * pow(max(mmu, 0.0), 900.0) * 0.5 * uNight;
     behind += stars(d) * uNight * smoothstep(-0.02, 0.2, d.y);
   }
   // A rainbow, opposite the sun, after the rain.
@@ -1640,6 +1671,7 @@ void main() {
   // Lightning lights the clouds from inside: all of them a little, the ones round the strike a lot.
   if (uFlash > 0.001) cl.rgb += vec3(0.7, 0.72, 1.0) * cl.a * uFlash * (0.12 + 0.9 * pow(max(dot(d, uFlashDir), 0.0), 8.0));
   c = c * (1.0 - cl.a) + cl.rgb + behind * (1.0 - cl.a);
+  c = posterize(c, cell, 28.0);
   gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

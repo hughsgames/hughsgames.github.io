@@ -120,7 +120,7 @@ float cloudDensityDetail(vec3 p) {
 float cloudShadow(vec3 wp, vec3 L) {
   wp *= WORLD_M;
   vec2 p = wp.xz + L.xz / max(L.y, 0.2) * ((CLOUD_BASE + 30.0) - wp.y);
-  float m = cloudMap(p);
+  float m = step(0.28, cloudMap(floor(p / 24.0) * 24.0 + 12.0));   // (the square cells of the 8-bit clouds)
   return 1.0 - smoothstep(0.05, 0.75, m) * 0.62 * smoothstep(0.02, 0.2, L.y);
 }
 `;
