@@ -27,7 +27,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '5 Dec 2026 · Polis World 2 (test 9)';
+const BUILD = '5 Dec 2026 · Polis World 2 (test 10)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -44,6 +44,7 @@ try {
     if (q && q.v === 1 && q.home) {
       const sc = (h) => h && [Math.round(h[0] / 4), Math.round(h[1] / 4)];
       q.home = sc(q.home); q.edits = []; q.p = null; q.grow = []; q.built = 0; q.metres = true;
+      if (q.aim) { q.aim.x = Math.round(q.aim.x / 4); q.aim.z = Math.round(q.aim.z / 4); }
       for (const l of Object.values(q.lands || {})) { l.home = sc(l.home); l.edits = []; }
       localStorage.setItem(SAVE_KEY, JSON.stringify(q));
     }
@@ -5303,7 +5304,7 @@ function refreshSoundBtns() {
 const GFX_ORDER = ['fast', 'balanced', 'amazing'];
 const GFX_HINT = {
   fast: 'Fast: the simple look, for older computers and phones.',
-  balanced: 'Balanced: glowing light, sunbeams, clear water and real clouds — made for phones and smaller computers.',
+  balanced: 'Balanced: glowing light, sunbeams and clear water — made for phones and smaller computers.',
   amazing: 'Amazing: everything — reflections in the water, sharper shadows and the smoothest edges. Best on a computer.',
 };
 function refreshGraphicsUI() {
@@ -5578,7 +5579,7 @@ function start() {
     if (s.p) [P.x, P.y, P.z, P.yaw, P.pitch] = s.p;
     else { [P.x, P.z] = G.camp.spawn; P.y = world.groundY(Math.floor(P.x), Math.floor(P.z)); P.yaw = 0; P.pitch = -0.2; }
     money.load(s.money);
-    G.clock = s.clock; G.stars = s.stars; G.found = new Set(s.found); G.talked = new Set(s.talked); G.hunger = s.hunger; G.health = s.health ?? 10; selected = s.sel ?? 0; G.firstPerson = s.fp2 ?? true; G.relics = new Set(s.relics || []); G.villagers = s.villagers || []; G.worn = { body: null, head: null, neck: null, ...(s.worn || {}) }; G.aim = s.aim || null; G.giftDay = s.giftDay ?? Math.floor(G.clock / 1440);
+    G.clock = s.clock; G.stars = s.stars; G.found = new Set(s.found); G.talked = new Set(s.talked); G.hunger = s.hunger; G.health = s.health ?? 10; selected = s.sel ?? 0; G.firstPerson = s.fp2 ?? true; G.relics = new Set(s.relics || []); G.villagers = s.villagers || []; G.worn = { body: null, head: null, neck: null, ...(s.worn || {}) }; G.aim = s.aim || null; if (G.aim && (G.aim.x > world.n || G.aim.z > world.n)) G.aim = null; G.giftDay = s.giftDay ?? Math.floor(G.clock / 1440);
     for (const [i, b] of G.edits) if (b === 60) { const n = world.n; world.set(i % n, Math.floor(i / (n * n)), Math.floor(i / n) % n, 59); }
   } else {
     inv.add('bronzePickaxe', 1); inv.add('bronzeAxe', 1); inv.add('apple', 4); inv.add('torch', 3);
