@@ -10,7 +10,7 @@ import { TALK, ORDERS } from './talk.js';
 import { ROLES, REFUGEE_NAMES, WHY, LOOKS as REFUGEE_LOOKS } from './village.js';
 import { createScenery } from './scenery.js';
 import { createShips, SHIP_TYPES } from './ships.js';
-import { WILD, buildWild, GROUP, LAND, wildHere } from './animals.js';
+import { WILD, buildWild, GROUP, LAND, wildHere, HABIT } from './animals.js';
 import { createEvents, ARMIES, FLEETS_OF } from './events.js';
 import { PARTS as BODY, JOINTS, isUpper, dress, JOBS, pose, boxModel, toolGeometry, useToolModels, LOADS, PROPS, PROP_DIST } from './people.js';
 import { paintItem, extrude, toolInHand, PEOPLE_TOOL, TOOL_ITEMS, GRIP as ICON_GRIP, pixelSize, isLongTool } from './icons.js';
@@ -27,7 +27,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '1 Dec 2026 · Polis World 2 (test 8)';
+const BUILD = '5 Dec 2026 · Polis World 2 (test 9)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -1216,9 +1216,9 @@ Object.assign(SPECIES, WILD);   // tigers, elephants, parrots, turtles… (anima
 // blocks with two dots for eyes.)
 function makeAnimal(kind) { const a = buildWild(kind); a.g.scale.setScalar(U); return a; }
 function addMob(kind, x, z, young = false) {
-  const { g, legs, wings } = makeAnimal(kind);
+  const { g, legs, wings, head, body } = makeAnimal(kind);
   const y = world.groundY(Math.floor(x), Math.floor(z));
-  const m = { kind, x, z, y, home: [x, z], tx: x, tz: z, wait: Math.random() * 3, hp: SPECIES[kind].hp, g, legs, wings, phase: 0, flee: 0, dead: false, young, age: 0, bred: -999 };
+  const m = { kind, x, z, y, home: [x, z], tx: x, tz: z, wait: Math.random() * 3, hp: SPECIES[kind].hp, g, legs, wings, head, body, phase: 0, flee: 0, dead: false, young, age: 0, bred: -999 };
   if (young) g.scale.setScalar(0.55 * U);
   g.userData.entity = m;
   g.position.set(x, y, z);
@@ -1623,13 +1623,40 @@ function updateMobs(dt) {
     const floor = m.inSea ? WL - 0.62 * U + Math.sin(performance.now() / 700 + m.x) * 0.04 * U : g;   // swimmers float with their backs out of the water
     m.y = m.y < floor ? Math.min(floor, m.y + dt * 6 * U) : Math.max(floor, m.y - dt * 10 * U);
     m.phase = moving ? m.phase + dt * (m.angry > 0 || m.flee > 0 || m.hunting || m.escapeFrom ? 16 : 10) : 0;
-    m.legs.forEach((l, i) => { l.rotation.x = (moving ? Math.sin(m.phase) * 0.6 : 0) * (i === 0 || i === 3 ? 1 : -1); });
+    const lie = habits(m, sp0, dt, moving);
+    if (lie) m.legs.forEach((l, i) => { l.rotation.x += ((i < 2 ? 1.25 : -1.35) * lie - l.rotation.x) * Math.min(dt * 4, 1); });
+    else m.legs.forEach((l, i) => { l.rotation.x = (moving ? Math.sin(m.phase) * 0.6 : 0) * (i === 0 || i === 3 ? 1 : -1); });
     if (m.wings) m.wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * (Math.sin(performance.now() / 900 + m.x) > 0.97 ? 0.6 : 0.05); });
-    m.g.position.set(m.x, m.y, m.z);
+    m.g.position.set(m.x, m.y - (m.lieK || 0) * (sp0.size ? sp0.size[1] : 0.6) * 0.42 * U, m.z);
     // Young animals grow up over about five minutes.
     if (m.young) { m.age += dt; const k = Math.min(m.age / 300, 1); m.g.scale.setScalar((0.55 + 0.45 * k) * U); if (k >= 1) m.young = false; }
   }
   for (let i = mobs.length-1; i >= 0; i--) if (mobs[i].dead && !mobs[i].g.parent) mobs.splice(i,1);
+}
+/// What an animal does with its time when nothing is bothering it (animals.js HABIT): grazing animals put their heads
+/// down to eat, birds peck, pigs root about, parrots take off and fly a loop now and then, turtles head for the water
+/// and swim, and the big hunters lie down through the hot middle of the day. Returns how far it's lying down (0 … 1).
+function habits(m, sp0, dt, moving) {
+  const habit = HABIT[m.kind], calm = !(m.angry > 0 || m.flee > 0 || m.hunting || m.toSea || m.escapeFrom || m.ridden || P.ride === m);
+  // Eating: a few seconds with the head down, a look round, then a few more (or a few steps to fresh grass).
+  if ((habit === 'graze' || habit === 'peck' || habit === 'root' || habit === 'wade') && calm && !moving) {
+    m.habT = (m.habT ?? Math.random() * 4) - dt;
+    if (m.habT <= 0) { m.eating = !m.eating; m.habT = m.eating ? 3 + Math.random() * 7 : 1.5 + Math.random() * 3; }
+    if (m.eating) m.wait = Math.max(m.wait, 0.5);
+  } else if (!calm || moving) m.eating = false;
+  const t = performance.now() / 1000;
+  const want = !m.eating ? 0 : habit === 'peck' ? 0.75 + Math.max(0, Math.sin(t * 11 + m.x)) * 0.55 : habit === 'root' ? 0.6 + Math.sin(t * 6) * 0.15 : 1.15 + Math.sin(t * 1.3 + m.z) * 0.08;
+  if (m.head) m.head.rotation.x += (want - m.head.rotation.x) * Math.min(dt * 5, 1);
+  else if (m.body) m.body.rotation.x += ((m.eating ? (habit === 'graze' ? 0.1 : 0.16) : 0) - m.body.rotation.x) * Math.min(dt * 4, 1);
+  // Parrots, toucans and pelicans take off now and then on their own, fly a loop and land somewhere else.
+  if (habit === 'fly' && calm && !m.fly && !m.tame) { m.flyT = (m.flyT ?? 12 + Math.random() * 30) - dt; if (m.flyT <= 0) { m.flyT = 18 + Math.random() * 40; takeOff(m); m.fly.a = Math.random() * Math.PI * 2; } }
+  // Turtles, crocodiles and hippos keep to the water: on land for long, and they head back in.
+  if (habit === 'swim' && calm && !m.inSea && !m.toSea && !m.tame) { m.swimT = (m.swimT ?? 8 + Math.random() * 20) - dt; if (m.swimT <= 0) { m.swimT = 20 + Math.random() * 40; goToSea(m); } }
+  // The big hunters doze through the heat of the day (from late morning to late afternoon), if they've nothing to chase.
+  const h = (G.clock % 1440) / 60, doze = habit === 'rest' && calm && !moving && h > 11 && h < 16 && !m.tame;
+  if (doze) m.wait = Math.max(m.wait, 2);
+  m.lieK = (m.lieK || 0) + ((doze ? 1 : 0) - (m.lieK || 0)) * Math.min(dt * 2, 1);
+  return m.lieK > 0.02 ? m.lieK : 0;
 }
 /// A frightened sea turtle walks to the nearest water and swims out.
 function goToSea(m) {

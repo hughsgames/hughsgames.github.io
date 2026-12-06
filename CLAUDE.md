@@ -201,6 +201,23 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   `raw.githack.com`. Warm the chip up first, then time back-to-back `gfx.render` calls each
   followed by a one-pixel `readPixels`; GPU timer queries are unreliable on Apple chips.
 
+## Polis World 2 (branch `v2`, December 2026)
+
+- Four 40 km maps (`geo.js`), worked out a chunk at a time in workers (`chunkworker.js`, `world2.js`). Blocks are a
+  metre again (`BPM = 1`, `U = 1` in `game.js`); the save key is `polis-world-3` (quarter-metre test worlds under
+  `polis-world-2` are copied across once, without their buildings).
+- Cities (`cities.js`) and hidden places (`sites.js`) are planned in half-metre steps; `shrinkColumn` in `geo.js` makes
+  each metre block from the 2 × 2 × 2 pieces in it (ladders, lamps and chests always survive).
+- Blocks are 16-bit (up to 1024 kinds). Everything from William's list lives in `catalog.js`: pictures numbered from
+  144, blocks from 165, then the items and recipes. **Only ever add to the end of its lists** (saves store numbers).
+- Shaped blocks (`shape: 'boxes'`, `SHAPED[b].boxes` in sixteenths): stairs, slabs, poles, panes, tables, pots, signs,
+  carpets, chests. What you bump into is the same boxes (`collides`); stairs turn to face away from you when placed.
+  Doors are 8 blocks per wood and gates 4, from `BLOCKS[b].base` (`DOOR_SWAP`).
+- The atlas is 16 pictures a row, 32 rows (`ATLAS_COLS`/`ATLAS_ROWS` in `engine.js`); the sheet stays 8 a row.
+- Townspeople have days (`lifeStep`), falls hurt and breath runs out (`updateFall`, `updateBreath`), and animals
+  have habits (`HABIT` in `animals.js`; grazers' heads are separate parts, `HEAD`). The sky is 8-bit (`skyCell`,
+  `posterize` in the sky shader); the old cloud picture pass is off (`pano: 0`).
+
 ## The other two versions
 
 The same game exists twice more, and they do **not** share code:

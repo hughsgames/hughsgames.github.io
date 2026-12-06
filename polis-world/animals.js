@@ -123,11 +123,30 @@ function limb(w, h, d, color, x, y, z, hoof) {
 }
 
 /// Builds the body (one merged mesh) and the moving parts of a wild animal. Bow is +z.
+// Where each grazing or pecking animal's neck bends: [height, how far forward], in metres from its middle on the ground.
+const HEAD = {
+  horse: [1.3, 0.675], deer: [1.13, 0.475], llama: [1.3, 0.425], ibex: [1.13, 0.475], gazelle: [1.19, 0.475],
+  sheep: [0.82, 0.45], cow: [0.98, 0.64], pig: [0.55, 0.45], goat: [0.75, 0.4], camel: [1.15, 0.5], chicken: [0.52, 0.06], duck: [0.45, 0.1],
+};
+// What each animal does with its time when nothing is bothering it.
+//   graze: wanders slowly and puts its head down to eat grass · peck: pecks at the ground · fly: takes off now and
+//   then and flies a loop · swim: keeps to the water and swims about (and comes ashore now and then) · wade: stands
+//   in the shallows · rest: lies down through the hot middle of the day · root: snuffles the ground
+export const HABIT = {
+  horse: 'graze', deer: 'graze', llama: 'graze', ibex: 'graze', gazelle: 'graze', sheep: 'graze', cow: 'graze', goat: 'graze', camel: 'graze',
+  aurochs: 'graze', yak: 'graze', waterBuffalo: 'graze', rhino: 'graze', tapir: 'graze', mouflon: 'graze', elephant: 'graze', panda: 'graze',
+  chicken: 'peck', duck: 'peck', peacock: 'peck', ostrich: 'peck', coati: 'root', armadillo: 'root', pig: 'root', boar: 'root',
+  parrot: 'fly', toucan: 'fly', pelican: 'fly', flamingo: 'wade', ibis: 'wade', crane: 'wade',
+  turtle: 'swim', crocodile: 'swim', hippo: 'swim',
+  lion: 'rest', tiger: 'rest', jaguar: 'rest', leopard: 'rest', snowLeopard: 'rest', cheetah: 'rest', lynx: 'rest', bear: 'rest', wolf: 'rest', hyena: 'rest',
+};
 export function buildWild(kind) {
   const L = [], parts = [];
   let legH = 0.4;
   const legs4 = (w, l, h, thick, color, hoof, y = h) => { legH = h; for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) parts.push(limb(thick, h, thick, color, sx * w, y, sz * l, hoof)); };
-  const eyes = (x, y, z, c = 0x111111) => { cbox(L, -x, y, z, 0.07, 0.07, 0.02, c); cbox(L, x, y, z, 0.07, 0.07, 0.02, c); };
+  // Eyes, each with a bright speck of light in it (it makes an animal look alive), and a pale rim round it.
+  const eyes = (x, y, z, c = 0x111111) => { for (const s of [-1, 1]) { cbox(L, s * x, y, z, 0.07, 0.07, 0.02, c); cbox(L, s * x + s * 0.012, y + 0.014, z + 0.011, 0.022, 0.022, 0.006, 0xfafafa); } };
+  let headPivot = HEAD[kind] || null;   // [y, z]: where the neck bends (grazing animals lower their heads)
   switch (kind) {
     // ---------- Polis World 2: more of the ancient world's wildlife ----------
     case 'snowLeopard': case 'leopard': case 'cheetah': case 'lynx': case 'hyena': case 'jackal': {
@@ -700,13 +719,23 @@ export function buildWild(kind) {
       break;
     }
   }
-  if (!geoCache.has(kind)) geoCache.set(kind, mergeBoxes(L));
+  // The head and neck as a part of their own, bending at the neck, so a horse can put its head down to graze and a
+  // chicken can peck.
+  let headGeo = null;
+  if (headPivot) {
+    const [py, pz] = headPivot, keep = [], hl = [];
+    for (const q of L) { const e = q.m.elements; if (e[14] >= pz - 0.02 && e[13] >= py - 0.15) hl.push({ m: new THREE.Matrix4().makeTranslation(0, -py, -pz).multiply(q.m), color: q.color }); else keep.push(q); }
+    if (hl.length) { L.length = 0; L.push(...keep); headGeo = geoCache.get(kind + ':head') || mergeBoxes(hl, true); geoCache.set(kind + ':head', headGeo); }
+  }
+  if (!geoCache.has(kind)) geoCache.set(kind, mergeBoxes(L, true));
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const g = new THREE.Group(), body = new THREE.Mesh(geoCache.get(kind), mat);
   body.castShadow = true; g.add(body);
   const legs = [], wings = [];
   for (const q of parts) { const m = new THREE.Mesh(q.geo, mat); m.castShadow = true; q.p.add(m); g.add(q.p); if (q.wing) wings.push(q.p); else legs.push(q.p); }
-  return { g, legs, wings, mat };
+  let head = null;
+  if (headGeo) { head = new THREE.Group(); head.position.set(0, headPivot[0], headPivot[1]); const hm = new THREE.Mesh(headGeo, mat); hm.castShadow = true; head.add(hm); g.add(head); }
+  return { g, legs, wings, head, body, mat };
 }
 
 // ---------- where each animal lives ----------

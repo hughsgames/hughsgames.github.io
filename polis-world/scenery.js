@@ -6,17 +6,20 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 
 const hash = (x, z, s) => { let h = (x * 374761393 + z * 668265263 + s * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 /// One geometry from many coloured boxes, each placed by a matrix (so boxes can be turned and tilted).
-export function mergeBoxes(list) {
+export function mergeBoxes(list, shade = false) {
   const pos = [], nrm = [], col = [], uvs = [], idx = [], c = new THREE.Color(), g0 = new THREE.BoxGeometry(1, 1, 1);
   const nm = new THREE.Matrix3(), v = new THREE.Vector3();
   for (const { m, color } of list) {
     const p = g0.attributes.position, n = g0.attributes.normal, base = pos.length / 3;
     for (const t of g0.attributes.uv.array) uvs.push(t + 2);   // rounded-box faces (graphics.js)
     nm.getNormalMatrix(m); c.setHex(color);
+    // (animals: each patch a shade of its own, the backs a little lighter and the bellies darker, as fur and feathers are)
+    const tone = shade ? 1 + ((Math.sin(base * 12.9898) * 43758.5453) % 1) * 0.06 : 1;
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(m); pos.push(v.x, v.y, v.z);
       v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); nrm.push(v.x, v.y, v.z);
-      col.push(c.r, c.g, c.b);
+      const k = shade ? tone * (v.y > 0.5 ? 1.1 : v.y < -0.5 ? 0.74 : 0.97) : 1;
+      col.push(c.r * k, c.g * k, c.b * k);
     }
     for (const i of g0.index.array) idx.push(base + i);
   }
