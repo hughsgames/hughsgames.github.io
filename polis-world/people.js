@@ -136,6 +136,10 @@ export function pose(anim, t, moving, phase) {
     case 'fish': p.armLx = p.armRx = -1.05 + s(t * 0.7) * 0.05 + (s(t * 3.1) > 0.97 ? -0.2 : 0); break;
     case 'reach': p.armLx = -2.6 + s(t * 2) * 0.2; p.armRx = -2.6 - s(t * 2) * 0.2; p.head = -0.3; break;
     case 'drill': p.armRx = -1.0; p.armRz = s(t * 9) * 0.3; p.armLx = -0.9; p.lean = 0.3; break;
+    // Townspeople's lives: eating lunch (bread to the mouth now and then), and chatting with their hands.
+    case 'eat': { const k = (t % 4) < 1.2; p.armRx = k ? -2.3 : -0.9; p.armRz = k ? 0.35 : 0; p.armLx = -0.8; p.head = k ? 0.12 : 0; break; }
+    case 'chat': { const k = s(t * 1.7); p.armRx = -0.55 + k * 0.35; p.armLx = -0.45 - Math.max(0, s(t * 1.1 + 2)) * 0.6; p.armLz = 0.1; p.head = s(t * 0.9) * 0.08; break; }
+    case 'sit': p.legL = p.legR = -1.5; p.armLx = p.armRx = -0.4; break;
     default: break;
   }
   return p;

@@ -2466,7 +2466,7 @@ let _seed4 = 1; const rnd4 = () => (_seed4 = (_seed4 * 16807) % 2147483647) / 21
 const _joint = {};
 function drawCrowd(c, time) {
   c.people.forEach((pe, k) => {
-    const hidden = !chunks.has(chunkKey(Math.floor(pe.x / CS), Math.floor(pe.z / CS)));
+    const hidden = pe.indoors || !chunks.has(chunkKey(Math.floor(pe.x / CS), Math.floor(pe.z / CS)));
     if (hidden) {
       for (const name in c.meshes) c.meshes[name].setMatrixAt(k, ZERO);
       if (pe.tool) c.models['tool' + pe.tool.name].setMatrixAt(pe.tool.i, ZERO);
@@ -2594,6 +2594,7 @@ function updateCities(dt) {
       }
       if (pe.talking) { pe.moving = false; pe.rot = angleLerp(pe.rot, Math.atan2(P.x - pe.x, P.z - pe.z), Math.min(dt * 8, 1)); continue; }
       if (Math.abs(pe.x - P.x) > 90 * U || Math.abs(pe.z - P.z) > 90 * U) continue;
+      if (city.v2 && lifeStep(c, city, pe, dt)) continue;   // their own day: home, work, lunch, an evening out, bed
       // Workers stay at their workplace and get on with their job (turning back to it after a chat).
       if (pe.work) { if (!pe.settled) settleWorker(c, pe); else if (pe.workRot !== undefined) pe.rot = angleLerp(pe.rot, pe.workRot, Math.min(dt * 4, 1)); pe.moving = false; continue; }
       pe.moving = false;
@@ -2636,6 +2637,101 @@ function updateCities(dt) {
     drawCrowd(c, crowdClock);
   }
 }
+// ---------- Polis World 2: townspeople's lives ----------
+// Everyone in town has a home (a front door near where you first see them) and a day: up at six, out to work or about
+// their errands, lunch with everyone in the square at noon, an evening out talking with neighbours, and home to bed by
+// half past nine. They hurry indoors when a downpour comes or a hungry predator prowls close, and come out again after.
+const hourNow = () => (G.clock % 1440) / 60;
+function lifePlan(c, city, pe) {
+  if (pe.home) return;
+  const pool = city.doors.length ? city.doors : city.streets;
+  const q = pool[Math.floor(Math.random() * pool.length)] || [pe.x, pe.z, pe.y];
+  pe.home = [q[0], q[1], q[2]];
+  if (!c.square) {
+    // The square where everyone meets: the street spot nearest the middle of the crowd.
+    let sx = 0, sz = 0; for (const o of c.people) { sx += o.x; sz += o.z; } sx /= c.people.length; sz /= c.people.length;
+    const best = city.streets.reduce((b, q2) => (!b || Math.hypot(q2[0] - sx, q2[1] - sz) < Math.hypot(b[0] - sx, b[1] - sz) ? q2 : b), null);
+    c.square = best ? [best[0], best[1], best[2]] : [sx, sz, pe.y];
+  }
+  pe.lunchSpot = null;
+}
+/// Walks straight towards (gx, gz) along open ground. Returns true on arrival (or if the way is blocked: then they
+/// just stop where they are).
+function walkTo(pe, gx, gz, speed, dt) {
+  const dx = gx - pe.x, dz = gz - pe.z, dist = Math.hypot(dx, dz);
+  if (dist < 0.3 * U) { pe.moving = false; return true; }
+  const step = Math.min(speed * dt * U, dist), nx = pe.x + dx / dist * step, nz = pe.z + dz / dist * step;
+  const g = walkable(nx, pe.y, nz);
+  if (g === null) { pe.moving = false; pe.blockedT = (pe.blockedT || 0) + dt; return pe.blockedT > 3; }
+  pe.blockedT = 0;
+  pe.x = nx; pe.z = nz; pe.y = pe.y < g ? Math.min(g, pe.y + dt * 8 * U) : Math.max(g, pe.y - dt * 10 * U);
+  pe.moving = true; pe.phase += dt * (speed > 2 ? 12 : 8);
+  pe.rot = angleLerp(pe.rot, Math.atan2(dx, dz), Math.min(dt * 7, 1));
+  return false;
+}
+/// One townsperson's next moment of their day. Returns true if it handled them (they're going somewhere for a reason,
+/// or at home), false to let them carry on as usual (working, or wandering the streets).
+function lifeStep(c, city, pe, dt) {
+  lifePlan(c, city, pe);
+  const h = hourNow();
+  // Danger: a hunting or angry animal close by sends everyone near running for their door.
+  if ((c.dangerT = (c.dangerT ?? 0) - dt) <= 0) {
+    c.dangerT = 1;
+    c.danger = mobs.filter((m) => !m.dead && !m.tame && (m.hunting || m.angry > 0) && Math.abs(m.x - c.square[0]) < 90 * U && Math.abs(m.z - c.square[1]) < 90 * U);
+  }
+  const scared = c.danger.some((m) => Math.hypot(m.x - pe.x, m.z - pe.z) < 16 * U);
+  if (scared && !pe.scared) { pe.scared = true; if (Math.hypot(pe.x - P.x, pe.z - P.z) < 25 * U && Math.random() < 0.3) message(`${pe.name}: "Run! Get inside!"`); }
+  if (!scared && pe.scared && !c.danger.length) pe.scared = false;
+  const night = h < 6 || h >= 21.5, storm = W.want >= 0.7 && W.now > 0.5;
+  const goHome = night || pe.scared || (storm && !pe.work) || (pe.work && h >= 19);
+  if (goHome) {
+    pe.goal = 'home'; pe.anim = pe.work ? pe.anim : null;
+    if (pe.indoors) return true;
+    if (walkTo(pe, pe.home[0], pe.home[1], pe.scared ? 3.2 : storm ? 2.4 : 1.3, dt)) { pe.indoors = true; pe.away = !!pe.work; pe.moving = false; }
+    if (pe.work) pe.away = true;
+    return true;
+  }
+  if (pe.indoors) {
+    // Out of the door again (in the morning, after the rain, once the danger's gone), a few at a time.
+    if (Math.random() < dt * 0.4) { pe.indoors = false; pe.x = pe.home[0]; pe.z = pe.home[1]; pe.y = pe.home[2] ?? pe.y; pe.goal = null; }
+    return true;
+  }
+  // Lunch in the square at noon; an evening out talking with friends.
+  const lunch = h >= 12 && h < 13 && (!pe.work || pe.job % 2 === 0), evening = h >= 18 && !pe.work;
+  if (lunch || evening) {
+    if (!pe.lunchSpot || pe.goal !== (lunch ? 'lunch' : 'evening')) {
+      const a = Math.random() * Math.PI * 2, r = (1.2 + Math.random() * 4) * U;
+      const sx = c.square[0] + Math.cos(a) * r, sz = c.square[1] + Math.sin(a) * r;
+      pe.lunchSpot = walkable(sx, c.square[2], sz) !== null ? [sx, sz] : [c.square[0], c.square[1]];
+      pe.goal = lunch ? 'lunch' : 'evening';
+    }
+    if (pe.work) pe.away = true;
+    if (!walkTo(pe, pe.lunchSpot[0], pe.lunchSpot[1], 1.2, dt)) { pe.anim = null; return true; }
+    // There: face the middle of the square (and so each other), and eat, or talk.
+    pe.rot = angleLerp(pe.rot, Math.atan2(c.square[0] - pe.x, c.square[1] - pe.z), Math.min(dt * 3, 1));
+    pe.anim = lunch ? 'eat' : (pe.job % 3 === 0 ? 'wave' : 'chat');
+    return true;
+  }
+  if (pe.goal === 'lunch' || pe.goal === 'evening') { pe.goal = null; pe.anim = null; }
+  // Back to work after lunch (or in the morning), to the very spot they work at.
+  if (pe.work && pe.away) {
+    pe.anim = null;
+    if (walkTo(pe, pe.work[0], pe.work[1], 1.4, dt)) { pe.away = false; pe.settled = false; pe.anim = (JOBS[CITY_INFO[pe.city].jobs[pe.job % CITY_INFO[pe.city].jobs.length][0]] || {}).anim || null; }
+    return true;
+  }
+  return false;
+}
+/// What a townsperson says they're up to, by the time of day (for talking to them).
+function lifeLine(pe) {
+  const h = hourNow();
+  if (pe.scared) return "There's a wild animal about! I'm not staying out here.";
+  if (h >= 21 || h < 6) return "It's late — I'm off home to bed.";
+  if (W.want >= 0.7 && W.now > 0.5) return 'What a downpour! I\'m getting indoors.';
+  if (h >= 12 && h < 13) return 'Lunchtime! Everyone eats in the square at noon.';
+  if (h >= 18) return pe.work ? "Nearly time to pack up and go home." : 'I always meet my friends in the square in the evening.';
+  if (h < 8) return 'Good morning! I\'ve only just got up.';
+  return null;
+}
 /// The townsperson your pointer is on, if any (a quick box test instead of testing every body part).
 const _box = new THREE.Box3(), _hit = new THREE.Vector3();
 function aimCrowd(r, maxT) {
@@ -2643,7 +2739,7 @@ function aimCrowd(r, maxT) {
   for (const c of crowds.values()) {
     if (!c.visible) continue;
     for (const pe of c.people) {
-      if (Math.abs(pe.x - P.x) > 8 * U || Math.abs(pe.z - P.z) > 8 * U) continue;
+      if (pe.indoors || Math.abs(pe.x - P.x) > 8 * U || Math.abs(pe.z - P.z) > 8 * U) continue;
       _box.min.set(pe.x - 0.32 * U, pe.y, pe.z - 0.32 * U); _box.max.set(pe.x + 0.32 * U, pe.y + 2.05 * U, pe.z + 0.32 * U);
       if (r.intersectBox(_box, _hit)) { const t = _hit.distanceTo(r.origin); if (t < bt) { bt = t; best = pe; } }
     }
@@ -2813,7 +2909,8 @@ function talkPage(who, page) {
     const me = info.style === 'indus'
       ? `We don't know what people here called themselves, because nobody can read our writing yet. Just call me ${who.name}.`
       : `I'm ${who.name}, ${/^[aeiou]/i.test(job[0]) ? 'an' : 'a'} ${job[0]} here in ${city}.`;
-    show(`${hello} ${me} ${pick('job', jobFacts)}`, [['Tell me more about your work', go('job')], ...askTrade, ...askOrder, ['Ask about life here', go('life')], ['Tell me about the famous buildings', go('wonder')], ['Teach me a word', go('word')], bye]);
+    const now = who.kind === 'citizen' && G.cities[who.city]?.v2 ? lifeLine(who) : null;
+    show(`${hello} ${me} ${now ? now + ' ' : ''}${pick('job', jobFacts)}`, [['Tell me more about your work', go('job')], ...askTrade, ...askOrder, ['Ask about life here', go('life')], ['Tell me about the famous buildings', go('wonder')], ['Teach me a word', go('word')], bye]);
   } else if (page === 'ask') {
     show('What would you like to know?', [['Tell me more about your work', go('job')], ...askTrade, ...askOrder, ['Ask about life here', go('life')], ['Tell me about the famous buildings', go('wonder')], ['Teach me a word', go('word')], bye]);
   } else if (page === 'order' && order) {
@@ -3680,16 +3777,17 @@ let hungerWarn = 10;
 // Ten hearts. Only animals you've attacked can hurt you; if your hearts run out you faint and wake up safe at camp,
 // with everything you were carrying. Hearts come back by themselves while you're not hungry.
 let regenT = 0;
-function hurt(n, from) {
+function hurt(n, from, why) {
   sound.play('hurt');
   G.health = Math.max(0, G.health - n);
   shake = 0.35;
   const f = $('hurt'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
   if (from) { const ax = P.x - from.x, az = P.z - from.z, l = Math.hypot(ax, az) || 1, push = from.push ?? SPECIES[from.kind]?.push ?? 5; P.vx = ax / l * push; P.vz = az / l * push; if (!P.water) { P.vy = 5; P.ground = false; } }
   refreshHud();
-  if (G.health <= 0) faint(from);
+  if (G.health <= 0) faint(from, why);
 }
-function faint(from) {
+function faint(from, why) {
+  fallGrace = 4; G.breath = 10;
   $('fade').classList.add('on');
   if (machines && machines.riding) machines.leave(P, true);
   // Fainting in the megajungle, you wake at the foot of its stair instead of all the way back at camp.
@@ -3700,11 +3798,43 @@ function faint(from) {
     G.health = 10; G.hunger = Math.max(G.hunger, 5);
     for (const m of mobs) if (m.angry > 0) { m.angry = 0; m.flee = 3; }
     $('fade').classList.remove('on'); refreshHud();
+    if (why) { showCard('You fainted!', 'Back at camp', `${why} You woke up safe at your camp, with everything you were carrying.`); return; }
     if (wild) { showCard('You fainted!', 'At the foot of the megajungle', `${from && from.name ? `The ${from.name} was too much for you. ` : 'The megajungle was too much for you. '}You woke up at the bottom of the stair, with everything you were carrying. Rest until your hearts come back, then try again — and watch out for purple glows!`); return; }
     showCard('You fainted!', 'Back at camp', `${from ? `The ${from.name ?? SPECIES[from.kind]?.name ?? 'animal'} was too strong. ` : ''}You woke up safe at your camp, with everything you were carrying. Wild animals only fight back if you attack them, so be careful who you pick a fight with!`);
   }, 900);
 }
+// ---------- falling and drowning (Polis World 2) ----------
+// A fall of more than three and a half metres hurts (water, ladders and Leonardo's parachute break a fall), and so
+// does staying under water too long: your breath lasts about fifteen seconds (Leonardo's diving hood gives you air).
+G.breath = 10;
+let drownT = 0, fallSaid = false, fallGrace = 6;   // (no falls counted while the world first appears round you)
+function updateFall(dt) {
+  fallGrace -= dt;
+  if (fallGrace > 0 || G.hover || P.water || P.ladder || P.chute || P.ride || (machines && machines.riding)) { P.fallTop = P.y; return; }
+  if (!P.ground) { P.fallTop = Math.max(P.fallTop ?? P.y, P.y); return; }
+  const drop = ((P.fallTop ?? P.y) - P.y) / U;
+  P.fallTop = P.y;
+  if (drop <= 3.5) return;
+  const n = Math.min(10, Math.ceil((drop - 3) * 0.75));
+  sound.play('land');
+  hurt(n, null, `You fell ${Math.round(drop)} metres.`);
+  if (!fallSaid && G.health > 0) { fallSaid = true; message('Ouch! That was a long way down. Falls of more than three or four metres hurt — climb down, or land in water.'); }
+}
+function updateBreath(dt) {
+  const eye = world.get(Math.floor(P.x), Math.floor(P.y + 1.62 * U), Math.floor(P.z));
+  const under = IS_WATERY[eye] === 1 && !G.hover, suit = G.worn?.head === 'divingSuit';
+  if (under && !suit) {
+    G.breath = Math.max(0, G.breath - dt / 1.5);
+    if (G.breath <= 0) { drownT += dt; if (drownT > 1.2) { drownT = 0; hurt(1, null, 'You ran out of breath under the water.'); } }
+    else if (G.breath < 3 && !G.talked.has('_breath')) { G.talked.add('_breath'); message('Your breath is running out! Swim up to the surface (Space).'); }
+  } else { G.breath = Math.min(10, G.breath + dt * 4); drownT = 0; }
+  const show = G.breath < 10;
+  $('breathPill').hidden = !show;
+  if (show) { $('breath').style.width = G.breath * 10 + '%'; $('breath').classList.toggle('low', G.breath < 3); }
+}
 function updateSurvival(dt) {
+  updateBreath(dt);
+  updateFall(dt);
   if (openPanel || dialogueOpen) return;
   if (G.health < 10 && G.hunger > 3) { regenT += dt; if (regenT > 6) { regenT = 0; G.health = Math.min(10, G.health + 1); refreshHud(); } }
   G.hunger = Math.max(0, G.hunger - dt / 60 * 0.5);
@@ -4238,6 +4368,7 @@ function drawMap() {
   void s;
 }
 function travel(x, z) {
+  fallGrace = 3;
   if (machines && machines.riding) machines.leave(P, true);   // the machine stays behind where you left it
   if (P.ride) { const m = P.ride; P.ride = null; m.ridden = false; m.tx = m.x; m.tz = m.z; m.home = [m.x, m.z]; }   // your horse stays where it was grazing
   const [lx, lz] = world.nearestLand(Math.floor(x), Math.floor(z));
@@ -5585,5 +5716,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
 boot();

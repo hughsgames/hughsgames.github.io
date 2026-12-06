@@ -42,6 +42,9 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 #hunger.low { background: #d6493a; }
 #healthWrap { width: 150px; height: 10px; border-radius: 6px; background: rgba(0, 0, 0, 0.5); overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.15); }
 #health { height: 100%; width: 100%; background: linear-gradient(90deg, #c22a3a, #ef5a5a); transition: width 0.3s; }
+#breathWrap { width: 150px; height: 10px; border-radius: 6px; background: rgba(0, 0, 0, 0.5); overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.15); }
+#breath { height: 100%; width: 100%; background: linear-gradient(90deg, #3a8ad8, #8ad0f8); transition: width 0.2s; }
+#breath.low { background: #d6493a; }
 #hurt { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(200, 0, 0, 0) 40%, rgba(200, 0, 0, 0.55)); opacity: 0; }
 #hurt.on { animation: hurtflash 0.6s ease-out; }
 @keyframes hurtflash { 0% { opacity: 1; } 100% { opacity: 0; } }
@@ -380,6 +383,7 @@ img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
     <div class="pill"><span id="clock">Day 1 · 7:00</span></div>
     <div class="pill"><div class="label">Hunger</div><div id="hungerWrap"><div id="hunger"></div></div></div>
     <div class="pill" id="healthPill" hidden><div class="label">Health</div><div id="healthWrap"><div id="health"></div></div></div>
+    <div class="pill" id="breathPill" hidden><div class="label">Breath</div><div id="breathWrap"><div id="breath"></div></div></div>
     <div class="pill" id="netPill" hidden></div>
     <button class="pill" id="moneyPill" type="button" hidden title="Your purse (G)"></button>
   </div>
