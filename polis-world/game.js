@@ -21,7 +21,7 @@ import { createMegajungle, JUNGLE } from './megajungle.js';
 import { createNet, readCode, cleanName, MAX_GUESTS } from './net.js';
 import { ChunkWorld } from './world2.js';
 import { pickHome, citiesOf, mapPicture, CITY_NAME } from './v2.js';
-import { MAPS, KM, SIZE as MAP_SIZE, planQ } from './geo.js';
+import { MAPS, KM, SIZE as MAP_SIZE, planQ, HPB } from './geo.js';
 import { createFarLand2 } from './farland2.js';
 import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isFree } from './commerce.js';
 
@@ -33,11 +33,26 @@ const BUILD = '1 Dec 2026 · Polis World 2 (test 8)';
 const sound = new Sound();
 
 const $ = (id) => document.getElementById(id);
-const SAVE_KEY = 'polis-world-2';            // Polis World 2: the four big maps
+const SAVE_KEY = 'polis-world-3';            // Polis World 2, with metre blocks again (December 2026)
+const V2Q_SAVE_KEY = 'polis-world-2';        // the quarter-metre test worlds: their things and stars come across, not their buildings
+// A world from the quarter-metre tests: copied across once (the old one is left as it was). Homes are moved to the same
+// places on the map; what was built can't come (the blocks are a different size), so the game treats it like a world
+// that changed size: things, stars, discoveries, villagers and animals come along to your home.
+try {
+  if (!localStorage.getItem(SAVE_KEY) && localStorage.getItem(V2Q_SAVE_KEY)) {
+    const q = JSON.parse(localStorage.getItem(V2Q_SAVE_KEY));
+    if (q && q.v === 1 && q.home) {
+      const sc = (h) => h && [Math.round(h[0] / 4), Math.round(h[1] / 4)];
+      q.home = sc(q.home); q.edits = []; q.p = null; q.grow = []; q.built = 0; q.metres = true;
+      for (const l of Object.values(q.lands || {})) { l.home = sc(l.home); l.edits = []; }
+      localStorage.setItem(SAVE_KEY, JSON.stringify(q));
+    }
+  }
+} catch (_) { /* no storage, or no room: start afresh */ }
 const OLD_SAVE_KEY = 'polis-world-web-1';    // the first world: never touched, and can be downloaded from the launch page
-// Polis World 2: a block is a quarter of a metre, so people are 7 blocks tall, and everything about how they move is measured
-// in blocks (U per metre). Bodies are built at the old size and drawn U times bigger.
-const U = 4;
+// Polis World 2: a block is a metre again (it was a quarter of a metre for a while). Everything about how people move is
+// measured in metres times U, blocks to the metre, so the size of a block can change in one place.
+const U = 1;
 const DEBUG_PAGE = new URLSearchParams(location.search).has('debug');
 setWorldUnit(1 / U);
 setEcologyScale(U);
@@ -71,7 +86,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(68, 1, 0.2, 90000);   // far enough to see the far mountains (20 km of quarter-metre blocks)
+const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 30000);   // far enough to see the far mountains, 20 km off
 scene.fog = new THREE.Fog(0x9cc4ee, 60, 150);
 const hemi = new THREE.HemisphereLight(0xbfd8ff, 0x6b5a45, 1.2);
 scene.add(hemi);
@@ -129,7 +144,7 @@ const P = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: -0.25, ground:
 // ---------- chunks ----------
 const chunks = new Map();          // "cx,cz" → THREE.Group
 const dirty = new Set();
-let viewChunks = 14;   // (quarter-metre blocks: 14 chunks is 56 m; the far land does the rest)
+let viewChunks = 10;   // (10 chunks is 160 m; the far land does the rest)
 function chunkKey(cx, cz) { return cx + ',' + cz; }
 function buildChunk(cx, cz) {
   const k = chunkKey(cx, cz);
@@ -317,7 +332,7 @@ function person(look) {
     mesh.castShadow = mesh.receiveShadow = true;
     joints[j].add(mesh);
   }
-  g.scale.setScalar(U);   // (Polis World 2: drawn at life size in half-metre blocks)
+  g.scale.setScalar(U);   // (drawn at life size)
   return { g, legs: [joints.legL, joints.legR], arms: [joints.armL, joints.armR], head: joints.head, pupils };
 }
 // How you look with nothing on but your own clothes. Anything you wear is laid over the top of this.
@@ -590,8 +605,7 @@ function startBreak(t) {
   if (info.hard < 0) { message(`${info.name} can't be broken`); return; }
   if (breaking && breaking.x === t.x && breaking.y === t.y && breaking.z === t.z) return;
   const tool = heldTool();
-  // Polis World 2: a block is a quarter of a metre, so it comes away much faster than the old metre blocks did.
-  let time = info.hard / 6;
+  let time = info.hard;
   // A gem tool is quicker still at the job its gem suits: diamond on stone, emerald on wood,
   // amethyst on soil and sand, black opal as a blade.
   if (tool && tool.tool === info.tool) time /= SPEED[tool.tier] * (tool.best ? 1.6 : 1);
@@ -2172,29 +2186,29 @@ function findTask(pe) {
   }
   if (pe.role === 'mason') {
     if ((G.built || 0) >= 40) return null;   // (enough new houses for one world)
-    // A patch of level open ground for a little house: 12 × 10 blocks (3 × 2.5 m), nothing on it.
+    // A patch of level open ground for a little house: 6 × 5 m, nothing on it.
     for (let tries = 0; tries < 6; tries++) {
       const a = Math.random() * Math.PI * 2, r = (4 + Math.random() * 10) * U;
       const sx = Math.floor(pe.x + Math.cos(a) * r), sz = Math.floor(pe.z + Math.sin(a) * r);
       const g = Math.floor(world.groundY(sx, sz));
       let ok = Math.abs(g - y0) < 6;
-      for (let dz = -1; dz <= 10 && ok; dz++) for (let dx = -1; dx <= 12 && ok; dx++) {
+      for (let dz = -1; dz <= 5 && ok; dz++) for (let dx = -1; dx <= 6 && ok; dx++) {
         if (Math.floor(world.groundY(sx + dx, sz + dz)) !== g) ok = false;
-        else for (let dy = 0; dy < 12 && ok; dy++) { const b = world.get(sx + dx, g + dy, sz + dz); if (b && !IS_CROSS[b]) ok = false; }
+        else for (let dy = 0; dy < 5 && ok; dy++) { const b = world.get(sx + dx, g + dy, sz + dz); if (b && !IS_CROSS[b]) ok = false; }
         if (ok && IS_WATERY[world.get(sx + dx, g - 1, sz + dz)]) ok = false;
       }
       if (!ok) continue;
       const plan = [];
       const mat = [55, 41, 52, 96][Math.floor(Math.random() * 4)];
-      for (let y = 0; y < 10; y++) for (let dz = 0; dz < 10; dz++) for (let dx = 0; dx < 12; dx++) {
-        const edge = dx === 0 || dx === 11 || dz === 0 || dz === 9;
+      for (let y = 0; y < 3; y++) for (let dz = 0; dz < 5; dz++) for (let dx = 0; dx < 6; dx++) {
+        const edge = dx === 0 || dx === 5 || dz === 0 || dz === 4;
         if (!edge) continue;
-        if (dz === 0 && (dx === 5 || dx === 6) && y < 8) continue;                       // the doorway
-        if ((dx === 0 || dx === 11) && dz >= 4 && dz <= 5 && y >= 4 && y <= 6) continue; // windows
-        plan.push([sx + dx, g + y, sz + dz, (dx === 0 || dx === 11) && (dz === 0 || dz === 9) ? 23 : mat]);
+        if (dz === 0 && dx === 2 && y < 2) continue;                        // the doorway
+        if ((dx === 0 || dx === 5) && dz === 2 && y === 1) continue;        // windows
+        plan.push([sx + dx, g + y, sz + dz, (dx === 0 || dx === 5) && (dz === 0 || dz === 4) ? 23 : mat]);
       }
-      for (let dz = -1; dz <= 10; dz++) for (let dx = -1; dx <= 12; dx++) plan.push([sx + dx, g + 10, sz + dz, 94]);   // a tiled roof
-      return { kind: 'build', plan, i: 0, stand: [sx + 6, sz - 3 * U], anim: 'hammer', t: 1e9, face: [sx + 6, sz + 5] };
+      for (let dz = -1; dz <= 5; dz++) for (let dx = -1; dx <= 6; dx++) plan.push([sx + dx, g + 3, sz + dz, 94]);   // a tiled roof
+      return { kind: 'build', plan, i: 0, stand: [sx + 2.5, sz - 2], anim: 'hammer', t: 1e9, face: [sx + 2, sz + 2] };
     }
     return null;
   }
@@ -2210,10 +2224,10 @@ function workAt(pe, dt) {
   pe.rot = angleLerp(pe.rot, Math.atan2(f[0] + 0.5 - pe.x, f[T.face ? 1 : 2] + 0.5 - pe.z), Math.min(dt * 6, 1));
   if (T.kind === 'build') {
     T.t2 = (T.t2 || 0) + dt;
-    // A block every quarter second (four at a time, up close it looks like a busy builder).
-    while (T.t2 > 0.25 && T.i < T.plan.length) {
-      T.t2 -= 0.25;
-      for (let n = 0; n < 4 && T.i < T.plan.length; n++) {
+    // A block every second and a half, like a real builder laying stones.
+    while (T.t2 > 1.5 && T.i < T.plan.length) {
+      T.t2 -= 1.5;
+      for (let n = 0; n < 1 && T.i < T.plan.length; n++) {
         const [x, y, z, b] = T.plan[T.i++], cur = world.get(x, y, z);
         if (cur === 0 || IS_CROSS[cur]) setBlock(x, y, z, b);
       }
@@ -2276,7 +2290,7 @@ const CITY_ALIAS = { memphis: 'giza', thebes: 'giza', chichenItza: 'teotihuacan'
 /// Spots along the middles of the streets within `r` blocks of (x, z): [x, z, y]. And `sides`: spots at the edges
 /// of the streets, in front of the houses, where people set up their stalls, ovens, looms and anvils.
 function streetsNear(city, x, z, r, sides = false) {
-  const P = city.plan, out = [], hx = Math.floor(x / 2), hz = Math.floor(z / 2), hr = Math.ceil(r / 2), y = P.gy * 2;
+  const P = city.plan, out = [], hx = Math.floor(x * HPB), hz = Math.floor(z * HPB), hr = Math.ceil(r * HPB), y = P.gy / HPB;
   const ok = (qx, qz) => {
     const u = qx - P.cx, v = qz - P.cz, d = Math.hypot(u, v);
     if (d > P.R - 14) return false;   // (right out to the walls: the lanes between the fields too)
@@ -2289,12 +2303,12 @@ function streetsNear(city, x, z, r, sides = false) {
   for (const lx of lines(P.cx, hx)) for (const o of offs) for (let qz = hz - hr; qz <= hz + hr; qz += 4) {
     const qx = lx + o;
     if (((qz - P.cz) % 40 + 40) % 40 < 6) continue;   // (not in the crossings)
-    if (ok(qx, qz)) out.push([qx * 2 + 1, qz * 2 + 1, y]);
+    if (ok(qx, qz)) out.push([(qx + 0.5) / HPB, (qz + 0.5) / HPB, y]);
   }
   for (const lz of lines(P.cz, hz)) for (const o of offs) for (let qx = hx - hr; qx <= hx + hr; qx += 4) {
     const qz = lz + o;
     if (((qx - P.cx) % 40 + 40) % 40 < 6) continue;
-    if (ok(qx, qz)) out.push([qx * 2 + 1, qz * 2 + 1, y]);
+    if (ok(qx, qz)) out.push([(qx + 0.5) / HPB, (qz + 0.5) / HPB, y]);
   }
   return out.filter((q) => Math.hypot(q[0] - x, q[1] - z) <= r);
 }
@@ -5426,6 +5440,7 @@ function start() {
   $('loading').hidden = true;
   refreshPaused();
   if (guestWorld) guestArrived();
+  else if (resized && s.metres) showCard('Bigger blocks!', 'Polis World 2 · December 2026', 'Blocks are a metre across again, and some are smaller shapes now: steps, slabs, posts, fences and panes. Your things, stars, discoveries, villagers and animals all came with you to your home. Anything you built was made of the little blocks, so it stayed behind.');
   else if (resized) showCard('The world got bigger!', 'Polis World · October 2026', 'The map is now twice as big, and the great cities are further apart. Your things, stars, discoveries, villagers and animals all came with you to your new camp. Anything you built was on land that has moved, so it stayed behind in the old world.');
   else if (!s) showCard('Welcome to Polis World!', 'The computer version', 'Explore the ancient world: find the wonders, from the Pyramids of Giza to Angkor Wat, and talk to their guides. Chop trees, dig into caves, smelt bronze in a furnace and build anything you like.\n\nYour camp is right here, with your house and your sheep. Darius the trader and Tarkan the hunter are camped nearby, and before long someone will come asking for a new home. Press H any time to see the controls.');
   last = performance.now();

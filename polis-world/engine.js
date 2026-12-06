@@ -3,7 +3,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { SKY_GLSL, CLOUD_GLSL, PANO_GLSL, HASH_GLSL, makeNoiseTexture } from './shaders.js';
 import { buildAtlasData } from './textures.js';
 
-export const H = 4096, WL = 192, CS = 16;   // Polis World 2: quarter-metre blocks, 1 km of height, the sea at 48 m
+export const H = 1024, WL = 64, CS = 16;   // Polis World 2: metre blocks, 1 km of height, the sea at 64 m
 
 // Tiles in the block atlas (same order as the iPhone game).
 export const T = {
@@ -1063,7 +1063,7 @@ vec4 traceReflection(vec3 wp, vec3 R) {
 }
 #endif
 void main() {
-  vec3 vWm = vWp * WORLD_M;   // (waves, ripples and foam are sized in metres; the world is in quarter-metre blocks)
+  vec3 vWm = vWp * WORLD_M;   // (waves, ripples and foam are sized in metres)
   vec3 V = normalize(cameraPosition - vWp);
   bool top = vN.y > 0.5, fall = vFlag > 3.5;
   vec3 N = normalize(vN);

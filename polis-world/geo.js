@@ -1,6 +1,6 @@
 // Polis World 2: the four maps (Egypt, Asia, the Mediterranean and Yucatán), each 40 km square, built a piece at a time.
 //
-// Blocks are half a metre, so a map is 80,000 blocks across. Nothing here keeps the whole map in memory: every
+// Blocks are a metre, so a map is 40,000 blocks across. Nothing here keeps the whole map in memory: every
 // question ("how high is the land here?", "which blocks are in this chunk?") is answered from the map's shape, which is
 // written below in kilometres as coasts, rivers, mountain ranges and cities. The same answer comes back every time, so
 // only the player's own changes need saving.
@@ -10,11 +10,15 @@
 import { cityPlan, cityColumn } from './cities.js';
 import { siteIn, siteColumn, CELL } from './sites.js';
 
-export const BPM = 4;                // blocks per metre (a block is a quarter of a metre)
+export const BPM = 1;                // blocks per metre (a block is a metre)
 export const KM = 1000 * BPM;        // blocks per kilometre
 export const SIZE = 40 * KM;         // blocks across one map
-export const H = 4096;               // world height in blocks: 1 km, so the Himalaya can be real mountains (only the layers in use are kept)
-export const SL = 192;               // sea level (the first y that is air above calm water): 48 m up
+export const H = 1024;               // world height in blocks: 1 km, so the Himalaya can be real mountains (only the layers in use are kept)
+export const SL = 64;                // sea level (the first y that is air above calm water): 64 m up
+// The cities and hidden places are planned in half-metre steps (cities.js, sites.js): HPB of those make one of our
+// blocks, and each of our blocks is made from the 2 × 2 × 2 half-metre pieces in it (see `shrinkColumn`).
+export const HPB = 2 / BPM;
+const HK = 2000;                     // half-metre steps per kilometre
 export const CS = 16;                // chunk width
 
 // ---------- noise ----------
@@ -375,8 +379,8 @@ export function genChunk(map, cx, cz) {
   const putSoft = (x, y, z, b) => { if (x >= 0 && z >= 0 && x < CS && z < CS && y > 0 && y < HC && cells[(y * CS + z) * CS + x] === 0) cells[(y * CS + z) * CS + x] = b; };
   // Columns, a little wider than the chunk so trees reaching in from outside know where they stand.
   const PADW = 12, W = CS + PADW * 2, colY = new Int16Array(W * W), colB = new Uint8Array(W * W), colWet = new Uint8Array(W * W);
-  // The land is sampled every 8 blocks (2 m) and smoothed between, which is plenty for ground and much faster.
-  const STEP = 8, gx0 = Math.floor((x0 - PADW) / STEP) * STEP, gz0 = Math.floor((z0 - PADW) / STEP) * STEP;
+  // The land is sampled every 2 m and smoothed between, which is plenty for ground and much faster.
+  const STEP = Math.max(2, 2 * BPM), gx0 = Math.floor((x0 - PADW) / STEP) * STEP, gz0 = Math.floor((z0 - PADW) / STEP) * STEP;
   const GW = Math.ceil((x0 + CS + PADW - gx0) / STEP) + 1, grid = [];
   for (let j = 0; j < GW; j++) for (let i = 0; i < GW; i++) grid.push(sample(map, (gx0 + i * STEP) / KM, (gz0 + j * STEP) / KM));
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
@@ -386,24 +390,24 @@ export function genChunk(map, cx, cz) {
     const e = (a.e * (1 - tx) + b.e * tx) * (1 - tz) + (c.e * (1 - tx) + d.e * tx) * tz;
     const near = tx < 0.5 ? (tz < 0.5 ? a : c) : (tz < 0.5 ? b : d);
     // Small bumps a block or two high so the ground isn't too smooth up close.
-    const bump = noise(bx / 46, bz / 46, s + 78) * 1.8 + noise(bx / 122, bz / 122, s + 79) * 2.4;
-    colY[j * W + i] = Math.max(20, Math.min(H - 40, SL + Math.round(e * BPM + (e > 1 ? bump : 0))));
+    const bump = (noise(bx / (11 * BPM), bz / (11 * BPM), s + 78) * 0.45 + noise(bx / (30 * BPM), bz / (30 * BPM), s + 79) * 0.6) * BPM;
+    colY[j * W + i] = Math.max(5 * BPM, Math.min(H - 40, SL + Math.round(e * BPM + (e > 1 ? bump : 0))));
     colB[j * W + i] = near.biome;
     colWet[j * W + i] = near.cenote ? 1 : 0;
   }
   let maxCol = 0;
   for (let i = 0; i < W * W; i++) maxCol = Math.max(maxCol, colY[i]);
-  HC = Math.min(H, maxCol + 100);
-  for (const C of map.cities) { const P = planQ(C); if (Math.hypot(x0 - P.cxq, z0 - P.czq) < P.Rq + 64) HC = Math.min(H, Math.max(HC, P.gy * 2 + 1300)); }
+  HC = Math.min(H, maxCol + 50 * BPM);
+  for (const C of map.cities) { const P = planQ(C); if (Math.hypot(x0 - P.cxq, z0 - P.czq) < P.Rq + 64) HC = Math.min(H, Math.max(HC, Math.ceil(P.gy / HPB) + 325 * BPM)); }
   // The hidden places near this chunk (ruins, caves, waterfalls, wrecks, Atlantis…): they may build up high too.
   const sites = [];
-  const look = (hx, hz) => { const c = sample(map, hx / (KM / 2), hz / (KM / 2)); return { ...c, gy: SL / 2 + Math.round(c.e * BPM / 2), biomeName: BIOME_NAME[c.biome], nearCity: map.cities.some((C) => Math.hypot(C.x - c.x, C.z - c.z) < C.r + 0.5) }; };
-  { const h0 = Math.floor(x0 / 2), h1 = Math.floor((x0 + CS) / 2), k0 = Math.floor(z0 / 2), k1 = Math.floor((z0 + CS) / 2);
+  const look = (hx, hz) => { const c = sample(map, hx / HK, hz / HK); return { ...c, gy: SL * HPB + Math.round(c.e * 2), biomeName: BIOME_NAME[c.biome], nearCity: map.cities.some((C) => Math.hypot(C.x - c.x, C.z - c.z) < C.r + 0.5) }; };
+  { const h0 = Math.floor(x0 * HPB), h1 = Math.floor((x0 + CS) * HPB), k0 = Math.floor(z0 * HPB), k1 = Math.floor((z0 + CS) * HPB);
     for (let j = Math.floor((k0 - 430) / CELL); j <= Math.floor((k1 + 430) / CELL); j++) for (let i = Math.floor((h0 - 430) / CELL); i <= Math.floor((h1 + 430) / CELL); i++) {
       const st = siteIn(map, i, j, look);
       if (st && h1 >= st.x - st.r - 1 && h0 <= st.x + st.r + 1 && k1 >= st.z - st.r - 1 && k0 <= st.z + st.r + 1) sites.push(st);
     } }
-  if (sites.length) HC = Math.min(H, HC + 220);
+  if (sites.length) HC = Math.min(H, HC + 55 * BPM);
   HC = Math.ceil(HC / 16) * 16;
   cells = new Uint8Array(CS * CS * HC);
   const oreLayer = []; for (let sy = 0; sy < H / 16; sy++) oreLayer.push(hash2(cx * 31 + sy, cz * 17 - sy, s + 91) < 0.22);
@@ -414,23 +418,30 @@ export function genChunk(map, cx, cz) {
     const g = top > SL + 2 && slope > 7 ? (biome === BIOME.snow && slope < 12 ? [T.snow, T.stone, T.granite] : [T.stone, T.stone, biome === BIOME.snow || biome === BIOME.rock ? T.granite : T.stone]) : GROUND[biome] || GROUND[BIOME.fields];
     tops[z * CS + x] = top; bio[z * CS + x] = biome;
     const bx = x0 + x, bz = z0 + z;
-    for (let y = 0; y < 16; y++) put(x, y, z, 20);   // (the bottom 4 m are bedrock)
-    for (let y = 16; y < top; y++) {
+    for (let y = 0; y < 4 * BPM; y++) put(x, y, z, 20);   // (the bottom 4 m are bedrock)
+    for (let y = 4 * BPM; y < top; y++) {
       const depth = top - y;
-      let b = depth === 1 ? g[0] : depth <= 8 ? g[1] : g[2];
+      let b = depth === 1 ? g[0] : depth <= 2 * BPM ? g[1] : g[2];
       if (depth === 1 && top <= SL && g[0] === T.grass) b = biome === BIOME.delta ? T.clay : T.dirt;   // under water
-      if (b === T.grass && top > SL && top <= SL + 4 && biome !== BIOME.delta) b = T.sand;            // a strip of beach
+      if (b === T.grass && top > SL && top <= SL + BPM && biome !== BIOME.delta) b = T.sand;            // a strip of beach
       // Ores, deeper is richer: in seams (only some 16-block layers of rock have any, so the rest stays plain).
-      if (depth > 12 && oreLayer[y >> 4]) {
+      if (depth > 3 * BPM && oreLayer[y >> 4]) {
         const r = hash2(bx * 7 + y, bz * 13 - y, s + 90);
-        if (r < 0.012) b = 15; else if (r < 0.018) b = 17; else if (r < 0.022 && y < SL - 20) b = 18; else if (r < 0.023 && y < SL - 80) b = 19;
-        else if (r < 0.0245 && y < SL - 40) b = 16; else if (r < 0.0248 && y < 60) b = 151;
+        if (r < 0.012) b = 15; else if (r < 0.018) b = 17; else if (r < 0.022 && y < SL - 5 * BPM) b = 18; else if (r < 0.023 && y < SL - 20 * BPM) b = 19;
+        else if (r < 0.0245 && y < SL - 10 * BPM) b = 16; else if (r < 0.0248 && y < 15 * BPM) b = 151;
+        else if (r < 0.028) b = 165; else if (r < 0.031) b = 166; else if (r < 0.0325 && y < SL - 8 * BPM) b = 167;   // copper, tin, silver
+        else if (r < 0.0335 && y < SL - 12 * BPM) b = 168;                                                          // malachite
       }
       put(x, y, z, b);
     }
     if (top <= SL) {
       for (let y = top; y < SL; y++) put(x, y, z, 40);
-      if (biome === BIOME.sea && top < SL - 12 && hash2(bx, bz, s + 61) < 0.04) put(x, top, z, hash2(bx, bz, s + 62) < 0.5 ? 66 : 65);
+      if (biome === BIOME.sea && top < SL - 3 * BPM && hash2(bx, bz, s + 61) < 0.06) {
+        const r2 = hash2(bx, bz, s + 62);
+        if (r2 < 0.4) put(x, top, z, 66);                                   // sea grass
+        else if (r2 < 0.75) { const kh = 2 + Math.floor(hash2(bx, bz, s + 63) * Math.min(8, SL - top - 2)); for (let y = top; y < top + kh; y++) put(x, y, z, 65); }   // kelp, swaying up
+        else if (top > SL - 14 * BPM) put(x, top, z, [70, 169, 170, 171, 172][Math.floor(hash2(bx, bz, s + 64) * 5)]);   // coral and sea fans in the shallows
+      }
     }
     // The snow line.
     if (biome === BIOME.snow && top > SL && slope <= 7) put(x, top - 1, z, T.snow);
@@ -451,15 +462,13 @@ export function genChunk(map, cx, cz) {
     if (!gr) continue;
     const bx = x0 - PADW + i, bz = z0 - PADW + j, lx = bx - x0, lz = bz - z0;
     const r = hash2(bx, bz, s + 40);
-    if (r < gr.trees * 0.25 && i > 1 && j > 1 && i < W - 2 && j < W - 2) {   // (four times the columns per tree as before)
-      // Trees are drawn in half-metre pieces (each 2 × 2 × 2 blocks): chunky, like the old pixel trees.
+    if (r < gr.trees && i > 1 && j > 1 && i < W - 2 && j < W - 2) {
       const kind = TREE[gr.kinds[Math.floor(hash2(bx, bz, s + 41) * gr.kinds.length)]];
-      const big = (fn) => (tx, ty, tz, b) => { for (let a = 0; a < 8; a++) fn(lx + tx * 2 + (a & 1), top + ty * 2 + ((a >> 1) & 1), lz + tz * 2 + (a >> 2), b); };
-      growTree(big(put), big(putSoft), 0, 0, 0, kind, hash2(bx, bz, s + 42));
+      growTree(put, putSoft, lx, top, lz, kind, hash2(bx, bz, s + 42));
     } else if (lx >= 0 && lz >= 0 && lx < CS && lz < CS && r > 0.5 && r < 0.5 + gr.plants * 0.5) {
       const p = gr.small[Math.floor(hash2(bx, bz, s + 43) * gr.small.length)];
       if (p === P.cactus || p === P.bamboo || p === P.papyrus) {
-        const hgt = p === P.bamboo ? 12 + Math.floor(hash2(bx, bz, s + 44) * 20) : 4 + Math.floor(hash2(bx, bz, s + 44) * 6);
+        const hgt = p === P.bamboo ? 3 + Math.floor(hash2(bx, bz, s + 44) * 5) : 1 + Math.floor(hash2(bx, bz, s + 44) * 2);
         for (let y = 0; y < hgt; y++) putSoft(lx, top + y, lz, p);
       } else putSoft(lx, top, lz, p);
     }
@@ -470,36 +479,72 @@ export function genChunk(map, cx, cz) {
     for (const P of near) {
       if (Math.hypot(bx - P.cxq, bz - P.czq) > P.Rq + 12) continue;
       if (tops[z * CS + x] <= SL && Math.hypot(bx - P.cxq, bz - P.czq) < P.Rq) break;   // the river
-      const gyq = P.gy * 2;
-      for (let y = gyq - 12; y < HC; y++) cells[(y * CS + z) * CS + x] = 0;
-      for (let y = Math.max(1, tops[z * CS + x] - 4); y < gyq - 8; y++) cells[(y * CS + z) * CS + x] = 3;
-      // (the city is planned in half-metre blocks: each one becomes 2 × 2 × 2 of ours)
-      const put = (y, b) => { if (y > 0 && 2 * y + 1 < HC) { cells[(2 * y * CS + z) * CS + x] = b; cells[((2 * y + 1) * CS + z) * CS + x] = b; } };
-      const g = cityColumn(P, Math.floor(bx / 2), Math.floor(bz / 2), put);
-      if (g == null) { for (let y = gyq - 12; y < gyq; y++) cells[(y * CS + z) * CS + x] = y === gyq - 1 ? 1 : 2; tops[z * CS + x] = gyq; }
-      else tops[z * CS + x] = g * 2;
+      const gyq = P.gy / HPB;
+      for (let y = gyq - 3 * BPM; y < HC; y++) cells[(y * CS + z) * CS + x] = 0;
+      for (let y = Math.max(1, tops[z * CS + x] - BPM); y < gyq - 2 * BPM; y++) cells[(y * CS + z) * CS + x] = 3;
+      // (the city is planned in half-metre pieces: each of our blocks is made from the 2 × 2 × 2 in it)
+      const g = shrinkColumn(cells, HC, x, z, (hx, hz, put) => cityColumn(P, hx, hz, put), bx, bz);
+      if (g == null) { for (let y = gyq - 3 * BPM; y < gyq; y++) cells[(y * CS + z) * CS + x] = y === gyq - 1 ? 1 : 2; tops[z * CS + x] = gyq; }
+      else tops[z * CS + x] = Math.ceil(g / HPB);
       bio[z * CS + x] = BIOME.fields;
       break;
     }
   }
-  // The hidden places, built over the land (in half-metre blocks, doubled; under the sea, "air" is water).
+  // The hidden places, built over the land (in half-metre pieces; under the sea, "air" is water).
   for (const st of sites) for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
-    const ti = z * CS + x;
-    const put = (y, b) => {
-      if (y <= 0 || 2 * y + 1 >= HC) return;
-      if (b === 0 && 2 * y < SL) b = 40;
-      cells[(2 * y * CS + z) * CS + x] = b; cells[((2 * y + 1) * CS + z) * CS + x] = b;
-    };
-    if (siteColumn(st, Math.floor((x0 + x) / 2), Math.floor((z0 + z) / 2), Math.floor(tops[ti] / 2), put)) bio[ti] = bio[ti] || BIOME.fields;
+    const ti = z * CS + x, gh = tops[ti] * HPB;
+    const g = shrinkColumn(cells, HC, x, z, (hx, hz, put) => siteColumn(st, hx, hz, gh, (y, b) => put(y, b === 0 && y < SL * HPB ? 40 : b)), x0 + x, z0 + z);
+    if (g != null && g !== false) bio[ti] = bio[ti] || BIOME.fields;
   }
   return { cx, cz, cells, tops, bio };
+}
+
+// Small things that must not vanish when half-metre pieces are made into whole blocks: if one is in a block, the
+// block is that (a ladder in a wall corner, a lamp on its post, a treasure chest).
+const KEEP = new Uint8Array(256);
+for (const b of [30, 31, 32, 33, 34, 35, 46, 50, 56, 73, 162, 163, 45]) KEEP[b] = 1;
+const hb = [], ht = [];
+/// Builds one of our columns from the half-metre plan: `fill(hx, hz, put)` is called for each of the HPB × HPB
+/// half-metre columns in it and puts pieces with put(hy, b). Each of our blocks becomes what most of its 8 pieces are
+/// (any piece left alone counts as what was there before); a block with four or more pieces filled is solid. Returns
+/// what `fill` returned for the first column (the ground height in half-metre steps, or null where nothing is built).
+function shrinkColumn(cells, HC, x, z, fill, bx, bz) {
+  const HH = HC * HPB, n = HPB * HPB;
+  let lo = 1e9, hi = -1, ret;
+  for (let q = 0; q < n; q++) {
+    if (!hb[q] || hb[q].length < HH) { hb[q] = new Uint8Array(HH + 64); ht[q] = new Uint8Array(HH + 64); }
+    const B = hb[q], T = ht[q];
+    const r = fill(bx * HPB + (q % HPB), bz * HPB + Math.floor(q / HPB), (y, b) => { if (y > 0 && y < HH) { B[y] = b; T[y] = 1; if (y < lo) lo = y; if (y > hi) hi = y; } });
+    if (q === 0) ret = r;
+  }
+  if (hi < 0) return ret;
+  const cnt = new Uint16Array(256);
+  for (let Y = Math.floor(lo / HPB); Y <= Math.floor(hi / HPB); Y++) {
+    const ci = (Y * CS + z) * CS + x, before = cells[ci];
+    let any = false, keep = 0, solid = 0, best = 0, bestN = 0;
+    for (let q = 0; q < n; q++) for (let d = 0; d < HPB; d++) {
+      const y = Y * HPB + d;
+      let b = before;
+      if (ht[q][y]) { any = true; b = hb[q][y]; }
+      if (KEEP[b]) keep = b;
+      else if (b) { solid++; const c = ++cnt[b]; if (c > bestN) { bestN = c; best = b; } }
+    }
+    for (let q = 0; q < n; q++) for (let d = 0; d < HPB; d++) { const y = Y * HPB + d; cnt[ht[q][y] ? hb[q][y] : before] = 0; }
+    if (any) cells[ci] = keep || (solid * 2 >= n * HPB ? best : 0);
+  }
+  for (let q = 0; q < n; q++) { hb[q].fill(0, lo, hi + 1); ht[q].fill(0, lo, hi + 1); }
+  return ret;
 }
 
 /// A city's plan in half-metre blocks (as cities.js draws it), with its centre and reach in our blocks too.
 const plansQ = new Map();
 export function planQ(C) {
   let P = plansQ.get(C.id);
-  if (!P) { P = cityPlan(C, KM / 2, SL / 2); P.cxq = P.cx * 2; P.czq = P.cz * 2; P.Rq = P.R * 2; plansQ.set(C.id, P); }
+  if (!P) {
+    P = cityPlan(C, HK, SL * HPB);
+    P.gy -= P.gy % HPB;   // (the ground lies on a whole block)
+    P.cxq = P.cx / HPB; P.czq = P.cz / HPB; P.Rq = P.R / HPB; plansQ.set(C.id, P);
+  }
   return P;
 }
 
@@ -600,7 +645,7 @@ export function farGrid(map, x0, z0, step, n) {
     const P = plans.find((q) => Math.abs(bx - q.cxq) < q.Rq + 12 && Math.abs(bz - q.czq) < q.Rq + 12 && Math.hypot(bx - q.cxq, bz - q.czq) <= q.Rq + 12);
     if (P) {
       // (cities are planned in half-metre blocks: hx, hz and heights are in those, doubled at the end)
-      const hx = bx / 2, hz = bz / 2, hs = step / 2, u = hx - P.cx, v = hz - P.cz, d = Math.hypot(u, v);
+      const hx = bx * HPB, hz = bz * HPB, hs = step * HPB, u = hx - P.cx, v = hz - P.cz, d = Math.hypot(u, v);
       // A monument big enough to show at this distance: what's really there, at its full height.
       const m = P.monuments.find((q) => u >= q.x0 && u <= q.x1 && v >= q.z0 && v <= q.z1 && Math.min(q.x1 - q.x0, q.z1 - q.z0) > hs * 3);
       if (m) {
@@ -611,20 +656,20 @@ export function farGrid(map, x0, z0, step, n) {
           if (cityColumn(P, Math.round(hx + ox), Math.round(hz + oz), put) == null) continue;
           if (top > peak) { peak = top; rgb = FAR_RGB[tb] || rgb; }
         }
-        h[k] = peak * 2 + 1; col[k * 3] = rgb[0] * 0.85; col[k * 3 + 1] = rgb[1] * 0.85; col[k * 3 + 2] = rgb[2] * 0.85;
+        h[k] = peak / HPB + 1; col[k * 3] = rgb[0] * 0.85; col[k * 3 + 1] = rgb[1] * 0.85; col[k * 3 + 2] = rgb[2] * 0.85;
         continue;
       }
       // Otherwise the town seen from afar: a sea of rooftops in the middle, fields towards the walls.
-      if (d <= P.R && P.houseZone && !P.houseZone(u, v)) { h[k] = P.gy * 2 + 0.5; col[k * 3] = 190; col[k * 3 + 1] = 170; col[k * 3 + 2] = 128; continue; }
+      if (d <= P.R && P.houseZone && !P.houseZone(u, v)) { h[k] = P.gy / HPB + 0.5; col[k * 3] = 190; col[k * 3 + 1] = 170; col[k * 3 + 2] = 128; continue; }
       if (d <= P.R) {
         const outer = Math.max(0, Math.min(1, (d / P.R - 0.5) / 0.38)), roof = P.style.roof === 'flat' ? FAR_RGB[P.style.house[0]] || [200, 180, 150] : P.style.roof === 'grey' ? [88, 92, 98] : P.style.roof === 'thatch' ? [120, 110, 60] : [190, 100, 64];
         const field = [120, 150, 70], t = outer * outer;
-        h[k] = (P.gy + 9 * (1 - t)) * 2 + 1;
+        h[k] = (P.gy + 9 * (1 - t)) / HPB + 1;
         for (let c = 0; c < 3; c++) col[k * 3 + c] = (roof[c] * (1 - t) + field[c] * t) * 0.85;
         continue;
       }
     }
-    if (bx < -4000 || bz < -4000 || bx > SIZE + 4000 || bz > SIZE + 4000) { h[k] = SL - 0.3; col[k * 3] = 44; col[k * 3 + 1] = 92; col[k * 3 + 2] = 158; continue; }
+    if (bx < -KM || bz < -KM || bx > SIZE + KM || bz > SIZE + KM) { h[k] = SL - 0.3; col[k * 3] = 44; col[k * 3 + 1] = 92; col[k * 3 + 2] = 158; continue; }
     const c = sample(map, bx / KM, bz / KM), y = SL + c.e * BPM;
     let rgb = MAP_COL[c.biome] || [120, 160, 80];
     const wet = c.sea || (c.river < 0.12 && c.e < 1) || c.cenote;
@@ -632,7 +677,7 @@ export function farGrid(map, x0, z0, step, n) {
     h[k] = wet ? SL - 0.3 : Math.max(SL - 0.3, y - 0.5);
     // Darker and a little mottled, like the textured ground and the treetops seen from far off.
     const woods = c.biome === BIOME.forest || c.biome === BIOME.jungle || c.biome === BIOME.bamboo || c.biome === BIOME.mangrove;
-    const mottle = 1 + (hash2(bx >> 4, bz >> 4, 5) - 0.5) * 0.16 - (woods ? 0.18 * (0.5 + 0.5 * noise(bx / 80, bz / 80, 6)) : 0);
+    const mottle = 1 + (hash2(bx >> 2, bz >> 2, 5) - 0.5) * 0.16 - (woods ? 0.18 * (0.5 + 0.5 * noise(bx / 20, bz / 20, 6)) : 0);
     const sh = wet ? 0.9 : Math.min(1.1, 0.72 + c.e / 260) * mottle;
     col[k * 3] = Math.min(255, rgb[0] * sh); col[k * 3 + 1] = Math.min(255, rgb[1] * sh); col[k * 3 + 2] = Math.min(255, rgb[2] * sh);
   }

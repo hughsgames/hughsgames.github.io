@@ -93,8 +93,8 @@ export const CLOUD_GLSL = /* glsl */ `
 uniform sampler2D uNoise; uniform vec2 uWind; uniform float uCover;
 #define CLOUD_BASE 300.0   // (metres: above the highest mountains, 224 m)
 #define CLOUD_TOP 380.0
-// Polis World 2: the world is in quarter-metre blocks; clouds are worked out in metres.
-#define WORLD_M 0.25
+// Metres per block; clouds are worked out in metres.
+#define WORLD_M 1.0
 float cloudMap(vec2 p) {
   vec2 q = (p + uWind) * (1.0 / 6144.0);
   vec4 a = texture2D(uNoise, q);

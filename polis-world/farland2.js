@@ -10,9 +10,9 @@ export function createFarLand2({ mapId, scene, holeNear }) {
   const worker = new Worker(new URL('./chunkworker.js', import.meta.url), { type: 'module' });
   const center = new THREE.Vector3();
   const levels = [
-    { step: 16, n: 320, hole: holeNear, mesh: null, at: null, busy: false },
-    { step: 128, n: 200, hole: 16 * 320 * 0.42, mesh: null, at: null, busy: false },
-    { step: 1024, n: 160, hole: 128 * 200 * 0.42, mesh: null, at: null, busy: false },   // the far mountains, 20 km round
+    { step: 4, n: 320, hole: holeNear, mesh: null, at: null, busy: false },
+    { step: 32, n: 200, hole: 4 * 320 * 0.42, mesh: null, at: null, busy: false },
+    { step: 256, n: 160, hole: 32 * 200 * 0.42, mesh: null, at: null, busy: false },   // the far mountains, 20 km round
   ];
   const group = new THREE.Group();
   scene.add(group);
@@ -38,7 +38,7 @@ export function createFarLand2({ mapId, scene, holeNear }) {
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
       const k = j * (n + 1) + i;
       // (the near sheet sits a little under the real ground, so where both are drawn the blocks win)
-      pos[k * 3] = r.x0 + i * r.step; pos[k * 3 + 1] = r.h[k] - (lv === levels[0] ? 1.5 : 0); pos[k * 3 + 2] = r.z0 + j * r.step;
+      pos[k * 3] = r.x0 + i * r.step; pos[k * 3 + 1] = r.h[k] - (lv === levels[0] ? 0.6 : 0); pos[k * 3 + 2] = r.z0 + j * r.step;
       // (sRGB bytes to the linear light the shaders work in)
       col[k * 3] = Math.pow(r.col[k * 3] / 255, 2.2); col[k * 3 + 1] = Math.pow(r.col[k * 3 + 1] / 255, 2.2); col[k * 3 + 2] = Math.pow(r.col[k * 3 + 2] / 255, 2.2);
     }
