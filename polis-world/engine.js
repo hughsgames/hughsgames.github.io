@@ -2,6 +2,10 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { SKY_GLSL, CLOUD_GLSL, PANO_GLSL, HASH_GLSL, makeNoiseTexture } from './shaders.js';
 import { buildAtlasData } from './textures.js';
+import { NEW_TILES, paintNewTiles, addBlocks, SHAPED, B2 } from './catalog.js';
+export { SHAPED, B2 };
+/// How many kinds of block there can be (blocks are kept as 16-bit numbers).
+export const MAXB = 1024;
 
 export const H = 1024, WL = 64, CS = 16;   // Polis World 2: metre blocks, 1 km of height, the sea at 64 m
 
@@ -35,9 +39,12 @@ export const T = {
   // Polis World 2: treasure chests.
   chestTop: 140, chestFront: 141, chestOpen: 142, sapling: 143,
 };
-// 32 rows of 8 pictures. The padded atlas built from this is 128 × 512, which stays a power of two
-// so the blur used on far-away blocks still works. Rows 10 upwards are drawn by paintTiles below.
-export const TILE_ROWS = 32;
+// December 2026: William's list (catalog.js), numbered on from 144.
+NEW_TILES.forEach((k, i) => { T[k] = 144 + i; });
+// The sheet of original 10 × 10 pictures: 64 rows of 8 (512 pictures). The padded atlas built from it lays them out 16
+// to a row, 32 rows (so it stays no taller than 4096 pixels), a power of two each way so the blur used on far-away
+// blocks still works. Rows 10 upwards are drawn by paintTiles below.
+export const TILE_ROWS = 64, ATLAS_COLS = 16, ATLAS_ROWS = 32, MAX_TILES = 512;
 
 // Every block: name, tiles (top, side, bottom), how hard it is, the right tool, the tool tier needed, what it drops, its shape.
 export const BLOCKS = [];
@@ -210,13 +217,17 @@ def(163, 'Empty Chest', T.chestOpen, T.chestFront, T.chestTop, 2.5, 'axe', 0, 'p
 def(164, 'Sapling', T.sapling, T.sapling, T.sapling, 0.05, '', 0, 'stick', 'cross', true);
 // Flowing water: 81–87 are thinner and thinner sheets spreading out, 88 is water falling straight down.
 for (let a = 1; a <= 8; a++) def(80 + a, 'Water', T.water, T.water, T.water, -1, '', 0, null, 'liquid');
-for (let i = 0; i < 256; i++) if (!BLOCKS[i]) def(i, 'Air', 0, 0, 0, 0, '', 0, null, 'none');
+// December 2026: William's list of materials (catalog.js), numbered on from 165.
+addBlocks(def, T, BLOCKS);
+for (let i = 0; i < MAXB; i++) if (!BLOCKS[i]) def(i, 'Air', 0, 0, 0, 0, '', 0, null, 'none');
+for (const b of BLOCKS) if (b.shape === 'fence') b.topY = 1.5; else if (b.gate) b.topY = 1.5; else if (b.shape === 'bed') b.topY = 0.56; else if (SHAPED[b.id]) b.topY = SHAPED[b.id].topY;
 
-export const IS_CUBE = new Uint8Array(256), IS_SOLID = new Uint8Array(256), IS_CROSS = new Uint8Array(256), IS_CUT = new Uint8Array(256), BLOCKS_SKY = new Uint8Array(256);
-export const GLOW = new Float32Array(256);
+export const IS_CUBE = new Uint8Array(MAXB), IS_SOLID = new Uint8Array(MAXB), IS_CROSS = new Uint8Array(MAXB), IS_CUT = new Uint8Array(MAXB), BLOCKS_SKY = new Uint8Array(MAXB);
+export const GLOW = new Float32Array(MAXB);
 for (const b of BLOCKS) {
   IS_CUBE[b.id] = b.shape === 'cube' ? 1 : 0;
-  IS_SOLID[b.id] = ['cube', 'fence', 'bed', 'column'].includes(b.shape) || ((b.shape === 'door' || b.shape === 'gate') && !b.open) ? 1 : 0;
+  IS_SOLID[b.id] = ['cube', 'fence', 'bed', 'column'].includes(b.shape) || ((b.shape === 'door' || b.shape === 'gate') && !b.open) || (b.shape === 'boxes' && SHAPED[b.id].solid) ? 1 : 0;
+  if (b.glowBlock) GLOW[b.id] = b.glowBlock;
   IS_CROSS[b.id] = b.shape === 'cross' ? 1 : 0;
   IS_CUT[b.id] = b.cut ? 1 : 0;
   BLOCKS_SKY[b.id] = b.shape === 'cube' && !b.cut ? 1 : 0;
@@ -224,14 +235,14 @@ for (const b of BLOCKS) {
 GLOW[56] = 7.5; GLOW[58] = 9; GLOW[46] = 7; GLOW[60] = 6.5; GLOW[74] = 8;
 export const WATER = 40, FALLING = 88;
 /// Any kind of water: still (a source), spreading or falling.
-export const IS_WATER = new Uint8Array(256);
+export const IS_WATER = new Uint8Array(MAXB);
 /// Water, or a sea plant standing in water.
-export const IS_WATERY = new Uint8Array(256);
+export const IS_WATERY = new Uint8Array(MAXB);
 /// How much water a cell holds: 8 for still or falling water, 7 down to 1 as it spreads out.
-export const WATER_AMT = new Uint8Array(256);
+export const WATER_AMT = new Uint8Array(MAXB);
 IS_WATER[40] = 1; WATER_AMT[40] = 8;
 for (let a = 1; a <= 8; a++) { IS_WATER[80 + a] = 1; WATER_AMT[80 + a] = a; }
-for (let i = 0; i < 256; i++) IS_WATERY[i] = IS_WATER[i];
+for (let i = 0; i < MAXB; i++) IS_WATERY[i] = IS_WATER[i];
 for (const b of [65, 66, 70, 71]) { IS_WATERY[b] = 1; WATER_AMT[b] = 8; }
 
 // ---------- the world in memory ----------
@@ -311,14 +322,14 @@ export function buildAtlas(img, extra, scale = 1) {
   // exactly as before from a distance (the far-away copies the graphics card makes average the grain away).
   const C = CELL * scale, Pd = PAD * scale, Tl = TILE * scale;
   const c = document.createElement('canvas');
-  c.width = C * 8; c.height = C * TILE_ROWS;
+  c.width = C * ATLAS_COLS; c.height = C * ATLAS_ROWS;
   const g = c.getContext('2d');
   g.imageSmoothingEnabled = false;
   const sheet = tileSheet(img, extra);
   const out = new ImageData(c.width, c.height);
   const grain = (t, x, y) => { let h = (t * 9973 + x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296 - 0.5; };
   for (let t = 0; t < 8 * TILE_ROWS; t++) {
-    const cx = (t % 8) * C, cy = Math.floor(t / 8) * C, sx = (t % 8) * TILE, sy = Math.floor(t / 8) * TILE;
+    const cx = (t % ATLAS_COLS) * C, cy = Math.floor(t / ATLAS_COLS) * C, sx = (t % 8) * TILE, sy = Math.floor(t / 8) * TILE;
     const k = scale > 1 ? 0.075 * (SURF[t] ? 0.25 + 0.75 * SURF[t][3] : 0.6) : 0;
     for (let y = 0; y < C; y++) for (let x = 0; x < C; x++) {
       const tx = ((x - Pd) % Tl + Tl) % Tl, ty = ((y - Pd) % Tl + Tl) % Tl;
@@ -338,7 +349,7 @@ export function paintAtlas(img, extra, scale = 8, style = 'painted') {
   const sheet = tileSheet(img, extra), sheetPx = sheet.getContext('2d').getImageData(0, 0, sheet.width, sheet.height).data;
   return new Promise((resolve, reject) => {
     let done = false;
-    const here = () => { if (done) return; done = true; try { resolve(buildAtlasData(sheetPx, T, scale, 32, style)); } catch (err) { reject(err); } };
+    const here = () => { if (done) return; done = true; try { resolve(buildAtlasData(sheetPx, T, scale, TILE_ROWS, style)); } catch (err) { reject(err); } };
     try {
       const w = new Worker(new URL('./texworker.js', import.meta.url), { type: 'module' });
       w.onmessage = (e) => { w.terminate(); if (!done) { done = true; resolve(e.data); } };
@@ -366,8 +377,8 @@ function srcPixel(img, x, y) {
   return srcData.data.subarray(i, i + 4);
 }
 export function tileUV(t, u, v) {
-  const s = 1 / 8, sv = 1 / TILE_ROWS, k = TILE / CELL, o = PAD / CELL;
-  return [(t % 8) * s + (o + u * k) * s, 1 - (Math.floor(t / 8) * sv + (o + v * k) * sv)];
+  const s = 1 / ATLAS_COLS, sv = 1 / ATLAS_ROWS, k = TILE / CELL, o = PAD / CELL;
+  return [(t % ATLAS_COLS) * s + (o + u * k) * s, 1 - (Math.floor(t / ATLAS_COLS) * sv + (o + v * k) * sv)];
 }
 /// The sheet of the original 64 pictures, the extra 16 and the 16 drawn here, as one 80 × 120 canvas.
 let sheetCache = null;
@@ -574,6 +585,7 @@ function paintTiles(g) {
     if (!pod) return clear;
     return [shade(hex(0xf0ece0), 0.86 + r * 0.26)];
   });
+  paintNewTiles(T, { each, hex, shade, rnd, clear });
   g.putImageData(img, 0, 100);
 }
 
@@ -607,7 +619,7 @@ shared.uNoise.value = makeNoiseTexture();
 
 // ---------- how each picture behaves in the light ----------
 // [shine, roughness, metal, bumpiness, glow, light through it (leaves), sparkle, how much rain darkens it]
-const SURF = new Array(256).fill(null);
+const SURF = new Array(MAX_TILES).fill(null);
 const surf = (tiles, ...v) => { for (const t of [].concat(tiles)) SURF[t] = v; };
 surf([T.stone, T.cobble, T.mossyCobble, T.granite, T.stoneBricks, T.carvedStone, T.limestone, T.bedrock, T.atlStone, T.pedestalSide, T.pedestalTop], 0.35, 0.62, 0, 1, 0, 0, 0, 1);
 surf([T.sandstone, T.sandstoneTop, T.rammedEarth, T.mudBrick, T.brick, T.terracotta], 0.22, 0.82, 0, 0.9, 0, 0, 0, 1);
@@ -638,15 +650,15 @@ surf([T.torch, T.campfire], 0.1, 0.8, 0, 0, 0.9, 0.3, 0, 0);
 surf([T.lamp], 0.4, 0.4, 0, 0.3, 0.42, 0, 0, 0.2);
 surf([T.furnaceLit], 0.3, 0.6, 0, 0.8, 0.45, 0, 0, 0.5);
 surf([T.hive, T.cocoaPod], 0.25, 0.6, 0, 0.7, 0, 0, 0, 1);
-/// A 256 × 2 table the block shader looks up by picture number.
+/// A 512 × 2 table the block shader looks up by picture number.
 export function surfaceTable() {
-  const d = new Uint8Array(256 * 2 * 4), b = (v) => Math.round(Math.max(0, Math.min(1, v)) * 255);
-  for (let t = 0; t < 256; t++) {
+  const M = MAX_TILES, d = new Uint8Array(M * 2 * 4), b = (v) => Math.round(Math.max(0, Math.min(1, v)) * 255);
+  for (let t = 0; t < M; t++) {
     const s = SURF[t] || [0.25, 0.75, 0, 0.6, 0, 0, 0, 1];
     d.set([b(s[0]), b(s[1]), b(s[2]), b(s[3])], t * 4);
-    d.set([b(s[4]), b(s[5]), b(s[6]), b(s[7])], (256 + t) * 4);
+    d.set([b(s[4]), b(s[5]), b(s[6]), b(s[7])], (M + t) * 4);
   }
-  const tex = new THREE.DataTexture(d, 256, 2, THREE.RGBAFormat);
+  const tex = new THREE.DataTexture(d, M, 2, THREE.RGBAFormat);
   tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
   return tex;
 }
@@ -761,9 +773,9 @@ void main() {
     if (tex.a < 0.5) discard;
   #endif
   vec3 albedo = tex.rgb;
-  float tile = floor(vUv.x * 8.0) + floor((1.0 - vUv.y) * 32.0) * 8.0;
-  vec4 mA = texture2D(tMat, vec2((tile + 0.5) / 256.0, 0.25));   // shine, roughness, metal, bumpiness
-  vec4 mB = texture2D(tMat, vec2((tile + 0.5) / 256.0, 0.75));   // glow, light through it, sparkle, soaks up rain
+  float tile = floor(vUv.x * 16.0) + floor((1.0 - vUv.y) * 32.0) * 16.0;
+  vec4 mA = texture2D(tMat, vec2((tile + 0.5) / 512.0, 0.25));   // shine, roughness, metal, bumpiness
+  vec4 mB = texture2D(tMat, vec2((tile + 0.5) / 512.0, 0.75));   // glow, light through it, sparkle, soaks up rain
   vec3 Ng = normalize(vN);
   #ifdef CUT
     if (!gl_FrontFacing) Ng = -Ng;
@@ -1365,16 +1377,25 @@ export function meshChunk(w, cx, cz, only = null) {
       const lt = [sky(x, y, z), fire(x + 0.5, y + 0.5, z + 0.5, 0, 1, 0)];
       ladder(out.cut, get, x, y, z, info.top, lt);
     } else if (info.shape === 'fence') {
-      const lt = [sky(x, y, z), fire(x + 0.5, y + 0.5, z + 0.5, 0, 1, 0)];
-      box(out.solid, x, y, z, [0.375, 0, 0.375], [0.625, 1.5, 0.625], T.planks, T.planks, lt);
+      const lt = [sky(x, y, z), fire(x + 0.5, y + 0.5, z + 0.5, 0, 1, 0)], tl = info.side;
+      box(out.solid, x, y, z, [0.375, 0, 0.375], [0.625, 1.5, 0.625], tl, tl, lt);
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nb = get(x + dx, y, z + dz);
-        if (!(nb === 34 || (IS_CUBE[nb] && !IS_CUT[nb]))) continue;
+        if (!(BLOCKS[nb].shape === 'fence' || BLOCKS[nb].gate || (IS_CUBE[nb] && !IS_CUT[nb]))) continue;
         for (const [r0, r1] of [[0.38, 0.53], [0.95, 1.1]]) {
           const a = dx === 1 ? [0.625, r0, 0.44] : dx === -1 ? [0, r0, 0.44] : dz === 1 ? [0.44, r0, 0.625] : [0.44, r0, 0];
           const c = dx === 1 ? [1, r1, 0.56] : dx === -1 ? [0.375, r1, 0.56] : dz === 1 ? [0.56, r1, 1] : [0.56, r1, 0.375];
-          box(out.solid, x, y, z, a, c, T.planks, T.planks, lt);
+          box(out.solid, x, y, z, a, c, tl, tl, lt);
         }
+      }
+    } else if (info.shape === 'boxes') {
+      // Shaped blocks (catalog.js): slabs, stairs, poles, panes, tables, pots, bells, signs, carpets…
+      const S = SHAPED[b], lt = [sky(x, y + 1, z), fire(x + 0.5, y + 0.5, z + 0.5, 0, 1, 0)], m = IS_CUT[b] ? out.cut : out.solid;
+      for (const q of S.boxes) box(m, x, y, z, [q[0] / 16, q[1] / 16, q[2] / 16], [q[3] / 16, q[4] / 16, q[5] / 16], info.top, info.side, lt, surf(x, y, z));
+      if (S.connect === 'pane') for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nb = get(x + dx, y, z + dz);
+        if (!(nb === b || (IS_CUBE[nb] && !IS_CUT[nb]) || BLOCKS[nb].shape === 'fence')) continue;
+        box(m, x, y, z, dx === 1 ? [0.5625, 0, 0.47] : dx === -1 ? [0, 0, 0.47] : dz === 1 ? [0.47, 0, 0.5625] : [0.47, 0, 0], dx === 1 ? [1, 1, 0.53] : dx === -1 ? [0.4375, 1, 0.53] : dz === 1 ? [0.53, 1, 1] : [0.53, 1, 0.4375], info.top, info.side, lt);
       }
     } else if (info.shape === 'column') {
       box(out.solid, x, y, z, [0.17, 0, 0.17], [0.83, 1, 0.83], info.top, info.side, [sky(x, y, z), fire(x + 0.5, y + 0.5, z + 0.5, 0, 1, 0)], surf(x, y + 1, z));

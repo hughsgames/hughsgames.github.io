@@ -1,7 +1,7 @@
 import { huntingTarget, clearHuntPath , setScale as setEcologyScale } from './ecology.js';
 // Polis World (computer version): the game itself.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { H, WL, CS, T, BLOCKS, IS_CUBE, IS_SOLID, IS_CROSS, IS_CUT, GLOW, WATER, FALLING, IS_WATER, IS_WATERY, WATER_AMT, World, buildAtlas, paintAtlas, atlasTextures, tileUV, tileSheet, shared, blockMaterial, setBlockQuality, waterMaterial, meshChunk, makeSky, setSkyQuality, waterHeight, surfaceTable, normalAtlas } from './engine.js';
+import { B2, SHAPED, H, WL, CS, T, BLOCKS, IS_CUBE, IS_SOLID, IS_CROSS, IS_CUT, GLOW, WATER, FALLING, IS_WATER, IS_WATERY, WATER_AMT, World, buildAtlas, paintAtlas, atlasTextures, tileUV, tileSheet, shared, blockMaterial, setBlockQuality, waterMaterial, meshChunk, makeSky, setSkyQuality, waterHeight, surfaceTable, normalAtlas } from './engine.js';
 import { createGraphics, QUALITY, installRoundBoxes, boxUvs , setWorldUnit } from './graphics.js';
 import { createFarLand } from './farland.js';
 import { ITEM, SPEED, toolDamage, LOGS, RECIPES, Inventory } from './items.js';
@@ -58,13 +58,13 @@ setWorldUnit(1 / U);
 setEcologyScale(U);
 // Bumped when the world itself changes (2: whole cities). Old saves keep everything, except changes inside the new cities.
 const WORLD_VERSION = 15;   // 15: the World Bank, in the middle of the map south of Babylon · 14: Hugh's megajungle on the north-east plateau (nothing rebuilt: what you built there stays) · 13: Florence rebuilt bigger, with Leonardo's working machines · 12: Florence, Leonardo's city, north of Rome · 11: the ruins of Liangzhu, the jade city, added south of the Yangtze   // 5: Olympia · 6: the Great Wall reaches round China · 7: Rome rebuilt around a full-size Colosseum · 8: Giza rebuilt at full size, with the tomb inside the Great Pyramid · 9: the tomb's passages made walkable and moved inside the stone · 10: a stair you can climb to the pyramid's door, and the Sphinx moved east with a chamber under it
-const LOG_LEAVES = { 7: 8, 9: 10, 11: 12, 24: 25, 124: 125, 126: 127, 128: 129, 130: 131, 132: 133, 157: 158 };   // every kind of trunk, and its own leaves
+const LOG_LEAVES = { 7: 8, 9: 10, 11: 12, 24: 25, 124: 125, 126: 127, 128: 129, 130: 131, 132: 133, 157: 158, [B2.mangroveLog]: B2.mangroveLeaves };   // every kind of trunk, and its own leaves
 /// Anything leafy that a tree carries. Trees don't always wear their own leaves: an olive is oak wood under silvery
 /// spruce-like leaves, and an apple tree mixes apple boughs with plain oak leaves. Any of these counts.
-const LEAFY = new Uint8Array(256); for (const b of [8, 10, 12, 25, 125, 127, 129, 131, 133, 134, 158]) LEAFY[b] = 1;
+const LEAFY = new Uint8Array(1024); for (const b of [8, 10, 12, 25, 125, 127, 129, 131, 133, 134, 158, B2.mangroveLeaves]) LEAFY[b] = 1;
 /// Things that grow on a tree and come down with it: cocoa pods, açaí, hives, cocoons, vines, and the waterblock
 /// moss round an ironwood's rain pool.
-const ON_TREE = new Uint8Array(256); for (const b of [135, 136, 139, 140, 141, 142, 159, 160]) ON_TREE[b] = 1;
+const ON_TREE = new Uint8Array(1024); for (const b of [135, 136, 139, 140, 141, 142, 159, 160]) ON_TREE[b] = 1;
 
 // ---------- input mode: computer (keyboard and mouse) or touch screen ----------
 const input = { mode: matchMedia('(hover: none) and (pointer: coarse)').matches ? 'touch' : 'desk', keys: new Set(), joy: { x: 0, y: 0 }, mining: false, buildMode: false, freeLook: false };
@@ -640,7 +640,7 @@ function finishBreak(j) {
   const drops = [];
   if (j.gets && info.drop) drops.push([info.drop, 1]);
   // A door comes away whole, whichever half you break.
-  if (info.door) { const oy = info.top ? j.y - 1 : j.y + 1; if (BLOCKS[world.get(j.x, oy, j.z)].door) setBlock(j.x, oy, j.z, 0); if (info.top && j.gets) drops.push(['door', 1]); }
+  if (info.door) { const oy = info.top ? j.y - 1 : j.y + 1; if (BLOCKS[world.get(j.x, oy, j.z)].door) setBlock(j.x, oy, j.z, 0); if (info.top && j.gets) drops.push([info.item || 'door', 1]); }
   if (j.b === 50) drops.push(['wheatSeeds', 1 + (Math.random() < 0.5 ? 1 : 0)]);
   if (j.b === 30 && Math.random() < 0.3) drops.push(['wheatSeeds', 1]);
   if (j.b >= 67 && j.b <= 69 && Math.random() < 0.4) drops.push(['murex', 1]);   // sea snails live on the reef
@@ -667,15 +667,21 @@ function placeBlock(t) {
   // Doors and gates go across the way you're facing (a door also needs room for its top half).
   if (BLOCKS[b].door || BLOCKS[b].gate) {
     const alongZ = Math.abs(Math.cos(P.yaw)) > Math.abs(Math.sin(P.yaw));   // looking along z: the doorway's wall runs along x
+    const base = BLOCKS[b].base ?? (BLOCKS[b].door ? 110 : 118);
     if (BLOCKS[b].door) {
       if (!canPlaceAt(x, y + 1, z)) { message('A door needs two blocks of room.'); return true; }
-      setBlock(x, y, z, alongZ ? 110 : 112); setBlock(x, y + 1, z, alongZ ? 111 : 113);
-    } else setBlock(x, y, z, alongZ ? 118 : 119);
+      setBlock(x, y, z, base + (alongZ ? 0 : 2)); setBlock(x, y + 1, z, base + (alongZ ? 1 : 3));
+    } else setBlock(x, y, z, base + (alongZ ? 0 : 1));
     inv.remove(s.id, 1); P.swing = 0.25; refreshHotbar(); scheduleSave();
     return true;
   }
+  // Stairs face away from you: you walk up them the way you're looking.
+  if (SHAPED[b]?.rotate) {
+    const sx = Math.sin(P.yaw), sz = Math.cos(P.yaw);
+    b = SHAPED[b].rotate[Math.abs(sz) >= Math.abs(sx) ? (sz > 0 ? 0 : 2) : (sx > 0 ? 3 : 1)];
+  }
   if (ITEM[s.id].water && !IS_WATER[world.get(x, y, z)]) { message(`${ITEM[s.id].name} only grows under water.`); return true; }
-  if (b === 73 && !nextToWall(x, y, z)) { message('A ladder needs a wall to lean on.'); return true; }
+  if (BLOCKS[b].shape === 'ladder' && !nextToWall(x, y, z)) { message('A ladder needs a wall to lean on.'); return true; }
   setBlock(x, y, z, b);
   inv.remove(s.id, 1);
   P.swing = 0.25;
@@ -686,8 +692,10 @@ function placeBlock(t) {
   scheduleSave();
   return true;
 }
-/// Open or shut a door (both halves) or a gate.
+/// Open or shut a door (both halves) or a gate. Each kind of door is 8 blocks in a row (shut along x, bottom and top;
+/// shut along z; then the same open), each kind of gate 4 (shut x, shut z, open x, open z).
 const DOOR_SWAP = { 110: 114, 111: 115, 112: 116, 113: 117, 114: 110, 115: 111, 116: 112, 117: 113, 118: 120, 119: 121, 120: 118, 121: 119 };
+for (const b of BLOCKS) if (b.base !== undefined) DOOR_SWAP[b.id] = b.door ? b.id + (b.open ? -4 : 4) : b.id + (b.open ? -2 : 2);
 function toggleDoor(x, y, z) {
   sound.play('door');
   const info = BLOCKS[world.get(x, y, z)];
@@ -886,7 +894,7 @@ function fellTree(x, y, z, log) {
   let ext = 2;
   for (const c of [...logs, ...leaves, ...extras]) ext = Math.max(ext, Math.abs(c[0] - x), Math.abs(c[2] - z));
   const MH = 200;   // (a tree is never this tall: the little world only needs to hold it)
-  const half = Math.min(ext + 1, 64), span = half * 2 + 1, cells = new Uint8Array(span * span * MH);
+  const half = Math.min(ext + 1, 64), span = half * 2 + 1, cells = new Uint16Array(span * span * MH);
   const mini = { n: span, meshRange: () => [0, MH - 1], get(a, b, c) { return a < 0 || c < 0 || a >= span || c >= span || b < 0 || b >= MH ? 0 : cells[(b * span + c) * span + a]; } };
   const putMini = (cx, cy, cz, b) => { const lx = cx - x + half, lz = cz - z + half, ly = cy - y; if (lx >= 0 && lz >= 0 && lx < span && lz < span && ly >= 0 && ly < MH) cells[(ly * span + lz) * span + lx] = b; };
   for (const [cx, cy, cz] of logs) putMini(cx, cy, cz, log);
@@ -2127,6 +2135,8 @@ function spawnTraders() {
 // plant a sapling in the stump (it grows back into the same tree), and masons build little stone houses, a block at
 // a time. Everything they do is real: the blocks change, for you and for friends playing with you.
 const TREE_LOGS = new Set(Object.keys(LOG_LEAVES).map(Number));
+// What a farmer cuts: ripe wheat, maize, rice, barley and cotton (each grows back as it was).
+const RIPE_CROP = new Set([50, 145, B2.riceCrop, B2.barleyCrop, B2.cottonPlant]);
 let GROW = [];        // things growing back: [x, y, z, 'crop' | 'tree', ready (game clock), box]
 let growT = 0, workScans = 0;
 function updateGrowth(dt) {
@@ -2161,7 +2171,7 @@ function findTask(pe) {
   if (pe.role === 'farmer') {
     let best = null, bd = 1e9;
     for (let dz = -R; dz <= R; dz += 2) for (let dx = -R; dx <= R; dx += 2) for (let dy = -1; dy <= 2; dy++) {
-      if (world.peek(x0 + dx, y0 + dy, z0 + dz) !== 50) continue;
+      if (!RIPE_CROP.has(world.peek(x0 + dx, y0 + dy, z0 + dz))) continue;
       const d = dx * dx + dz * dz;
       if (d < bd) { bd = d; best = [x0 + dx, y0 + dy, z0 + dz]; }
     }
@@ -2241,7 +2251,7 @@ function workAt(pe, dt) {
   T.t -= dt;
   if (T.t > 0) return true;
   const [x, y, z] = T.at;
-  if (T.kind === 'harvest' && world.get(x, y, z) === 50) {
+  if (T.kind === 'harvest' && RIPE_CROP.has(world.get(x, y, z))) {
     setBlock(x, y, z, 47);   // cut, and the stubble sprouts again
     GROW.push([x, y, z, 'crop', G.clock + 40 + Math.random() * 40]);
   }
@@ -3206,13 +3216,20 @@ function updateDiscovery(dt) {
 function addStars(n, why) { sound.play('star'); G.stars += n; if (why) toast(why); refreshHud(); scheduleSave(); }
 
 // ---------- the player ----------
-function blockTop(b) { return b === 34 || BLOCKS[b].gate ? 1.5 : BLOCKS[b].shape === 'bed' ? 0.56 : 1; }
+function blockTop(b) { return BLOCKS[b].topY ?? 1; }
 function collides(x, y, z) {
-  for (let by = Math.floor(y); by <= Math.floor(y + 1.79 * U); by++)
+  for (let by = Math.floor(y - 0.5); by <= Math.floor(y + 1.79 * U); by++)
     for (let bz = Math.floor(z - 0.3 * U); bz <= Math.floor(z + 0.3 * U); bz++)
       for (let bx = Math.floor(x - 0.3 * U); bx <= Math.floor(x + 0.3 * U); bx++) {
         const b = world.get(bx, by, bz);
-        if (IS_SOLID[b] && y < by + blockTop(b) && y + 1.8 * U > by) return true;
+        if (!IS_SOLID[b]) continue;
+        const S = SHAPED[b];
+        if (S) {
+          // A shaped block: only its own boxes are in the way (so you can walk up stairs and stand on a slab).
+          for (const q of S.boxes) if (x + 0.3 * U > bx + q[0] / 16 && x - 0.3 * U < bx + q[3] / 16 && z + 0.3 * U > bz + q[2] / 16 && z - 0.3 * U < bz + q[5] / 16 && y < by + q[4] / 16 && y + 1.8 * U > by + q[1] / 16) return true;
+          continue;
+        }
+        if (y < by + blockTop(b) && y + 1.8 * U > by) return true;
       }
   return !!ships && ships.solid(x, y, z);   // a warship's hull, and its deck to stand on
 }
@@ -3323,7 +3340,7 @@ function updatePlayer(dt) {
   if (breaking || P.swing > 0) { P.swing = Math.max(0, P.swing - dt); b.arms[1].rotation.x = breaking ? -1.3 + Math.sin(performance.now() / 60) * 0.6 : -1.6 * Math.sin(P.swing / 0.25 * Math.PI); }
   else b.arms[1].rotation.x = sw;
 }
-function blockedAhead() { const x = P.x + Math.sin(P.yaw) * 0.45 * U, z = P.z + Math.cos(P.yaw) * 0.45 * U; return collides(x, P.y + 0.05, z) || world.get(Math.floor(x), Math.floor(P.y + 0.5 * U), Math.floor(z)) === 73; }
+function blockedAhead() { const x = P.x + Math.sin(P.yaw) * 0.45 * U, z = P.z + Math.cos(P.yaw) * 0.45 * U; return collides(x, P.y + 0.05, z) || BLOCKS[world.get(Math.floor(x), Math.floor(P.y + 0.5 * U), Math.floor(z))].climb === true; }
 const angleLerp = (a, b, t) => { let d = ((b - a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; return a + d * t; };
 
 let shake = 0;
@@ -4247,7 +4264,7 @@ selBox.visible = false; scene.add(selBox);
 /// The item a block is built from (and what building it costs).
 const blockItem = (() => { const m = new Map(); for (const [id, it] of Object.entries(ITEM)) if (it.block && !m.has(it.block)) m.set(it.block, id); m.set(60, 'furnace'); m.set(1, 'dirt'); m.set(26, 'dirt'); m.set(51, 'dirt'); return (b) => m.get(b) ?? null; })();
 function rle(arr) { const out = []; for (let i = 0; i < arr.length;) { let j = i; while (j < arr.length && arr[j] === arr[i] && j - i < 65535) j++; out.push(arr[i], j - i); i = j; } return out; }
-function unrle(r, n) { const a = new Uint8Array(n); let k = 0; for (let i = 0; i < r.length; i += 2) for (let c = 0; c < r[i + 1]; c++) a[k++] = r[i]; return a; }
+function unrle(r, n) { const a = new Uint16Array(n); let k = 0; for (let i = 0; i < r.length; i += 2) for (let c = 0; c < r[i + 1]; c++) a[k++] = r[i]; return a; }
 function designCells(d) { if (!d._cells) d._cells = unrle(d.cells, d.w * d.h * d.d); return d._cells; }
 /// The design turned `rot` quarter-turns: returns its size and a function giving the block at (x, y, z).
 function rotated(d, rot) {
@@ -4305,7 +4322,7 @@ function designAction() {
     const lo = [0, 1, 2].map((k) => Math.min(D.a[k], c[k])), hi = [0, 1, 2].map((k) => Math.max(D.a[k], c[k]));
     const size = [0, 1, 2].map((k) => hi[k] - lo[k] + 1);
     if (size.some((v) => v > MAX_DESIGN)) { message(`That's too big: a design can be up to ${MAX_DESIGN} blocks each way.`); return; }
-    const cells = new Uint8Array(size[0] * size[1] * size[2]);
+    const cells = new Uint16Array(size[0] * size[1] * size[2]);
     let count = 0;
     for (let y = 0; y < size[1]; y++) for (let z = 0; z < size[2]; z++) for (let x = 0; x < size[0]; x++) {
       let b = world.get(lo[0] + x, lo[1] + y, lo[2] + z);
@@ -4566,7 +4583,7 @@ function cleanEdits(a) {
   const max = world.n * world.n * H, out = [];
   for (let i = 0; i + 1 < a.length; i += 2) {
     const idx = a[i], b = a[i + 1];
-    if (Number.isInteger(idx) && idx >= 0 && idx < max && Number.isInteger(b) && b >= 0 && b < 256 && BLOCKS[b]) out.push(idx, b);
+    if (Number.isInteger(idx) && idx >= 0 && idx < max && Number.isInteger(b) && b >= 0 && b < 1024 && BLOCKS[b]) out.push(idx, b);
   }
   return out;
 }
@@ -5293,7 +5310,7 @@ function sharperCubeIcons(d) {
   const face = (t) => {
     if (faces.has(t)) return faces.get(t);
     const c = document.createElement('canvas'); c.width = c.height = 16;
-    const g = c.getContext('2d'), img = g.createImageData(16, 16), ox = (t % 8) * C + Pd, oy = Math.floor(t / 8) * C + Pd;
+    const g = c.getContext('2d'), img = g.createImageData(16, 16), ox = (t % 16) * C + Pd, oy = Math.floor(t / 16) * C + Pd;
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
       const x0 = Math.floor(x * Tl / 16), x1 = Math.max(x0 + 1, Math.floor((x + 1) * Tl / 16)), y0 = Math.floor(y * Tl / 16), y1 = Math.max(y0 + 1, Math.floor((y + 1) * Tl / 16));
       let r = 0, gg = 0, b = 0, a = 0, n = 0;
@@ -5568,5 +5585,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
 boot();

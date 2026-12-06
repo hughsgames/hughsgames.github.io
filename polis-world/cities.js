@@ -6,6 +6,7 @@
 // half-metre blocks), the Colosseum 189 × 156 m and 48 m high.
 //
 // No DOM, no imports from the page: geo.js calls `cityColumn` while it makes a chunk.
+import { B2 } from './catalog.js';
 
 const B = {
   grass: 1, dirt: 2, stone: 3, sand: 4, gravel: 5, sandstone: 21, cobble: 22, planks: 23, palmLeaf: 25, oakLog: 7, oakLeaf: 8,
@@ -13,7 +14,10 @@ const B = {
   carved: 54, stoneBrick: 55, torch: 56, granite: 61, blackMarble: 62, ladder: 73, yellowTile: 90, greenTile: 91, redWood: 92,
   glass: 93, terracotta: 94, mosaic: 95, plaster: 96, bronze: 97, redCloth: 98, blueCloth: 99, jerusalem: 100, greyTile: 103,
   rammed: 104, purpleCloth: 105, palmLog: 24, jungleLeaf: 125, farmland: 51, wheat: 50,
+  maize: 145, rice: B2.riceCrop, barley: B2.barleyCrop, cotton: B2.cottonPlant, thatch: B2.thatch, clayTiles: B2.clayTiles,
 };
+// What the fields round each kind of city grow.
+const CROP = { egypt: B.barley, mesopotamia: B.barley, persia: B.wheat, indus: B.cotton, china: B.rice, neolithic: B.rice, khmer: B.rice, maya: B.maize, mesoamerica: B.maize };
 
 // What each kind of city is built of.
 const STYLES = {
@@ -105,7 +109,7 @@ export function cityPlan(c, KM, SL) {
   const P = PLANS[c.id] || { style: 'greek', walls: true, monuments: [] };
   const plan = {
     id: c.id, cx: Math.round(c.x * KM), cz: Math.round(c.z * KM), R: Math.round(c.r * KM), gy: SL + Math.round(c.e * 2),
-    style: STYLES[P.style], walls: P.walls, houseZone: P.houseZone, seed: c.id.length * 131 + c.id.charCodeAt(0) * 7,
+    style: STYLES[P.style], styleName: P.style, walls: P.walls, houseZone: P.houseZone, seed: c.id.length * 131 + c.id.charCodeAt(0) * 7,
     monuments: P.monuments.map((m) => {
       const half = monumentHalf(m);
       return { ...m, x0: m.u - half[0], z0: m.v - half[1], x1: m.u + half[0], z1: m.v + half[1] };
@@ -213,7 +217,7 @@ function farm(plan, px, pz, W, x, z, gy, put, S, r, outer) {
     if (edge) { put(gy - 1, B.grass); return gy; }
     const row = pz % 3;
     put(gy - 1, row === 0 ? B.water : B.farmland);
-    if (row === 0) put(gy - 2, B.dirt); else put(gy, B.wheat);
+    if (row === 0) put(gy - 2, B.dirt); else put(gy, CROP[plan.styleName] || B.wheat);
     return gy;
   }
   put(gy - 1, B.grass);
@@ -276,7 +280,7 @@ function house(px, pz, w, d, gy, put, S, r, street) {
   // A pitched roof: one block higher for each block in from the long sides, with the gable ends walled up.
   const along = (x1 - x0) >= (z1 - z0) ? 'x' : 'z';
   const inset = along === 'x' ? Math.min(pz - z0, z1 - pz) : Math.min(px - x0, x1 - px);
-  const roofB = S.roof === 'grey' ? B.greyTile : S.roof === 'thatch' ? B.palmLeaf : B.terracotta;
+  const roofB = S.roof === 'grey' ? B.greyTile : S.roof === 'thatch' ? B.thatch : B.clayTiles;
   const end = along === 'x' ? (px === x0 || px === x1) : (pz === z0 || pz === z1);
   const peak = top + inset;
   for (let y = top; y < peak; y++) put(y, end ? mat : 0);

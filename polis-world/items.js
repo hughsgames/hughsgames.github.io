@@ -1,4 +1,6 @@
 // Polis World (computer version): items, tools, food and recipes (the same as the iPhone game).
+import './engine.js';   // (the blocks must be made before the items that place them)
+import { addItems } from './catalog.js';
 
 export const ITEM = {};
 function it(id, name, opts = {}) { ITEM[id] = { id, name, ...opts }; }
@@ -248,6 +250,10 @@ r('fishStew', 1, 'Food', [['cookedSquid', 1], ['wheat', 1]]);
 // Hides and cloth.
 r('parchment', 4, 'Decor', [['crocodileLeather', 2]], 'Crocodile hide is thick and tough: shields, armour and drum skins were made from it.');
 r('redCloth', 2, 'Decor', [['silkFiber', 3], ['poppy', 1]]);
+
+// December 2026: William's list (catalog.js): new blocks, metals, food, tools, armour, clothes, ships and writing.
+addItems(it, r, ITEM);
+for (const k of Object.keys(ITEM)) ITEM[k].max = ITEM[k].tool || ITEM[k].relic || ITEM[k].wear || ITEM[k].boat ? 1 : 64;
 
 export class Inventory {
   constructor() { this.slots = new Array(36).fill(null); }

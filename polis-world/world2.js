@@ -24,7 +24,7 @@ export function cset(c, lx, y, lz, b) {
   if (typeof sec === 'number' || sec === undefined) {
     const v = sec || 0;
     if (v === b) return;
-    sec = new Uint8Array(4096);
+    sec = new Uint16Array(4096);
     if (v) sec.fill(v);
     while (c.secs.length < sy) c.secs.push(0);
     c.secs[sy] = sec;
@@ -86,7 +86,7 @@ export class ChunkWorld {
 
   // ---- chunks ----
   // A chunk keeps its blocks in sections 16 blocks high. A section that is all one block (all air, all stone, all
-  // water: most of them) is kept as just that number; the rest as 16 × 16 × 16 bytes.
+  // water: most of them) is kept as just that number; the rest as 16 × 16 × 16 numbers (16-bit: there are up to 1024 kinds of block).
   /// The chunk at (cx, cz), made now if need be.
   chunk(cx, cz) {
     const ck = cx * 100003 + cz;
@@ -262,7 +262,7 @@ export class ChunkWorld {
     const c = this.chunk(Math.floor(x / CS), Math.floor(z / CS)), lx = x & 15, lz = z & 15;
     for (let y = Math.min(below, H - 1, c.maxY + 1); y >= 0; y--) {
       const b = cget(c, lx, y, lz);
-      if (IS_SOLID[b]) return b === 34 || BLOCKS[b].gate ? y + 1.5 : (BLOCKS[b].shape === 'bed' ? y + 0.56 : y + 1);
+      if (IS_SOLID[b]) return y + (BLOCKS[b].topY ?? 1);
     }
     return 0;
   }

@@ -9,6 +9,7 @@
 
 import { cityPlan, cityColumn } from './cities.js';
 import { siteIn, siteColumn, CELL } from './sites.js';
+import { B2 } from './catalog.js';
 
 export const BPM = 1;                // blocks per metre (a block is a metre)
 export const KM = 1000 * BPM;        // blocks per kilometre
@@ -338,25 +339,26 @@ const GROUND = {
   [BIOME.savanna]: [T.grass, T.dirt, T.stone],
 };
 // What grows: [chance per column, kinds…]. A kind is a tree (log, leaves, shape) or a small plant id.
-const P = { tallGrass: 30, poppy: 31, dandelion: 32, deadBush: 33, cactus: 13, papyrus: 138, bamboo: 137 };
+const P = { tallGrass: 30, poppy: 31, dandelion: 32, deadBush: 33, cactus: 13, papyrus: 138, bamboo: 137, ...B2 };
 const TREE = {
   oak: [7, 8, 'round'], birch: [9, 10, 'round'], spruce: [11, 12, 'cone'], palm: [24, 25, 'palm'], jungle: [124, 125, 'tall'],
   cherry: [126, 127, 'round'], ginkgo: [128, 129, 'round'], acacia: [130, 131, 'flat'], fig: [132, 133, 'round'], olive: [132, 133, 'low'],
-  ironwood: [157, 158, 'tall'],
+  ironwood: [157, 158, 'tall'], mangrove: [B2.mangroveLog, B2.mangroveLeaves, 'round'],
 };
+const G = P.tallGrass, S = P.shortGrass;
 const GROWS = {
-  [BIOME.fields]: { trees: 0.0012, kinds: ['oak'], plants: 0.14, small: [P.tallGrass, P.tallGrass, P.tallGrass, P.tallGrass, P.tallGrass, P.tallGrass, P.tallGrass, P.poppy, P.dandelion] },
-  [BIOME.forest]: { trees: 0.012, kinds: ['oak', 'oak', 'birch', 'spruce'], plants: 0.12, small: [P.tallGrass, P.tallGrass, P.tallGrass, P.tallGrass, P.poppy] },
-  [BIOME.jungle]: { trees: 0.02, kinds: ['jungle', 'jungle', 'fig', 'ironwood', 'palm'], plants: 0.3, small: [P.tallGrass] },
-  [BIOME.scrub]: { trees: 0.003, kinds: ['olive', 'olive', 'fig', 'spruce'], plants: 0.12, small: [P.tallGrass, P.deadBush, P.poppy] },
-  [BIOME.steppe]: { trees: 0.0004, kinds: ['acacia'], plants: 0.22, small: [P.tallGrass, P.tallGrass, P.deadBush] },
-  [BIOME.savanna]: { trees: 0.0015, kinds: ['acacia', 'acacia', 'fig'], plants: 0.2, small: [P.tallGrass] },
-  [BIOME.bamboo]: { trees: 0.004, kinds: ['cherry', 'ginkgo'], plants: 0.12, small: [P.bamboo, P.bamboo, P.tallGrass] },
-  [BIOME.delta]: { trees: 0.002, kinds: ['palm'], plants: 0.25, small: [P.tallGrass, P.papyrus] },
-  [BIOME.oasis]: { trees: 0.02, kinds: ['palm'], plants: 0.1, small: [P.tallGrass] },
-  [BIOME.desert]: { trees: 0, kinds: [], plants: 0.002, small: [P.deadBush, P.cactus] },
-  [BIOME.alpine]: { trees: 0.006, kinds: ['spruce'], plants: 0.08, small: [P.tallGrass] },
-  [BIOME.mangrove]: { trees: 0.01, kinds: ['jungle'], plants: 0.05, small: [P.tallGrass] },
+  [BIOME.fields]: { trees: 0.0012, kinds: ['oak'], plants: 0.16, small: [G, G, G, S, S, S, G, P.poppy, P.dandelion, P.goldenrod, P.rose, P.bush] },
+  [BIOME.forest]: { trees: 0.012, kinds: ['oak', 'oak', 'birch', 'spruce'], plants: 0.14, small: [G, G, S, S, P.poppy, P.bush, P.blueberryBush, P.mushroomPlant, P.mushroomPlant] },
+  [BIOME.jungle]: { trees: 0.02, kinds: ['jungle', 'jungle', 'fig', 'ironwood', 'palm'], plants: 0.32, small: [G, G, P.bush, P.orchid, P.heliconia, P.bananaPlant, P.bananaPlant, P.mushroomPlant] },
+  [BIOME.scrub]: { trees: 0.003, kinds: ['olive', 'olive', 'fig', 'spruce'], plants: 0.14, small: [G, S, P.deadBush, P.poppy, P.rose, P.thornBush, P.saffronCrocus, P.grapeVine, P.spicePlant] },
+  [BIOME.steppe]: { trees: 0.0004, kinds: ['acacia'], plants: 0.22, small: [G, G, S, S, P.deadBush, P.thornBush, P.goldenrod] },
+  [BIOME.savanna]: { trees: 0.0015, kinds: ['acacia', 'acacia', 'fig'], plants: 0.2, small: [G, S, P.thornBush, P.bush] },
+  [BIOME.bamboo]: { trees: 0.004, kinds: ['cherry', 'ginkgo'], plants: 0.14, small: [P.bamboo, P.bamboo, G, P.teaBush, P.indigoBush, P.spicePlant] },
+  [BIOME.delta]: { trees: 0.002, kinds: ['palm'], plants: 0.26, small: [G, P.papyrus, P.papyrus, P.whiteLotus, P.blueLotus, P.pinkLotus] },
+  [BIOME.oasis]: { trees: 0.02, kinds: ['palm'], plants: 0.1, small: [G, P.bush] },
+  [BIOME.desert]: { trees: 0, kinds: [], plants: 0.003, small: [P.deadBush, P.cactus, P.thornBush] },
+  [BIOME.alpine]: { trees: 0.006, kinds: ['spruce'], plants: 0.08, small: [S, S, P.blueberryBush] },
+  [BIOME.mangrove]: { trees: 0.012, kinds: ['mangrove', 'mangrove', 'jungle'], plants: 0.05, small: [G, P.bush] },
   [BIOME.beach]: { trees: 0.0008, kinds: ['palm'], plants: 0, small: [] },
 };
 
@@ -368,7 +370,7 @@ export function column(map, bx, bz) {
 }
 
 // ---------- building a chunk ----------
-/// The blocks of one chunk, as a Uint8Array of CS × CS × H laid out (y * CS + z) * CS + x, plus its columns' heights
+/// The blocks of one chunk, as a Uint16Array of CS × CS × H laid out (y * CS + z) * CS + x, plus its columns' heights
 /// and biomes. Trees near the edge are drawn from both sides, so they cross chunk borders cleanly.
 export function genChunk(map, cx, cz) {
   const x0 = cx * CS, z0 = cz * CS, s = map.seed;
@@ -409,7 +411,7 @@ export function genChunk(map, cx, cz) {
     } }
   if (sites.length) HC = Math.min(H, HC + 55 * BPM);
   HC = Math.ceil(HC / 16) * 16;
-  cells = new Uint8Array(CS * CS * HC);
+  cells = new Uint16Array(CS * CS * HC);
   const oreLayer = []; for (let sy = 0; sy < H / 16; sy++) oreLayer.push(hash2(cx * 31 + sy, cz * 17 - sy, s + 91) < 0.22);
   for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
     const k = (z + PADW) * W + x + PADW, top = colY[k], biome = colB[k];
@@ -429,8 +431,7 @@ export function genChunk(map, cx, cz) {
         const r = hash2(bx * 7 + y, bz * 13 - y, s + 90);
         if (r < 0.012) b = 15; else if (r < 0.018) b = 17; else if (r < 0.022 && y < SL - 5 * BPM) b = 18; else if (r < 0.023 && y < SL - 20 * BPM) b = 19;
         else if (r < 0.0245 && y < SL - 10 * BPM) b = 16; else if (r < 0.0248 && y < 15 * BPM) b = 151;
-        else if (r < 0.028) b = 165; else if (r < 0.031) b = 166; else if (r < 0.0325 && y < SL - 8 * BPM) b = 167;   // copper, tin, silver
-        else if (r < 0.0335 && y < SL - 12 * BPM) b = 168;                                                          // malachite
+        else if (r < 0.0255 && y < SL - 8 * BPM) b = B2.silverOre; else if (r < 0.0262) b = B2.malachiteOre; else if (r < 0.0266 && y < SL - 15 * BPM) b = B2.lapisOre;
       }
       put(x, y, z, b);
     }
@@ -440,7 +441,7 @@ export function genChunk(map, cx, cz) {
         const r2 = hash2(bx, bz, s + 62);
         if (r2 < 0.4) put(x, top, z, 66);                                   // sea grass
         else if (r2 < 0.75) { const kh = 2 + Math.floor(hash2(bx, bz, s + 63) * Math.min(8, SL - top - 2)); for (let y = top; y < top + kh; y++) put(x, y, z, 65); }   // kelp, swaying up
-        else if (top > SL - 14 * BPM) put(x, top, z, [70, 169, 170, 171, 172][Math.floor(hash2(bx, bz, s + 64) * 5)]);   // coral and sea fans in the shallows
+        else if (top > SL - 14 * BPM) put(x, top, z, [67, 68, 69, 70, 71, B2.tubeCoralFan][Math.floor(hash2(bx, bz, s + 64) * 6)]);   // coral and sea fans in the shallows
       }
     }
     // The snow line.
@@ -501,7 +502,7 @@ export function genChunk(map, cx, cz) {
 
 // Small things that must not vanish when half-metre pieces are made into whole blocks: if one is in a block, the
 // block is that (a ladder in a wall corner, a lamp on its post, a treasure chest).
-const KEEP = new Uint8Array(256);
+const KEEP = new Uint8Array(1024);
 for (const b of [30, 31, 32, 33, 34, 35, 46, 50, 56, 73, 162, 163, 45]) KEEP[b] = 1;
 const hb = [], ht = [];
 /// Builds one of our columns from the half-metre plan: `fill(hx, hz, put)` is called for each of the HPB × HPB
@@ -512,13 +513,13 @@ function shrinkColumn(cells, HC, x, z, fill, bx, bz) {
   const HH = HC * HPB, n = HPB * HPB;
   let lo = 1e9, hi = -1, ret;
   for (let q = 0; q < n; q++) {
-    if (!hb[q] || hb[q].length < HH) { hb[q] = new Uint8Array(HH + 64); ht[q] = new Uint8Array(HH + 64); }
+    if (!hb[q] || hb[q].length < HH) { hb[q] = new Uint16Array(HH + 64); ht[q] = new Uint8Array(HH + 64); }
     const B = hb[q], T = ht[q];
     const r = fill(bx * HPB + (q % HPB), bz * HPB + Math.floor(q / HPB), (y, b) => { if (y > 0 && y < HH) { B[y] = b; T[y] = 1; if (y < lo) lo = y; if (y > hi) hi = y; } });
     if (q === 0) ret = r;
   }
   if (hi < 0) return ret;
-  const cnt = new Uint16Array(256);
+  const cnt = new Uint16Array(1024);
   for (let Y = Math.floor(lo / HPB); Y <= Math.floor(hi / HPB); Y++) {
     const ci = (Y * CS + z) * CS + x, before = cells[ci];
     let any = false, keep = 0, solid = 0, best = 0, bestN = 0;
@@ -602,6 +603,12 @@ function growTree(put, putSoft, x, y, z, [log, leaf, shape], r) {
   for (let dy = -rad; dy <= rad - 1; dy++) {
     const rr = Math.round(Math.sqrt(Math.max(0, rad * rad - dy * dy * 1.3)));
     if (rr > 0) disc(y + h + dy, rr, leaf);
+  }
+  // Jungle trees trail vines from the edge of their crowns.
+  if (tall && leaf === 125) for (let k = 0; k < 10; k++) {
+    const a = hash2(x + k, z - k, 501) * Math.PI * 2, d = rad + 0.5, vx = x + Math.round(Math.cos(a) * d), vz = z + Math.round(Math.sin(a) * d);
+    const len = 2 + Math.floor(hash2(vx, vz, 502) * 6), v = hash2(vx, vz, 503) < 0.7 ? B2.hangingVine : B2.kudzu;
+    for (let i = 0; i < len; i++) putSoft(vx, y + h - 2 - i, vz, v);
   }
 }
 

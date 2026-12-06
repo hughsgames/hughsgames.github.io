@@ -36,16 +36,17 @@ export function paintHD(src, rows, R, T, style = 'painted') {
 /// The whole block atlas, ready for the graphics card: every picture painted (paintHD), each in a cell with wrapped
 /// borders `3 × scale` wide (so far-away, blurred copies don't bleed into their neighbours), the bumps turned into a
 /// normal map in the same layout. Rows are stored bottom-up, as a texture wants them, so tileUV in engine.js finds the
-/// same places it always did. `scale` 8 gives 80-pixel pictures (1024 × 4096), 4 gives 40-pixel ones (512 × 2048).
+/// same places it always did. `scale` 8 gives 80-pixel pictures (2048 × 4096), 4 gives 40-pixel ones (1024 × 2048).
 /// See-through pixels keep the colour of the pixels next to them, so smooth filtering doesn't draw dark rims round
 /// leaves and grass.
-export function buildAtlasData(sheet, T, scale = 8, rows = 32, style = 'painted') {
-  const R = 80, hd = paintHD(sheet, rows, R, T, style), SW = 8 * R;
+export function buildAtlasData(sheet, T, scale = 8, rows = 64, style = 'painted') {
+  // (the sheet has 8 pictures a row; the atlas 16, so it stays no taller than 4096 pixels)
+  const R = 80, hd = paintHD(sheet, rows, R, T, style), SW = 8 * R, AC = 16;
   bleed(hd.rgba, SW, rows * R, R);
-  const C = 16 * scale, Pd = 3 * scale, Tl = 10 * scale, k = Math.max(1, Math.round(R / Tl)), w = C * 8, h = C * rows;
+  const C = 16 * scale, Pd = 3 * scale, Tl = 10 * scale, k = Math.max(1, Math.round(R / Tl)), w = C * AC, h = C * Math.ceil(rows * 8 / AC);
   const rgba = new Uint8ClampedArray(w * h * 4), ht = new Float32Array(w * h);
   for (let t = 0; t < 8 * rows; t++) {
-    const cx = (t % 8) * C, cy = Math.floor(t / 8) * C, ox = (t % 8) * R, oy = Math.floor(t / 8) * R;
+    const cx = (t % AC) * C, cy = Math.floor(t / AC) * C, ox = (t % 8) * R, oy = Math.floor(t / 8) * R;
     for (let y = 0; y < C; y++) for (let x = 0; x < C; x++) {
       const tx = mod(x - Pd, Tl), ty = mod(y - Pd, Tl);
       let r = 0, g = 0, b = 0, a = 0, hh = 0;

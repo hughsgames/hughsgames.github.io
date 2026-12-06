@@ -255,7 +255,7 @@ function drawPart(p, put) {
 }
 /// All the parts as blocks: solid parts first, then the holes. `owner` says which part made each block.
 export function compileParts(parts) {
-  const cells = new Uint8Array(GX * GY * GZ), owner = new Int16Array(GX * GY * GZ).fill(-1);
+  const cells = new Uint16Array(GX * GY * GZ), owner = new Int16Array(GX * GY * GZ).fill(-1);
   const order = parts.map((p, i) => i).sort((a, b) => (PARTS[parts[a].type].cut ? 1 : 0) - (PARTS[parts[b].type].cut ? 1 : 0));
   for (const i of order) {
     drawPart(parts[i], (x, y, z, b) => {
@@ -442,7 +442,7 @@ export function createDesigner(env) {
       const [fw, fd, fh] = footprint(p);
       const m = new THREE.Mesh(cutGeo, cutMat); m.scale.set(fw + 0.1, fh + 0.1, fd + 0.1); m.position.set(p.x + fw / 2, p.y + fh / 2, p.z + fd / 2); ghost.add(m);
     } else {
-      const c = new Uint8Array(GX * GY * GZ);
+      const c = new Uint16Array(GX * GY * GZ);
       drawPart(p, (x, y, z, b) => { if (x >= 0 && y >= 0 && z >= 0 && x < GX && y < GY && z < GZ) c[(y * GZ + z) * GX + x] = b; });
       const mini = { n: GX, get(x, y, z) { return x < 0 || z < 0 || x >= GX || z >= GZ || y < 0 || y >= GY ? 0 : c[(y * GZ + z) * GX + x]; } };
       for (let cz = 0; cz * 16 < GZ; cz++) for (let cx = 0; cx * 16 < GX; cx++) {
@@ -765,7 +765,7 @@ export function createDesigner(env) {
     if (!count) { env.message('Put some parts on the plot first.'); return; }
     // Keep the bottom of the design at the ground even if the lowest part was lifted.
     lo[1] = 0;
-    const w = hi[0] - lo[0] + 1, h = hi[1] + 1, d = hi[2] - lo[2] + 1, out = new Uint8Array(w * h * d);
+    const w = hi[0] - lo[0] + 1, h = hi[1] + 1, d = hi[2] - lo[2] + 1, out = new Uint16Array(w * h * d);
     for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) out[(y * d + z) * w + x] = c[(y * GZ + z + lo[2]) * GX + x + lo[0]];
     const name = $('dzName').value.trim() || 'My building';
     env.onSave({ name, w, h, d, cells: env.rle([...out]), count, parts: JSON.parse(JSON.stringify(parts)) }, editing);
