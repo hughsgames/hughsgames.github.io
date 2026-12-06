@@ -54,7 +54,7 @@ export function siteIn(map, i, j, look) {
   let site = null;
   const s = map.seed * 97;
   // Atlantis: one only, sunk in the sea between Sardinia and Africa.
-  if (map.id === 'mediterranean' && map.atlantis && i === Math.floor(map.atlantis[0] / CELL) && j === Math.floor(map.atlantis[1] / CELL)) {
+  if (map.atlantis && i === Math.floor(map.atlantis[0] / CELL) && j === Math.floor(map.atlantis[1] / CELL)) {
     const [x, z] = map.atlantis, c = look(x, z);
     site = { kind: 'atlantis', x, z, r: REACH.atlantis, gy: c.gy, map: map.id, seed: 7 };
   } else for (let tries = 0; tries < 3 && !site; tries++) {

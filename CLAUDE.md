@@ -203,7 +203,12 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
 
 ## Polis World 2 (branch `v2`, December 2026)
 
-- Four 40 km maps (`geo.js`), worked out a chunk at a time in workers (`chunkworker.js`, `world2.js`). Blocks are a
+- One 120 km world (`MAPS.world` in `geo.js`): the four 40 km lands laid side by side (`PARTS`: Yucatán, the
+  Mediterranean, Asia east of it, Egypt south of it), joined where they touch (`JOINS`, blended over 4 km) and sinking
+  into ocean everywhere else. `sample(MAPS.world, …)` hands each point to its land's own map. Saves from when the lands
+  were separate (`map` not `'world'`) are moved across at load: every land's edits, homes, animals and villagers are
+  shifted to where that land now sits, and the old save is kept under `polis-world-3-before-one-world`. Worked out a
+  chunk at a time in workers (`chunkworker.js`, `world2.js`). Blocks are a
   metre again (`BPM = 1`, `U = 1` in `game.js`); the save key is `polis-world-3` (quarter-metre test worlds under
   `polis-world-2` are copied across once, without their buildings).
 - Cities (`cities.js`) and hidden places (`sites.js`) are planned in half-metre steps; `shrinkColumn` in `geo.js` makes
@@ -215,7 +220,10 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   Doors are 8 blocks per wood and gates 4, from `BLOCKS[b].base` (`DOOR_SWAP`).
 - The atlas is 16 pictures a row, 32 rows (`ATLAS_COLS`/`ATLAS_ROWS` in `engine.js`); the sheet stays 8 a row.
 - Townspeople have days (`lifeStep`), falls hurt and breath runs out (`updateFall`, `updateBreath`), and animals
-  have habits (`HABIT` in `animals.js`; grazers' heads are separate parts, `HEAD`). The sky is 8-bit (`skyCell`,
+  have habits (`HABIT` in `animals.js`; grazers' heads are separate parts, `HEAD`). Every animal gets a head and a tail
+  as moving parts, found from its shape if not hand-set; `animateBody` in `game.js` does gaits (walk, trot, gallop),
+  bobbing, breathing, looking about and tails; animals speed up, slow down and turn in curves, herds keep together and
+  bolt together (`SHY`). The sky is 8-bit (`skyCell`,
   `posterize` in the sky shader); the old cloud picture pass is off (`pano: 0`).
 
 ## The other two versions

@@ -8,7 +8,7 @@
 // doesn't need to know the difference.
 
 import { BLOCKS, IS_SOLID, BLOCKS_SKY, GLOW, IS_WATER, IS_CROSS } from './engine.js';
-import { SIZE, H, SL, CS, BPM, MAPS, BIOME_NAME, genChunk, column, sectionize } from './geo.js';
+import { SIZE, H, SL, CS, BPM, KM, MAPS, BIOME_NAME, genChunk, column, sectionize, landAt as geoLandAt, landView } from './geo.js';
 
 export { SIZE, H, SL, CS };
 /// One block of a chunk (lx, lz 0 … 15).
@@ -62,8 +62,9 @@ export class ChunkWorld {
   }
   /// Which part of the ancient world this is, as the animals know it (animals.js LAND).
   landAt(x, z) {
-    const kx = x / (SIZE / 40), kz = z / (SIZE / 40);
-    switch (this.mapId) {
+    let kx = x / KM, kz = z / KM, id = this.mapId;
+    if (this.map.parts) { id = geoLandAt(kx, kz) || 'mediterranean'; const v = landView(id); kx -= v[0]; kz -= v[1]; }
+    switch (id) {
       case 'egypt': return 'egypt';
       case 'yucatan': return 'america';
       case 'mediterranean': return kz > 27 && kx < 37 ? 'africa' : kx > 37 && kz > 21 ? 'levant' : 'medit';

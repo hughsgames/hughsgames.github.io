@@ -13,7 +13,7 @@ import { B2 } from './catalog.js';
 
 export const BPM = 1;                // blocks per metre (a block is a metre)
 export const KM = 1000 * BPM;        // blocks per kilometre
-export const SIZE = 40 * KM;         // blocks across one map
+export const SIZE = 120 * KM;        // blocks across the world (the four lands side by side, and the ocean round them)
 export const H = 1024;               // world height in blocks: 1 km, so the Himalaya can be real mountains (only the layers in use are kept)
 export const SL = 64;                // sea level (the first y that is air above calm water): 64 m up
 // The cities and hidden places are planned in half-metre steps (cities.js, sites.js): HPB of those make one of our
@@ -245,13 +245,76 @@ export const MAPS = {
     },
   },
 };
-export const MAP_IDS = Object.keys(MAPS);
-for (const id of MAP_IDS) MAPS[id].id = id;
+for (const id of Object.keys(MAPS)) { MAPS[id].id = id; MAPS[id].size = 40; }
+
+// ---------- one world: the four lands side by side (December 2026) ----------
+// The lands are laid out roughly as they lie on the globe: Yucatán far to the west across the ocean, then the
+// Mediterranean, with Asia to its east (the Levant runs on into Mesopotamia) and Egypt to its south (Africa runs on
+// into the Nile valley). Where two lands meet, the ground of one blends into the other over a kilometre and a half;
+// every other edge sinks into the open ocean. `[land, x, z]` in km; each land is 40 km square.
+export const PARTS = [['yucatan', 0, 0], ['mediterranean', 40, 0], ['asia', 80, 0], ['egypt', 40, 40]];
+const JOINS = [['mediterranean', 'asia', 'x'], ['mediterranean', 'egypt', 'z']];   // [first, second, the axis they meet on]
+const JOIN = 4, SHORE = 2.5;   // km: how far a join blends, how far a lonely edge sinks into the sea
+const partOf = (id) => PARTS.find((q) => q[0] === id);
+MAPS.world = {
+  id: 'world', name: 'The Ancient World', seed: 101, size: 120,
+  blurb: 'All four lands in one world: Yucatán across the ocean in the west, the Mediterranean, Asia to the east and Egypt to the south.',
+  cities: PARTS.flatMap(([id, ox, oz]) => MAPS[id].cities.map((C) => ({ ...C, x: C.x + ox, z: C.z + oz, land: id }))),
+  atlantis: [MAPS.mediterranean.atlantis[0] + 40 * 2000, MAPS.mediterranean.atlantis[1]],
+  parts: PARTS,
+};
+const WORLD_CITY = new Map(MAPS.world.cities.map((C) => [C.id, C]));
+const HARBOURS = ['alexandria'].map((id) => WORLD_CITY.get(id));
+export const MAP_IDS = ['world'];
+/// A land's square in the world, [x, z, size] in km (the whole world for anything else).
+export function landView(id) { const q = partOf(id); return q ? [q[1], q[2], 40] : [0, 0, 120]; }
+/// The land a point of the world is in, by id, or null for the open ocean.
+export function landAt(x, z) { const q = PARTS.find(([, ox, oz]) => x >= ox && x < ox + 40 && z >= oz && z < oz + 40); return q ? q[0] : null; }
+function sampleWorld(x, z) {
+  const id = landAt(x, z);
+  const ocean = () => ({ x, z, e: -35, sea: true, wob: 0, river: 99, snow: 0, land: -10, cenote: false, city: null, biome: BIOME.sea });
+  if (!id) return ocean();
+  const [, ox, oz] = partOf(id), lx = x - ox, lz = z - oz;
+  const c = sample(MAPS[id], lx, lz);
+  // Joins: the second land's first few kilometres blend from the first land's ground into its own, along a line that
+  // wanders (so the seam is never straight). Where one side is land and the other sea, the land reaches across.
+  const sides = { left: false, right: false, top: false, bottom: false };
+  for (const [a, b, axis] of JOINS) {
+    if (id === a) sides[axis === 'x' ? 'right' : 'bottom'] = true;
+    if (id !== b) continue;
+    sides[axis === 'x' ? 'left' : 'top'] = true;
+    const A = partOf(a), t = (axis === 'x' ? lx : lz) + fbm(x, z, 0.25, 3, 211) * 1.2;
+    if (t < JOIN) {
+      const o = sample(MAPS[a], axis === 'x' ? 80 - (x - A[1]) : x - A[1], axis === 'x' ? z - A[2] : 80 - (z - A[2])), k = smooth(-1, JOIN, t);   // (the first land's own edge, mirrored across the seam)
+      const land = c.e > 0 && o.e > 0, e = lerp(o.e, c.e, k);
+      const bay = HARBOURS.reduce((m, h) => Math.min(m, smooth(4.5, 7.5, Math.hypot(x - h.x, z - h.z))), 1);   // (a bay round Alexandria)
+      c.e = land || (o.e > 0) === (c.e > 0) || o.e <= 0 ? e : lerp(e, Math.max(e, lerp(o.e, 1.5, k)), bay);
+      if (k < 0.5) { c.biome = o.biome; c.snow = o.snow; }
+      c.city = c.city || o.city;
+    }
+  }
+  // Every edge that meets nothing sinks into the ocean, along a coast that wanders in and out.
+  let edge = 99;
+  if (!sides.left) edge = Math.min(edge, lx); if (!sides.right) edge = Math.min(edge, 40 - lx);
+  if (!sides.top) edge = Math.min(edge, lz); if (!sides.bottom) edge = Math.min(edge, 40 - lz);
+  edge -= (fbm(x, z, 0.12, 3, 223) * 0.5 + 0.5) * 3.2 + (fbm(x, z, 0.7, 2, 227) * 0.5 + 0.5) * 0.8;
+  if (edge < SHORE) {
+    const k = smooth(0, SHORE, edge);
+    c.e = lerp(-30, c.e, k);
+    if (c.e < 0.8 && c.e >= 0) c.biome = BIOME.beach;
+  }
+  c.sea = c.e < 0;
+  if (c.sea) { c.biome = BIOME.sea; c.city = null; }
+  c.x = x; c.z = z;
+  if (c.city) c.city = WORLD_CITY.get(c.city.id);
+  return c;
+}
 
 // ---------- the land at one spot ----------
 /// Everything about the land at (x, z) km: e (metres above the sea), whether it's sea, the biome, and the nearest
 /// river and city. Pure and repeatable.
 export function sample(map, x, z) {
+  if (map.parts) return sampleWorld(x, z);
   const s = map.seed;
   const wob = fbm(x, z, 0.35, 3, s + 5);                           // a slow wobble that breaks up edges
   // How far inland (km): positive on land.
@@ -620,13 +683,14 @@ const MAP_COL = {
   [BIOME.oasis]: [64, 150, 92], [BIOME.alpine]: [112, 122, 92], [BIOME.mangrove]: [72, 112, 72], [BIOME.savanna]: [180, 170, 92],
 };
 /// The whole map as an RGBA picture, `n` pixels across (north up), with rivers and shading.
-export function mapPixels(map, n) {
+export function mapPixels(map, n, view = null) {
+  const [vx, vz, vw] = view || [0, 0, map.size];   // the part of the map to draw, in km
   const px = new Uint8ClampedArray(n * n * 4);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const c = sample(map, ((i + 0.5) / n) * 40, ((j + 0.5) / n) * 40);
+    const c = sample(map, vx + ((i + 0.5) / n) * vw, vz + ((j + 0.5) / n) * vw);
     let col = MAP_COL[c.biome] || [200, 0, 200];
     let sh = c.sea ? Math.max(0.55, 1 + c.e / 70) : Math.min(1.3, 0.85 + c.e / 200);
-    if (!c.sea && c.river < Math.max(0.09, 40 / n * 0.4)) { col = [58, 104, 186]; sh = 1; }
+    if (!c.sea && c.river < Math.max(0.09, vw / n * 0.4)) { col = [58, 104, 186]; sh = 1; }
     if (c.cenote) { col = [40, 120, 170]; sh = 1; }
     const k = (j * n + i) * 4;
     px[k] = col[0] * sh; px[k + 1] = col[1] * sh; px[k + 2] = col[2] * sh; px[k + 3] = 255;

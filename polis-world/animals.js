@@ -720,8 +720,21 @@ export function buildWild(kind) {
     }
   }
   // The head and neck as a part of their own, bending at the neck, so a horse can put its head down to graze and a
-  // chicken can peck.
-  let headGeo = null;
+  // chicken can peck. Animals without a hand-set neck get one found from their shape: the torso is the run of big
+  // boxes in the middle, the head is what sticks out in front of it, and the tail is what sticks out behind.
+  let headGeo = null, tailGeo = null, tailPivot = null, autoHead = false;
+  const NO_SPLIT = { cobra: 1, scorpion: 1, gibbon: 1, turtle: 1 };
+  if (!NO_SPLIT[kind] && L.length > 3) {
+    const vol = (q) => q.m.elements[0] * q.m.elements[5] * q.m.elements[10];
+    const vmax = Math.max(...L.map(vol)), torso = L.filter((q) => vol(q) > vmax * 0.3);
+    let z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const q of torso) { const e = q.m.elements; z0 = Math.min(z0, e[14] - e[10] / 2); z1 = Math.max(z1, e[14] + e[10] / 2); y0 = Math.min(y0, e[13] - e[5] / 2); y1 = Math.max(y1, e[13] + e[5] / 2); }
+    if (!headPivot) { headPivot = [y0 + (y1 - y0) * 0.6, z1 - 0.04]; autoHead = true; }
+    tailPivot = [y0 + (y1 - y0) * 0.7, z0 + 0.02];
+    const keep = [], tl = [];
+    for (const q of L) { const e = q.m.elements; if (e[14] + e[10] / 2 < z0 + 0.06 && e[13] > y0 - 0.1 && e[10] < (z1 - z0) * 0.8) tl.push({ m: new THREE.Matrix4().makeTranslation(0, -tailPivot[0], -tailPivot[1]).multiply(q.m), color: q.color }); else keep.push(q); }
+    if (tl.length) { L.length = 0; L.push(...keep); tailGeo = geoCache.get(kind + ':tail') || mergeBoxes(tl, true); geoCache.set(kind + ':tail', tailGeo); } else tailPivot = null;
+  }
   if (headPivot) {
     const [py, pz] = headPivot, keep = [], hl = [];
     for (const q of L) { const e = q.m.elements; if (e[14] >= pz - 0.02 && e[13] >= py - 0.15) hl.push({ m: new THREE.Matrix4().makeTranslation(0, -py, -pz).multiply(q.m), color: q.color }); else keep.push(q); }
@@ -734,8 +747,10 @@ export function buildWild(kind) {
   const legs = [], wings = [];
   for (const q of parts) { const m = new THREE.Mesh(q.geo, mat); m.castShadow = true; q.p.add(m); g.add(q.p); if (q.wing) wings.push(q.p); else legs.push(q.p); }
   let head = null;
-  if (headGeo) { head = new THREE.Group(); head.position.set(0, headPivot[0], headPivot[1]); const hm = new THREE.Mesh(headGeo, mat); hm.castShadow = true; head.add(hm); g.add(head); }
-  return { g, legs, wings, head, body, mat };
+  if (headGeo) { head = new THREE.Group(); head.rotation.order = 'YXZ'; head.position.set(0, headPivot[0], headPivot[1]); const hm = new THREE.Mesh(headGeo, mat); hm.castShadow = true; head.add(hm); g.add(head); }
+  let tail = null;
+  if (tailGeo) { tail = new THREE.Group(); tail.rotation.order = 'YXZ'; tail.position.set(0, tailPivot[0], tailPivot[1]); const tm = new THREE.Mesh(tailGeo, mat); tm.castShadow = true; tail.add(tm); g.add(tail); }
+  return { g, legs, wings, head, body, mat, tail, autoHead, legH };
 }
 
 // ---------- where each animal lives ----------

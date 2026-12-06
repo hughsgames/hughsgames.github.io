@@ -21,13 +21,13 @@ import { createMegajungle, JUNGLE } from './megajungle.js';
 import { createNet, readCode, cleanName, MAX_GUESTS } from './net.js';
 import { ChunkWorld } from './world2.js';
 import { pickHome, citiesOf, mapPicture, CITY_NAME } from './v2.js';
-import { MAPS, KM, SIZE as MAP_SIZE, planQ, HPB } from './geo.js';
+import { MAPS, KM, SIZE as MAP_SIZE, planQ, HPB, PARTS, landAt, landView } from './geo.js';
 import { createFarLand2 } from './farland2.js';
 import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isFree } from './commerce.js';
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '5 Dec 2026 · Polis World 2 (test 11)';
+const BUILD = '6 Dec 2026 · Polis World 2 (test 12)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -50,6 +50,33 @@ try {
     }
   }
 } catch (_) { /* no storage, or no room: start afresh */ }
+// December 2026: the four lands became one world (Yucatán, the Mediterranean and Asia side by side, Egypt below the
+// Mediterranean). A world saved in one land moves to the same place in the big world, and everything built in every land
+// comes along: each land's blocks are shifted by where that land now sits. A copy of the old save is kept first.
+try {
+  const raw = localStorage.getItem(SAVE_KEY), s = raw && JSON.parse(raw);
+  if (s && s.v === 1 && s.map && s.map !== 'world') {
+    try { localStorage.setItem(SAVE_KEY + '-before-one-world', raw); } catch (_) { /* no room for the spare copy */ }
+    const N0 = s.n || 40000, N1 = MAP_SIZE, at = (id) => { const q = PARTS.find((p) => p[0] === id); return q ? [q[1] * KM, q[2] * KM] : [0, 0]; };
+    const lands = { ...(s.lands || {}), [s.map]: { edits: s.edits, home: s.home } }, edits = [], homes = {};
+    for (const [id, l] of Object.entries(lands)) {
+      const [ox, oz] = at(id), E = l.edits || [];
+      for (let i = 0; i + 1 < E.length; i += 2) {
+        const k = E[i], x = k % N0, z = Math.floor(k / N0) % N0, y = Math.floor(k / (N0 * N0));
+        edits.push((y * N1 + z + oz) * N1 + x + ox, E[i + 1]);
+      }
+      if (l.home && id !== s.map) homes[id] = [l.home[0] + ox, l.home[1] + oz];
+    }
+    const [ox, oz] = at(s.map), mv = (h) => h && [h[0] + ox, h[1] + oz];
+    s.home = mv(s.home); if (s.p) { s.p[0] += ox; s.p[2] += oz; }
+    if (s.aim) { s.aim.x += ox; s.aim.z += oz; }
+    for (const v of s.villagers || []) { v.home = mv(v.home); if (v.spot) { v.spot[0] += ox; v.spot[1] += oz; } }
+    for (const a of s.animals || []) { a.x += ox; a.z += oz; a.home = mv(a.home); }
+    for (const g of s.grow || []) { g[0] += ox; g[2] += oz; }
+    Object.assign(s, { map: 'world', n: N1, edits, lands: {}, otherHomes: homes, oneWorld: true });
+    localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+  }
+} catch (_) { /* no storage, or no room: the old save stays as it was */ }
 const OLD_SAVE_KEY = 'polis-world-web-1';    // the first world: never touched, and can be downloaded from the launch page
 // Polis World 2: a block is a metre again (it was a quarter of a metre for a while). Everything about how people move is
 // measured in metres times U, blocks to the metre, so the size of a block can change in one place.
@@ -732,7 +759,7 @@ const LOOT = {
 };
 function openChest(x, y, z) {
   const rnd = seeded(`chest${world.mapId}${x},${y},${z}`);
-  const sunk = world.mapId === 'mediterranean' && Math.hypot(x / 2 - 21000, z / 2 - 52000) < 900;   // (Atlantis)
+  const at = MAPS[world.mapId].atlantis, sunk = !!at && Math.hypot(x * HPB - at[0], z * HPB - at[1]) < 1800;   // (Atlantis)
   const got = [];
   const take = (list) => { const [id, a, b] = list[Math.floor(rnd() * list.length)]; const n = a + Math.floor(rnd() * (b - a + 1)); give(id, n); got.push(`${n} ${ITEM[id].name}`); };
   for (let k = 0, n = 2 + Math.floor(rnd() * 2); k < n; k++) take(LOOT.common);
@@ -1231,9 +1258,11 @@ Object.assign(SPECIES, WILD);   // tigers, elephants, parrots, turtles… (anima
 // blocks with two dots for eyes.)
 function makeAnimal(kind) { const a = buildWild(kind); a.g.scale.setScalar(U); return a; }
 function addMob(kind, x, z, young = false) {
-  const { g, legs, wings, head, body } = makeAnimal(kind);
+  const { g, legs, wings, head, body, tail, autoHead, legH } = makeAnimal(kind);
   const y = world.groundY(Math.floor(x), Math.floor(z));
-  const m = { kind, x, z, y, home: [x, z], tx: x, tz: z, wait: Math.random() * 3, hp: SPECIES[kind].hp, g, legs, wings, head, body, phase: 0, flee: 0, dead: false, young, age: 0, bred: -999 };
+  const hd = Math.random() * Math.PI * 2;
+  const m = { kind, x, z, y, home: [x, z], tx: x, tz: z, wait: Math.random() * 3, hp: SPECIES[kind].hp, g, legs, wings, head, body, tail, autoHead, legH: legH || 0.4, hd, v: 0, spd: 0, phase: Math.random() * 6, flee: 0, dead: false, young, age: 0, bred: -999, seed: Math.random() * 100 };
+  g.rotation.y = hd;
   if (young) g.scale.setScalar(0.55 * U);
   g.userData.entity = m;
   g.position.set(x, y, z);
@@ -1566,7 +1595,8 @@ function updateMobs(dt) {
   const held = heldItem();
   const coaxing = !!(held && TREATS.includes(held.id));
   for (const m of mobs) {
-    if (m.dead || m.ridden) continue;   // the one you're riding is moved by updateRide
+    if (m.dead || m.ridden) { m.hdSync = true; continue; }   // the one you're riding is moved by updateRide
+    if (m.hdSync || m.fly) { m.hd = m.g.rotation.y; m.hdSync = false; }
     const sp0 = SPECIES[m.kind], dP = Math.hypot(m.x - P.x, m.z - P.z);
     // Decide four times a second; movement and obstacle checks still run every frame.
     m.sated = Math.max(0, (m.sated || 0) - dt);
@@ -1619,46 +1649,128 @@ function updateMobs(dt) {
       if (dP < reach && m.biteT <= 0 && Math.abs(P.y - m.y) < 1.8 * U && clearHuntPath(m, P, (x,y,z) => world.solid(x,y,z))) { m.biteT = 1.4; m.bites = (m.bites || 0) + 1; hurt(sp0.bite || 1, m); }
       if (dP > 26 * U || m.bites >= 2 || G.health <= 0) { m.angry = 0; m.flee = 4; }
     } else if (m.flee > 0 && !m.escapeFrom) { m.flee -= dt; const ax = m.x - P.x, az = m.z - P.z, l = Math.hypot(ax, az) || 1; m.tx = m.x + ax / l * 4 * U; m.tz = m.z + az / l * 4 * U; m.wait = 0; }
+    // Shy animals notice you: a deer, a gazelle or an ibex bolts when you come close (unless you hold out something it
+    // likes), and the rest of its herd goes with it. A horse or a llama just walks off a little way.
+    if (sp0.temper === 'flee' && !m.tame && !coaxing && !(m.flee > 0) && !m.escapeFrom) {
+      const jumpy = SHY[m.kind] || 4.5, rushing = Math.hypot(P.vx || 0, P.vz || 0) > 4.5;
+      if (dP < jumpy * (rushing ? 1.6 : 1)) { m.flee = SHY[m.kind] ? 2.5 + Math.random() * 1.5 : 1.2; m.calmRun = !SHY[m.kind]; }
+    }
+    if (m.flee > 0 && !m.alarmed && !m.tame) {
+      m.alarmed = true;
+      for (const o of mobs) if (o !== m && o.kind === m.kind && !o.tame && !o.dead && !(o.flee > 0) && !o.angry && Math.hypot(o.x - m.x, o.z - m.z) < 14 * U) { o.flee = m.flee * (0.7 + Math.random() * 0.3); o.alarmed = true; o.calmRun = m.calmRun; }
+    }
+    if (!(m.flee > 0)) { m.alarmed = false; m.calmRun = false; }
     let moving = false;
     const dx = m.tx - m.x, dz = m.tz - m.z, dist = Math.hypot(dx, dz);
-    if (m.wait > 0) m.wait -= dt;
-    else if (dist < 0.2) {
+    const fast = !m.calmRun && (m.angry > 0 || m.flee > 0 || m.toSea || m.hunting || m.escapeFrom);
+    if (m.wait > 0) { m.wait -= dt; m.v = Math.max(0, m.v - dt * 6 * U); }
+    else if (dist < 0.25) {
+      m.v = Math.max(0, m.v - dt * 6 * U);
       if (m.toSea && m.toSea.n > 0) { m.toSea.n--; m.tx = m.x + m.toSea.dx * 3 * U; m.tz = m.z + m.toSea.dz * 3 * U; }   // keep swimming out a little
       else {
         if (m.toSea) { m.toSea = null; m.home = [m.x, m.z]; }
-        m.wait = 1 + Math.random() * 4;
+        const habit = HABIT[m.kind], grazer = habit === 'graze' || habit === 'peck' || habit === 'root';
+        m.wait = grazer ? 0.5 + Math.random() * 2.5 : 1 + Math.random() * 4;
+        // Herds keep together: a grazer wanders towards the middle of its herd as often as not, a few steps at a time.
+        let hx = m.home[0], hz = m.home[1];
+        if (!isKept(m) && !m.tame) {
+          let n = 0, sx = 0, sz = 0;
+          for (const o of mobs) if (o !== m && o.kind === m.kind && !o.dead && Math.abs(o.x - m.x) < 18 * U && Math.abs(o.z - m.z) < 18 * U) { sx += o.x; sz += o.z; n++; }
+          if (n) { hx = hx * 0.4 + (sx / n) * 0.6; hz = hz * 0.4 + (sz / n) * 0.6; m.home = [m.home[0] * 0.9 + hx * 0.1, m.home[1] * 0.9 + hz * 0.1]; }
+        }
+        // Mostly short steps onward the way it was facing, sometimes a longer wander.
+        const far = Math.random() < (grazer ? 0.25 : 0.5);
         for (let k = 0; k < 6; k++) {
-          const a = Math.random() * Math.PI * 2, r = (2 + Math.random() * 6) * U, tx = m.home[0] + Math.cos(a) * r, tz = m.home[1] + Math.sin(a) * r;
+          const a = far ? Math.random() * Math.PI * 2 : m.hd + (Math.random() - 0.5) * 2.2, r = (far ? 2 + Math.random() * 6 : 1 + Math.random() * 2.2) * U;
+          const ox = far ? hx : m.x, oz = far ? hz : m.z, tx = ox + Math.sin(a) * r, tz = oz + Math.cos(a) * r;
           // A turtle in the sea stays in the sea; everyone else stays on land.
           if (m.inSea ? world.hasWater(Math.floor(tx), Math.floor(tz)) : true) { m.tx = tx; m.tz = tz; break; }
         }
       }
     } else {
-      const fast = m.angry > 0 || m.flee > 0 || m.toSea || m.hunting || m.escapeFrom;
-      const sp = (fast ? (sp0.fast ?? sp0.speed * 1.9) : sp0.speed) * dt * U;
-      const nx = m.x + dx / dist * Math.min(sp, dist), nz = m.z + dz / dist * Math.min(sp, dist);
+      // Speed up and slow down gently, and turn in a curve rather than spinning on the spot.
+      const top = (fast ? (sp0.fast ?? sp0.speed * 1.9) * 1.15 : sp0.speed * (m.calmRun ? 1.9 : 1.25)) * U;
+      const want = Math.min(top, dist * (fast ? 3 : 1.6) + 0.35 * U);
+      m.v += Math.max(-dt * 7 * U, Math.min(dt * (fast ? 9 : 2.6) * U, want - m.v));
+      const goal = Math.atan2(dx, dz), diff = Math.atan2(Math.sin(goal - m.hd), Math.cos(goal - m.hd)), rate = (fast ? 6 : 2.6) * dt;
+      m.hd += Math.max(-rate, Math.min(rate, diff));
+      const step = m.v * dt * Math.max(0.12, Math.cos(Math.min(Math.abs(diff), 1.5)));
+      const nx = m.x + Math.sin(m.hd) * Math.min(step, dist), nz = m.z + Math.cos(m.hd) * Math.min(step, dist);
       const g = world.groundY(Math.floor(nx), Math.floor(nz), Math.floor(m.y + 0.55 * U));
       const wet = world.hasWater(Math.floor(nx), Math.floor(nz)) && g < WL;
       if ((sp0.swims || !wet) && g <= m.y + 0.55 * U && (g > m.y - 3.5 * U || wet)
           && roomFor(nx, nz, Math.max(g, wet ? WL - 1 : g), mobR(sp0), mobH(sp0))) {
-        m.x = nx; m.z = nz; moving = true;
-        m.g.rotation.y = angleLerp(m.g.rotation.y, Math.atan2(dx, dz), Math.min(dt * 6, 1));
-      } else { m.tx = m.x; m.tz = m.z; if (m.angry > 0) m.angry = Math.min(m.angry, 0.5); }
+        m.x = nx; m.z = nz; moving = step > 1e-4;
+        m.spd = step / Math.max(dt, 1e-3);
+      } else {
+        // Blocked: stop, and pick somewhere else (fleeing animals swerve).
+        m.v = 0; m.spd = 0;
+        if (m.flee > 0 || m.escapeFrom) { const a = m.hd + (Math.random() < 0.5 ? 1.6 : -1.6); m.tx = m.x + Math.sin(a) * 5 * U; m.tz = m.z + Math.cos(a) * 5 * U; }
+        else { m.tx = m.x; m.tz = m.z; }
+        if (m.angry > 0) m.angry = Math.min(m.angry, 0.5);
+      }
+      m.g.rotation.y = m.hd;
     }
+    if (!moving) m.spd = Math.max(0, m.spd - dt * 8);
     const g = world.groundY(Math.floor(m.x), Math.floor(m.z), Math.floor(m.y + 0.55 * U));
     m.inSea = sp0.swims && world.hasWater(Math.floor(m.x), Math.floor(m.z)) && g < WL;
     const floor = m.inSea ? WL - 0.62 * U + Math.sin(performance.now() / 700 + m.x) * 0.04 * U : g;   // swimmers float with their backs out of the water
     m.y = m.y < floor ? Math.min(floor, m.y + dt * 6 * U) : Math.max(floor, m.y - dt * 10 * U);
-    m.phase = moving ? m.phase + dt * (m.angry > 0 || m.flee > 0 || m.hunting || m.escapeFrom ? 16 : 10) : 0;
     const lie = habits(m, sp0, dt, moving);
-    if (lie) m.legs.forEach((l, i) => { l.rotation.x += ((i < 2 ? 1.25 : -1.35) * lie - l.rotation.x) * Math.min(dt * 4, 1); });
-    else m.legs.forEach((l, i) => { l.rotation.x = (moving ? Math.sin(m.phase) * 0.6 : 0) * (i === 0 || i === 3 ? 1 : -1); });
-    if (m.wings) m.wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * (Math.sin(performance.now() / 900 + m.x) > 0.97 ? 0.6 : 0.05); });
-    m.g.position.set(m.x, m.y - (m.lieK || 0) * (sp0.size ? sp0.size[1] : 0.6) * 0.42 * U, m.z);
-    // Young animals grow up over about five minutes.
+    animateBody(m, sp0, dt, lie, dP);
     if (m.young) { m.age += dt; const k = Math.min(m.age / 300, 1); m.g.scale.setScalar((0.55 + 0.45 * k) * U); if (k >= 1) m.young = false; }
   }
   for (let i = mobs.length-1; i >= 0; i--) if (mobs[i].dead && !mobs[i].g.parent) mobs.splice(i,1);
+}
+// How close you can come before a shy animal bolts (metres). Anything else that runs from danger just walks away.
+const SHY = { deer: 9, gazelle: 10, ibex: 8, mouflon: 8, ostrich: 9, cheetah: 8, fox: 7, jackal: 7, peacock: 5, coati: 5, armadillo: 4, monkey: 6, gibbon: 6, iguana: 4, tapir: 5, redPanda: 5 };
+// The order an animal's feet come down in, as a fraction of a stride, for legs in the order animals.js builds them
+// (left hind, right hind, left fore, right fore): a four-beat walk, a trot in diagonal pairs, and a gallop.
+const GAIT = { walk: [0, 0.5, 0.25, 0.75], trot: [0, 0.5, 0.5, 0], gallop: [0.55, 0.68, 0, 0.12] };
+/// Legs, body, head and tail: everything an animal does with itself as it moves (or stands about).
+function animateBody(m, sp0, dt, lie, dP) {
+  const t = performance.now() / 1000, legs = m.legs, two = legs.length === 2;
+  const size = sp0.size ? sp0.size[1] : 0.7, stride = Math.max(0.35, (m.legH || 0.4) * 2.2) * U;
+  const pace = m.spd / U, run = pace > (sp0.speed || 1.2) * 1.7, trot = !run && pace > (sp0.speed || 1.2) * 1.15;
+  m.phase += (pace * dt / stride) * Math.PI * 2 * (two ? 1.4 : 1);
+  const gait = two ? [0, 0.5] : run ? GAIT.gallop : trot ? GAIT.trot : GAIT.walk;
+  const amp = pace < 0.05 ? 0 : two ? Math.min(0.9, 0.3 + pace * 0.15) : run ? 0.95 : trot ? 0.65 : Math.min(0.5, 0.2 + pace * 0.25);
+  const k = Math.min(dt * 12, 1);
+  if (lie) legs.forEach((l, i) => { l.rotation.x += ((i < 2 ? 1.25 : -1.35) * lie - l.rotation.x) * Math.min(dt * 4, 1); });
+  else legs.forEach((l, i) => {
+    const off = gait[i % gait.length] * Math.PI * 2, want = Math.sin(m.phase + off) * amp;
+    l.rotation.x += (want - l.rotation.x) * k;
+  });
+  // The body rises and falls with each stride, rocks fore and aft at the gallop, and breathes when standing.
+  const bob = pace < 0.05 ? 0 : run ? Math.abs(Math.sin(m.phase)) * 0.07 * size : Math.abs(Math.sin(m.phase * 2)) * 0.018 * size;
+  const rock = run ? Math.sin(m.phase + 0.6) * 0.07 : 0;
+  m.rock = (m.rock || 0) + (rock - (m.rock || 0)) * k;
+  if (m.body && m.head) m.body.rotation.x = m.rock;   // (habits tilts a headless body down to eat instead)
+  if (m.body) m.body.scale.y = 1 + (pace < 0.05 ? Math.sin(t * (lie ? 1.4 : 2.2) + m.seed) * 0.012 : 0);
+  if (m.wings && !m.fly) m.wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * (Math.sin(t / 0.9 + m.seed) > 0.97 ? 0.6 : run ? 0.35 : 0.05); });
+  // The head: looks about, keeps an eye on you when you're near, nods as a bird walks.
+  if (m.head) {
+    const calm = !(m.flee > 0 || m.angry > 0 || m.hunting || m.escapeFrom);
+    m.lookT = (m.lookT ?? 0) - dt;
+    if (m.lookT <= 0) { m.lookT = 1.5 + Math.random() * 4; m.look = Math.random() < 0.4 ? 0 : (Math.random() - 0.5) * 1.4; }
+    let yaw = m.eating ? 0 : m.look || 0;
+    if (calm && dP < 12 * U && !m.eating) { const a = Math.atan2(P.x - m.x, P.z - m.z) - m.hd; yaw = Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)))); }
+    if (!calm || pace > 0.5) yaw *= 0.2;
+    m.head.rotation.y += (yaw - m.head.rotation.y) * Math.min(dt * 3, 1);
+    if (two && pace > 0.05 && !m.eating) m.head.position.z += ((m.headZ ??= m.head.position.z) + Math.sin(m.phase * 2) * 0.03 - m.head.position.z) * k;
+    if (run && !m.eating) m.head.rotation.x += (Math.sin(m.phase + 1) * 0.12 - m.head.rotation.x) * k;   // the neck reaches with each stride
+  }
+  // The tail: streams out behind at a run, swishes at the flies, flicks now and then.
+  if (m.tail) {
+    m.flickT = (m.flickT ?? Math.random() * 6) - dt;
+    if (m.flickT <= 0) m.flickT = 2 + Math.random() * 7;
+    const flick = m.flickT < 0.5 ? Math.sin(m.flickT * 25) * 0.6 : 0;
+    const wantY = run ? Math.sin(m.phase * 0.5) * 0.08 : Math.sin(t * 1.3 + m.seed) * 0.25 + flick;
+    const wantX = run ? -0.55 : m.angry > 0 || m.hunting ? -0.3 : lie ? 0.25 : 0.1 + Math.sin(t * 0.7 + m.seed) * 0.05;
+    m.tail.rotation.y += (wantY - m.tail.rotation.y) * Math.min(dt * 8, 1);
+    m.tail.rotation.x += (wantX - m.tail.rotation.x) * Math.min(dt * 5, 1);
+  }
+  m.g.position.set(m.x, m.y + bob * U - (m.lieK || 0) * size * 0.42 * U, m.z);
 }
 /// What an animal does with its time when nothing is bothering it (animals.js HABIT): grazing animals put their heads
 /// down to eat, birds peck, pigs root about, parrots take off and fly a loop now and then, turtles head for the water
@@ -1673,7 +1785,7 @@ function habits(m, sp0, dt, moving) {
   } else if (!calm || moving) m.eating = false;
   const t = performance.now() / 1000;
   const want = !m.eating ? 0 : habit === 'peck' ? 0.75 + Math.max(0, Math.sin(t * 11 + m.x)) * 0.55 : habit === 'root' ? 0.6 + Math.sin(t * 6) * 0.15 : 1.15 + Math.sin(t * 1.3 + m.z) * 0.08;
-  if (m.head) m.head.rotation.x += (want - m.head.rotation.x) * Math.min(dt * 5, 1);
+  if (m.head) m.head.rotation.x += ((m.autoHead ? want * 0.45 : want) - m.head.rotation.x) * Math.min(dt * 5, 1);
   else if (m.body) m.body.rotation.x += ((m.eating ? (habit === 'graze' ? 0.1 : 0.16) : 0) - m.body.rotation.x) * Math.min(dt * 4, 1);
   // Parrots, toucans and pelicans take off now and then on their own, fly a loop and land somewhere else.
   if (habit === 'fly' && calm && !m.fly && !m.tame) { m.flyT = (m.flyT ?? 12 + Math.random() * 30) - dt; if (m.flyT <= 0) { m.flyT = 18 + Math.random() * 40; takeOff(m); m.fly.a = Math.random() * Math.PI * 2; } }
@@ -1711,10 +1823,14 @@ function flyMob(m, dt) {
   const up = f.t < 7 ? Math.min(8, f.t * 3) : Math.max(0, 8 - (f.t - 7) * 2.5);
   m.y = Math.max(g, Math.max(g, f.base) + up);
   m.g.rotation.y = f.a;
-  const flap = Math.sin(f.t * 22) * 0.9;
+  // Birds bank into their turns, glide between bursts of flapping, and flare their wings to land.
+  f.turn += (Math.random() - 0.5) * dt * 0.6; f.turn = Math.max(-0.6, Math.min(0.6, f.turn));
+  m.g.rotation.z = -f.turn * 0.9;
+  const landing = f.t > 7 && m.y < g + 2.5, gliding = !landing && f.t > 2 && Math.sin(f.t * 0.9 + m.seed) > 0.3;
+  const flap = gliding ? 0.25 : Math.sin(f.t * (landing ? 30 : 22)) * (landing ? 1.1 : 0.9);
   m.wings.forEach((w, i) => { w.rotation.z = i ? -flap : flap; });
   m.g.position.set(m.x, m.y, m.z);
-  if (f.t > 7 && m.y <= g + 0.01) { m.fly = null; m.home = [m.x, m.z]; m.tx = m.x; m.tz = m.z; m.wait = 2; m.wings.forEach((w) => { w.rotation.z = 0; }); }
+  if (f.t > 7 && m.y <= g + 0.01) { m.fly = null; m.home = [m.x, m.z]; m.tx = m.x; m.tz = m.z; m.wait = 2; m.hd = f.a; m.v = 0; m.g.rotation.z = 0; m.wings.forEach((w) => { w.rotation.z = 0; }); }
 }
 // ---------- animals have young ----------
 // Two or more grown animals of the same kind close together now and then have a baby (a lamb, a calf, a piglet…),
@@ -3427,13 +3543,14 @@ function updateHeldThings(dt) {
   if (id === 'map' && (heldMapT -= dt) <= 0) {
     heldMapT = 0.5;
     const c = $('heldMapCanvas'), g = c.getContext('2d'), N = c.width, span = 1600 * U;   // 1.6 km across
-    if (heldBase && heldBase.map === world.mapId) {
-      const pic = heldBase.pic, sx = (P.x - span / 2) / world.n * pic.width, sz = (P.z - span / 2) / world.n * pic.height, sw = span / world.n * pic.width;
+    const hl = landAt(P.x / KM, P.z / KM), hv = hl ? landView(hl) : null;   // (a picture of the land you're in)
+    if (hv && heldBase && heldBase.map === hl) {
+      const pic = heldBase.pic, k = pic.width / (hv[2] * KM), sx = (P.x - span / 2 - hv[0] * KM) * k, sz = (P.z - span / 2 - hv[1] * KM) * k, sw = span * k;
       g.imageSmoothingEnabled = false; g.fillStyle = '#2c5c9e'; g.fillRect(0, 0, N, N);
       g.drawImage(pic, sx, sz, sw, sw, 0, 0, N, N);
     } else {
       g.fillStyle = '#3a4a2a'; g.fillRect(0, 0, N, N);
-      if (heldAsked !== world.mapId) { heldAsked = world.mapId; const want = world.mapId; mapPicture(want, 1024).then((pic) => { heldBase = { map: want, pic }; }); }
+      if (hl && heldAsked !== hl) { heldAsked = hl; mapPicture(world.mapId, 1024, hv).then((pic) => { heldBase = { map: hl, pic }; }); }
     }
     for (const [, c2] of Object.entries(G.cities)) {
       if (!c2.center) continue;
@@ -4465,38 +4582,21 @@ function showCard(title, sub, body) {
 }
 $('cardOk').addEventListener('click', () => { closePanels(); if (cardQueue.length) showCard(...cardQueue.shift()); });
 for (const id of ['invDone', 'mapDone', 'helpDone']) $(id).addEventListener('click', () => closePanels());
-// Polis World 2: moving your home, and going to another land. Each land keeps its own buildings and its own home;
-// your things, stars, animals and villagers come with you.
+// Polis World 2: moving your home anywhere in the world (all four lands are one world now), and travelling far.
 $('mapMoveHome').addEventListener('click', async () => {
   closePanels(true);
-  const pick = await pickHome({ only: world.mapId, homes: { [world.mapId]: G.camp.spawn }, title: 'Move your home' });
+  const pick = await pickHome({ home: G.camp.spawn, marks: G.otherHomes, title: 'Move your home' });
   if (!pick) return;
   G.camp = makeCamp(pick.home); save();
   message('Your home has moved. Press M and click Home to travel there.');
 });
+$('mapWhole').addEventListener('click', () => { mapWhole = !mapWhole; drawMap(); });
 $('mapLands').addEventListener('click', async () => {
   closePanels(true);
-  const homes = { [world.mapId]: G.camp.spawn };
-  for (const [id, l] of Object.entries(G.lands || {})) if (l.home) homes[id] = l.home;
-  const pick = await pickHome({ homes, title: 'Go to another land' });
+  const pick = await pickHome({ home: null, marks: { ...G.otherHomes, here: [Math.round(P.x), Math.round(P.z)] }, title: 'Travel somewhere', travel: true });
   if (!pick) return;
-  if (pick.map === world.mapId) { G.camp = makeCamp(pick.home); save(); travel(pick.home[0], pick.home[1]); return; }
-  goToLand(pick.map, pick.home);
+  travel(pick.home[0], pick.home[1]);
 });
-/// Leaves this land for another: this one is put away (buildings, home) and the other is opened, at its home.
-function goToLand(mapId, home) {
-  if (guestWorld) { message("You're in a friend's world: go home first to travel to another land."); return; }
-  save();
-  const sv = load();
-  if (!sv) return;
-  const lands = { ...(sv.lands || {}), [sv.map]: { edits: sv.edits, home: sv.home } };
-  const there = lands[mapId] || { edits: [] };
-  delete lands[mapId];
-  Object.assign(sv, { map: mapId, home: home || there.home, edits: there.edits || [], lands, p: null });
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(sv)); sessionStorage.setItem(RESUME_KEY, '1'); } catch (_) { message("There isn't room to save, so you can't travel just now."); return; }
-  $('loading').hidden = false; setLoading(`Travelling to ${MAPS[mapId].name}…`, 0.5);
-  location.reload();
-}
 /// Reaching one of the great cities for the first time.
 let visitT = 0;
 function updateCityVisits(dt) {
@@ -4694,16 +4794,24 @@ function renderPanel() {
   }
 }
 // The map: the whole world from above, the wonders, and you.
-let mapBase = null;
+let mapBase = null, mapWhole = false;
 function drawMap() {
   const c = $('mapCanvas'), n = world.n;
-  // Polis World 2: the picture of the whole land is drawn from its shape (in the background, the first time).
-  if (!mapBase) { mapBase = 'wait'; mapPicture(world.mapId, 512).then((pic) => { mapBase = pic; if (openPanel === 'map') drawMap(); }); }
-  if (mapBase === 'wait') { const g0 = c.getContext('2d'); g0.fillStyle = '#2c5c9e'; g0.fillRect(0, 0, c.width, c.height); }
+  // Polis World 2: the map shows the land you're in (or the whole world), drawn from its shape in the background.
+  const landHere = landAt(P.x / KM, P.z / KM), showLand = mapWhole ? null : landHere;
+  const view = showLand ? landView(showLand) : [0, 0, MAPS[world.mapId].size || n / KM], vkey = view.join(',');
+  if (!mapBase || mapBase.key !== vkey) {
+    mapBase = { key: vkey, pic: null };
+    mapPicture(world.mapId, 512, view).then((pic) => { if (mapBase.key === vkey) { mapBase.pic = pic; if (openPanel === 'map') drawMap(); } });
+  }
   const size = c.width, s = size / n, g = c.getContext('2d');
+  g.fillStyle = '#2c5c9e'; g.fillRect(0, 0, size, size);
   g.imageSmoothingEnabled = true;
-  if (mapBase && mapBase !== 'wait') g.drawImage(mapBase, 0, 0, size, size);
-  $('mapTitle').textContent = MAPS[world.mapId].name;
+  if (mapBase.pic) g.drawImage(mapBase.pic, 0, 0, size, size);
+  $('mapTitle').textContent = showLand ? MAPS[showLand].name : MAPS[world.mapId].name;
+  $('mapWhole').textContent = showLand || !landHere ? 'Whole world' : `Just ${MAPS[landHere].name}`;
+  $('mapWhole').hidden = !landHere;
+  const L = (x) => ((x / KM - view[0]) / view[2]) * 100, T = (z) => ((z / KM - view[1]) / view[2]) * 100;
   const pins = $('mapPins'); pins.innerHTML = '';
   for (const [id, p] of Object.entries(G.placed)) {
     const b = document.createElement('button');
@@ -4711,7 +4819,7 @@ function drawMap() {
     // can only travel to a place once you've walked there yourself. Atlantis stays a mystery until you find it.
     const found = G.found.has(id), secret = id === 'atlantis' && !found;
     b.className = 'pin' + (found ? ' found' : ' unfound');
-    b.style.left = `${(p.x / n) * 100}%`; b.style.top = `${(p.z / n) * 100}%`;
+    b.style.left = `${L(p.x)}%`; b.style.top = `${T(p.z)}%`;
     b.textContent = secret ? '?' : SITE_TEXT[id].name;
     b.title = found ? `Travel to ${SITE_TEXT[id].name}` : secret ? 'A legend… somewhere under the sea?' : `${SITE_TEXT[id].name}: not visited yet. Click to put it on your compass, then walk there.`;
     b.addEventListener('click', () => { if (!G.found.has(id)) { if (secret) message('Nobody knows where Atlantis is. Keep exploring!'); else aimFor(SITE_TEXT[id].name, p.x, p.z); return; } if (id === BANK_ID && G.bank) travel(G.bank.door[0], G.bank.door[1]); else travel(p.x - 14, p.z + 3); });
@@ -4721,7 +4829,7 @@ function drawMap() {
   for (const [id, c2] of Object.entries(G.cities)) {
     const b = document.createElement('button'), found = G.found.has(id), name = CITY_NAME[id] || id;
     b.className = 'pin' + (found ? ' found' : ' unfound');
-    b.style.left = `${(c2.center[0] / n) * 100}%`; b.style.top = `${(c2.center[1] / n) * 100}%`;
+    b.style.left = `${L(c2.center[0])}%`; b.style.top = `${T(c2.center[1])}%`;
     b.textContent = name;
     b.title = found ? `Travel to ${name}` : `${name}: not visited yet. Click to put it on your compass, then walk there.`;
     b.addEventListener('click', () => { if (!G.found.has(id)) { aimFor(name, c2.center[0], c2.center[1]); return; } travel(c2.center[0] + c2.R + 20, c2.center[1]); });
@@ -4731,14 +4839,14 @@ function drawMap() {
     // Hugh's megajungle, up on its plateau. Once you've been there you can travel to the foot of its stair.
     const mjb = document.createElement('button'), found = G.found.has('megajungle');
     mjb.className = 'pin' + (found ? ' found' : ' unfound'); mjb.textContent = 'Megajungle';
-    mjb.style.left = `${(G.mj.cx / n) * 100}%`; mjb.style.top = `${(G.mj.cz / n) * 100}%`;
+    mjb.style.left = `${L(G.mj.cx)}%`; mjb.style.top = `${T(G.mj.cz)}%`;
     mjb.title = found ? 'Travel to the megajungle' : 'The megajungle: not visited yet. Walk (or fly) there to unlock travel.';
     mjb.addEventListener('click', () => { if (!found) { aimFor('Megajungle', G.mj.cx, G.mj.cz); return; } const st = G.mj.stairs || [G.mj.cx, G.mj.cz + G.mj.R + 8]; travel(st[0], st[1]); });
     pins.appendChild(mjb);
   }
   const home = document.createElement('button');
   home.className = 'pin home'; home.textContent = 'Home';
-  home.style.left = `${(G.camp.spawn[0] / n) * 100}%`; home.style.top = `${(G.camp.spawn[1] / n) * 100}%`;
+  home.style.left = `${L(G.camp.spawn[0])}%`; home.style.top = `${T(G.camp.spawn[1])}%`;
   home.addEventListener('click', () => travel(G.camp.spawn[0], G.camp.spawn[1]));
   pins.appendChild(home);
   // Every animal you've tamed, so you can always find your horse again (the iPhone game does this too).
@@ -4746,7 +4854,7 @@ function drawMap() {
     if (!m.tame || m.dead) continue;
     const t = document.createElement('div');
     t.className = 'pin tamed'; t.title = `Your ${SPECIES[m.kind].name}`;
-    t.style.left = `${(m.x / n) * 100}%`; t.style.top = `${(m.z / n) * 100}%`;
+    t.style.left = `${L(m.x)}%`; t.style.top = `${T(m.z)}%`;
     pins.appendChild(t);
   }
   // Friends playing here with you: their names, so you can find each other.
@@ -4754,15 +4862,17 @@ function drawMap() {
     if (!o.s) continue;
     const f = document.createElement('div');
     f.className = 'pin friend'; f.textContent = o.name; f.title = `${o.name} is here`;
-    f.style.left = `${(o.x / n) * 100}%`; f.style.top = `${(o.z / n) * 100}%`;
+    f.style.left = `${L(o.x)}%`; f.style.top = `${T(o.z)}%`;
     pins.appendChild(f);
   }
   // You: a red dot on top of everything (it used to hide under the Home label).
   const me = document.createElement('div');
   me.className = 'pin you arrow'; me.title = 'You are here, facing this way';
-  me.style.left = `${(P.x / n) * 100}%`; me.style.top = `${(P.z / n) * 100}%`;
+  me.style.left = `${L(P.x)}%`; me.style.top = `${T(P.z)}%`;
   me.style.transform = `translate(-50%, -50%) rotate(${heading().toFixed(0)}deg)`;
   pins.appendChild(me);
+  // Anything outside the part being shown is left off.
+  for (const el of pins.children) { const l = parseFloat(el.style.left), t = parseFloat(el.style.top); if (l < -1 || t < -1 || l > 101 || t > 101) el.hidden = true; }
   void s;
 }
 function travel(x, z) {
@@ -5020,7 +5130,7 @@ function save() {
     for (const [i, b] of world.allEdits()) edits.push(i, b);
     const bag = new Inventory(); bag.slots = inv.slots.map((s) => s && { ...s });
     for (const d of drops) bag.add(d.id, d.n);
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, home: G.camp.spawn, lands: G.lands || {}, grow: GROW, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
       animals: keptAnimals(), money: money.state() }));
   } catch (_) { /* storage may be off (private window): the game still plays */ }
 }
@@ -5758,7 +5868,7 @@ $('btnOldWorld').addEventListener('click', () => {
 setUpLaunch();
 { // (testing: ?debug&map=egypt&home=37000,30000 goes straight into the game)
   const q = new URLSearchParams(location.search);
-  if (q.get('map') && MAPS[q.get('map')]) launchChoice = { map: q.get('map'), home: (q.get('home') || '40000,40000').split(',').map(Number) };
+  if (q.get('map')) launchChoice = { map: 'world', home: (q.get('home') || '57000,11000').split(',').map(Number) };
   if (q.has('debug') && !q.has('stay') && !invited) (launchChoice ? launch() : chooseAndLaunch());
 }   // (testing: straight into the game; &stay stays on the launch page)
 
@@ -5922,7 +6032,7 @@ function start() {
   for (let i = 0; src && i + 1 < src.length; i += 2) startEdits.set(src[i], src[i + 1]);
   world = new ChunkWorld(choice.map, startEdits);
   world.startWorkers(Math.min(3, Math.max(2, (navigator.hardwareConcurrency || 4) >> 1)));
-  G.placed = {}; G.cities = citiesOf(choice.map); G.camp = makeCamp(choice.home); G.lands = (s0 && s0.lands) || {};
+  G.placed = {}; G.cities = citiesOf(choice.map); G.camp = makeCamp(choice.home); G.otherHomes = (s0 && s0.otherHomes) || {};
   GROW = (s0 && Array.isArray(s0.grow)) ? s0.grow : []; G.built = (s0 && s0.built) || 0;
   // Townspeople: each city keeps a crowd of people round you as you walk its streets, doing their jobs.
   for (const C of MAPS[choice.map].cities) {
@@ -5950,6 +6060,7 @@ function start() {
     else { [P.x, P.z] = G.camp.spawn; P.y = world.groundY(Math.floor(P.x), Math.floor(P.z)); P.yaw = 0; P.pitch = -0.2; }
     money.load(s.money);
     G.clock = s.clock; G.stars = s.stars; G.found = new Set(s.found); G.talked = new Set(s.talked); G.hunger = s.hunger; G.health = s.health ?? 10; selected = s.sel ?? 0; G.firstPerson = s.fp2 ?? true; G.relics = new Set(s.relics || []); G.villagers = s.villagers || []; G.worn = { body: null, head: null, neck: null, ...(s.worn || {}) }; G.aim = s.aim || null; if (G.aim && (G.aim.x > world.n || G.aim.z > world.n)) G.aim = null; G.giftDay = s.giftDay ?? Math.floor(G.clock / 1440); G.favour = s.favour || {}; G.kingTask = s.kingTask || {}; G.royal = !!s.royal;
+    if (s.oneWorld && !G.talked.has('_oneworld')) { G.talked.add('_oneworld'); setTimeout(() => message('The four lands are one big world now! Everything you built in each land is still there. Press M and click "Whole world" to see it all.'), 5000); }
     for (const [i, b] of G.edits) if (b === 60) { const n = world.n; world.set(i % n, Math.floor(i / (n * n)), Math.floor(i / n) % n, 59); }
   } else {
     inv.add('bronzePickaxe', 1); inv.add('bronzeAxe', 1); inv.add('apple', 4); inv.add('torch', 3);
@@ -6114,5 +6225,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
 boot();

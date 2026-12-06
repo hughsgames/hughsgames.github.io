@@ -372,6 +372,8 @@ img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
 .wpcity { position: absolute; transform: translate(-50%, -50%); font-size: 11px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000, 0 0 3px #000; white-space: nowrap; padding-top: 14px; }
 .wpcity::before { content: ''; position: absolute; left: 50%; top: 0; width: 9px; height: 9px; margin-left: -5px; border-radius: 50%; background: #c8352b; border: 1.5px solid #fff; }
 .wphome { position: absolute; transform: translate(-50%, -50%); width: 26px; height: 26px; line-height: 26px; text-align: center; border-radius: 50%; background: #e3b33a; color: #2b1d08; font-weight: 900; font-size: 18px; box-shadow: 0 0 0 3px #fff, 0 2px 6px #000; }
+.wpland { position: absolute; transform: translate(-50%, -50%); font-size: 16px; font-weight: 800; color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px #000; white-space: nowrap; }
+.wphome.old { width: 18px; height: 18px; line-height: 18px; font-size: 12px; background: #d8d0c0; box-shadow: 0 0 0 2px #fff, 0 1px 4px #000; }
 .wpbox .row { display: flex; gap: 10px; justify-content: center; }
 @media (max-width: 480px) { .wpmaps { grid-template-columns: minmax(0, 1fr); } }
 </style>
@@ -466,7 +468,7 @@ img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
 <div id="map" class="overlay" hidden>
   <div class="panel">
     <div class="phead"><h2 id="mapTitle">The World</h2><button class="done" id="mapDone">Done</button></div>
-    <div class="drow" style="justify-content:center;margin:0 0 6px"><button id="mapMoveHome" type="button">Move my home</button><button id="mapLands" type="button">Go to another land</button></div>
+    <div class="drow" style="justify-content:center;margin:0 0 6px"><button id="mapMoveHome" type="button">Move my home</button><button id="mapLands" type="button">Travel somewhere far</button><button id="mapWhole" type="button">Whole world</button></div>
     <div class="mapwrap"><canvas id="mapCanvas" width="560" height="560"></canvas><div id="mapPins"></div><div class="mapnorth">▲ N</div></div>
     <p class="maphint">Gold labels are places you've visited: click one to travel there. Grey ones you haven't reached yet: click one and a gold marker on your compass shows you the way. North is the top of the map. Blue is your camp. The red arrow is you, pointing the way you're facing, green dots are animals you've tamed, and light blue names are friends playing with you.</p>
   </div>

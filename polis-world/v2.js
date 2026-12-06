@@ -1,5 +1,5 @@
 // Polis World 2: choosing a map and where your home is, the pictures of the maps, and the cities' names.
-import { MAPS, MAP_IDS, KM, SIZE, sample } from './geo.js';
+import { MAPS, KM, SIZE, sample, PARTS, landAt, landView } from './geo.js';
 
 export const CITY_NAME = {
   alexandria: 'Alexandria', giza: 'Giza', memphis: 'Memphis', thebes: 'Thebes', babylon: 'Babylon', persepolis: 'Persepolis',
@@ -9,32 +9,33 @@ export const CITY_NAME = {
 };
 
 // One worker draws the map pictures (they take a moment: every pixel is worked out from the map's shape).
+// `view` is the part to draw, [x, z, size] in km (the whole map if left out).
 let painter = null;
 const pictures = new Map(), waiting = new Map();
-export function mapPicture(mapId, n) {
-  const k = mapId + '@' + n;
+export function mapPicture(mapId, n, view = null) {
+  const k = mapId + '@' + n + '@' + (view ? view.join(',') : 'all');
   if (pictures.has(k)) return Promise.resolve(pictures.get(k));
   if (waiting.has(k)) return waiting.get(k).p;
   if (!painter) {
     painter = new Worker(new URL('./chunkworker.js', import.meta.url), { type: 'module' });
     painter.onmessage = (e) => {
-      const m = e.data, key = m.map + '@' + m.n, c = document.createElement('canvas');
+      const m = e.data, c = document.createElement('canvas');
       c.width = c.height = m.n;
       c.getContext('2d').putImageData(new ImageData(m.px, m.n, m.n), 0, 0);
-      pictures.set(key, c);
-      waiting.get(key)?.res(c); waiting.delete(key);
+      pictures.set(m.key, c);
+      waiting.get(m.key)?.res(c); waiting.delete(m.key);
     };
   }
   let res; const p = new Promise((r) => { res = r; });
   waiting.set(k, { p, res });
-  painter.postMessage({ kind: 'map', map: mapId, n });
+  painter.postMessage({ kind: 'map', map: mapId, n, view, key: k });
   return p;
 }
 
 /// Cities in block coordinates, the way the game keeps them (centre and reach).
 export function citiesOf(mapId) {
   const out = {};
-  for (const c of MAPS[mapId].cities) out[c.id] = { center: [Math.round(c.x * KM), Math.round(c.z * KM)], R: Math.round(c.r * KM), name: CITY_NAME[c.id] || c.id, level: c.e };
+  for (const c of MAPS[mapId].cities) out[c.id] = { center: [Math.round(c.x * KM), Math.round(c.z * KM)], R: Math.round(c.r * KM), name: CITY_NAME[c.id] || c.id, level: c.e, land: c.land };
   return out;
 }
 
@@ -48,75 +49,72 @@ export function homeOK(mapId, bx, bz) {
   return null;
 }
 
-/// Shows the map chooser, then the big map to put your home on. Resolves with { map, home: [x, z] } in blocks,
-/// or null if the player backs out. `only` limits it to one map (moving your home within the map you're in).
-export function pickHome({ only = null, homes = {}, title = null } = {}) {
+const LAND_LABEL = Object.fromEntries(PARTS.map(([id]) => [id, MAPS[id].name]));
+
+/// The world map, then a close-up of one land to put your home on (or, with `travel`, to pick where to go). Resolves
+/// with { map, home: [x, z] } in blocks, or null if the player backs out. `home` is marked; `marks` are other places to
+/// show ({ egypt: [x, z], here: [x, z] }: old homes from before the lands were joined, and where you are now).
+export function pickHome({ home = null, marks = {}, title = null, travel = false } = {}) {
+  const mapId = 'world', W = MAPS.world;
   const box = document.getElementById('worldPick');
   const cards = document.getElementById('wpMaps'), big = document.getElementById('wpBig');
   const canvas = document.getElementById('wpCanvas'), pins = document.getElementById('wpPins'), note = document.getElementById('wpNote');
   const go = document.getElementById('wpGo'), back = document.getElementById('wpBack');
-  box.hidden = false;
+  box.hidden = false; cards.hidden = true; big.hidden = false;
+  go.textContent = travel ? 'Go there' : 'Make my home here';
   return new Promise((resolve) => {
-    let mapId = null, home = null;
+    let view = [0, 0, W.size], land = null, spot = home;
     const finish = (v) => { box.hidden = true; go.onclick = back.onclick = canvas.onclick = null; resolve(v); };
-    const showCards = () => {
-      big.hidden = true; cards.hidden = false;
-      document.getElementById('wpTitle').textContent = title || 'Choose your land';
-      document.getElementById('wpSub').textContent = 'Each land has its own weather, plants, animals, cities and people. You can visit the others later.';
-      cards.innerHTML = '';
-      for (const id of MAP_IDS) {
-        const m = MAPS[id], b = document.createElement('button');
-        b.type = 'button'; b.className = 'wpcard';
-        b.innerHTML = `<canvas width="140" height="140"></canvas><b>${m.name}</b><span>${m.blurb}</span>`;
-        mapPicture(id, 140).then((pic) => b.querySelector('canvas').getContext('2d').drawImage(pic, 0, 0));
-        b.onclick = () => showBig(id);
-        cards.appendChild(b);
-      }
-      back.textContent = 'Back'; back.onclick = () => finish(null);
-      go.hidden = true;
+    const pos = (x, z) => [((x / KM - view[0]) / view[2]) * 100, ((z / KM - view[1]) / view[2]) * 100];
+    const pin = (cls, x, z, text) => {
+      const [l, t] = pos(x, z);
+      if (l < -2 || t < -2 || l > 102 || t > 102) return;
+      const d = document.createElement('div'); d.className = cls; d.style.left = `${l}%`; d.style.top = `${t}%`; d.textContent = text; pins.appendChild(d);
     };
-    const showBig = (id) => {
-      mapId = id; home = homes[id] || null;
-      cards.hidden = true; big.hidden = false; go.hidden = false;
-      document.getElementById('wpTitle').textContent = MAPS[id].name;
-      document.getElementById('wpSub').textContent = 'Tap the map where you want your home. That is where you start, and where you come back to. You can move it later.';
-      const g = canvas.getContext('2d');
+    const draw = () => {
+      const g = canvas.getContext('2d'), want = view.join(',');
       g.fillStyle = '#2c5c9e'; g.fillRect(0, 0, canvas.width, canvas.height);
-      mapPicture(id, 400).then((pic) => { if (mapId === id) { g.imageSmoothingEnabled = true; g.drawImage(pic, 0, 0, canvas.width, canvas.height); drawPins(); } });
-      note.textContent = home ? 'Your home is marked. Tap somewhere else to move it.' : '40 km across. The red dots are the great cities.';
-      drawPins();
-      back.textContent = only ? 'Cancel' : 'Other lands'; back.onclick = () => (only ? finish(null) : showCards());
-      go.disabled = !home;
-      go.onclick = () => home && finish({ map: mapId, home });
-    };
-    const drawPins = () => {
+      mapPicture(mapId, land ? 400 : 480, land ? view : null).then((pic) => { if (view.join(',') === want) { g.imageSmoothingEnabled = true; g.drawImage(pic, 0, 0, canvas.width, canvas.height); } });
       pins.innerHTML = '';
-      for (const c of MAPS[mapId].cities) {
-        const p = document.createElement('div');
-        p.className = 'wpcity'; p.style.left = `${(c.x / 40) * 100}%`; p.style.top = `${(c.z / 40) * 100}%`;
-        p.textContent = CITY_NAME[c.id] || c.id;
-        pins.appendChild(p);
-      }
-      if (home) {
-        const h = document.createElement('div');
-        h.className = 'wphome'; h.style.left = `${(home[0] / SIZE) * 100}%`; h.style.top = `${(home[1] / SIZE) * 100}%`;
-        h.textContent = '⌂';
-        pins.appendChild(h);
-      }
+      if (!land) for (const [id, x, z] of PARTS) pin('wpland', (x + 20) * KM, (z + 20) * KM, LAND_LABEL[id]);
+      else for (const c of W.cities) pin('wpcity', c.x * KM, c.z * KM, CITY_NAME[c.id] || c.id);
+      for (const [k, h] of Object.entries(marks || {})) if (h) pin('wphome old', h[0], h[1], k === 'here' ? '●' : '⌂');
+      if (spot) pin('wphome', spot[0], spot[1], travel ? '★' : '⌂');
+    };
+    const showWorld = () => {
+      view = [0, 0, W.size]; land = null;
+      document.getElementById('wpTitle').textContent = title || 'Choose where to live';
+      document.getElementById('wpSub').textContent = 'The whole ancient world is one big land you can walk across. Tap a land to look closer.';
+      note.textContent = spot ? (travel ? '' : 'Your home is marked. Tap a land to choose somewhere else.') : 'Yucatán is across the ocean to the west; Asia lies east of the Mediterranean, and Egypt south of it.';
+      back.textContent = 'Back'; back.onclick = () => finish(null);
+      go.disabled = !spot; go.hidden = false; go.onclick = () => spot && finish({ map: mapId, home: spot });
+      draw();
+    };
+    const showLand = (id) => {
+      land = id; view = landView(id);
+      document.getElementById('wpTitle').textContent = MAPS[id].name;
+      document.getElementById('wpSub').textContent = travel ? 'Tap the map where you want to go.' : 'Tap the map where you want your home. That is where you start, and where you come back to. You can move it later.';
+      note.textContent = '40 km across. The red dots are the great cities.';
+      back.textContent = 'Whole world'; back.onclick = showWorld;
+      draw();
     };
     canvas.onclick = (e) => {
       const r = canvas.getBoundingClientRect();
-      const bx = Math.round(((e.clientX - r.left) / r.width) * SIZE), bz = Math.round(((e.clientY - r.top) / r.height) * SIZE);
+      const kx = view[0] + ((e.clientX - r.left) / r.width) * view[2], kz = view[1] + ((e.clientY - r.top) / r.height) * view[2];
+      if (!land) { const id = landAt(kx, kz); if (id) showLand(id); else note.textContent = "That's the open ocean. Tap one of the lands."; return; }
+      const bx = Math.round(kx * KM), bz = Math.round(kz * KM);
       const why = homeOK(mapId, bx, bz);
-      if (why) { note.textContent = why; return; }
-      home = [bx, bz];
-      // Near anything? Say so.
+      if (why) { note.textContent = travel ? why.replace('for a home', '') : why; return; }
+      spot = [bx, bz];
       let near = null, nd = 1e9;
-      for (const c of MAPS[mapId].cities) { const d = Math.hypot(c.x - bx / KM, c.z - bz / KM); if (d < nd) { nd = d; near = c; } }
-      note.textContent = near ? `Home: ${nd < 0.1 ? 'right by' : nd.toFixed(1) + ' km from'} ${CITY_NAME[near.id] || near.id}.` : 'Home chosen.';
+      for (const c of W.cities) { const d = Math.hypot(c.x - kx, c.z - kz); if (d < nd) { nd = d; near = c; } }
+      note.textContent = (travel ? 'Going ' : 'Home: ') + (near ? `${nd < 0.1 ? 'right by' : nd.toFixed(1) + ' km from'} ${CITY_NAME[near.id] || near.id}.` : 'here.');
       go.disabled = false;
-      drawPins();
+      draw();
     };
-    if (only) showBig(only); else showCards();
+    // Start close up on the land your home (or you) are in, if there is one.
+    const startIn = spot ? landAt(spot[0] / KM, spot[1] / KM) : marks.here ? landAt(marks.here[0] / KM, marks.here[1] / KM) : null;
+    showWorld();
+    if (startIn) showLand(startIn);
   });
 }
