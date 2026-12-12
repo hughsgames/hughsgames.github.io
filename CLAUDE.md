@@ -233,6 +233,10 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   kind has a trick of its own (`TRICKS` and `POSE` in `game.js`: a horse rears, a wolf howls at night, an armadillo or a
   pangolin rolls up and sheds a scute, a monkey snatches your food…). Griffons circle over Atlantis and dive at you
   (`guardAtlantis`, `guardFly`); Delphi is a city (the Pythia gives prophecies in `kingTalk`).
+- Insects live in `insects.js` (made by `scenery.js`): butterflies of six kinds and moths with painted 32 × 32 pixel
+  wings, bees and dragonflies with see-through veined wings, ladybirds, scarabs and grasshoppers. Each kind is one or
+  two instanced meshes; they only show near you, by day (moths and fireflies by night), out of the rain. Up to 36 wild
+  animals are kept round you (`updateHerds`, a group every 1.5 s).
 - There are no farm animals in the wild any more, only their wild ancestors (`ANCESTOR` in `game.js`: sheep → mouflon,
   cattle → aurochs, pigs → wild boar, chickens → red junglefowl, goats → wild goat, camels → wild camel, llamas → guanaco;
   the horse is a wild horse). Saved farm animals are turned into their ancestors at load and stay tame. Tame them (meat

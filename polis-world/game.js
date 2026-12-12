@@ -28,7 +28,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '11 Dec 2026 · Polis World 2 (test 15)';
+const BUILD = '11 Dec 2026 · Polis World 2 (test 16)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -1344,10 +1344,10 @@ let herdT = 0;
 function updateHerds(dt) {
   herdT -= dt;
   if (herdT > 0) return;
-  herdT = 3;
+  herdT = 1.5;   // (December 2026: twice as often, and up to 36 wild animals round you instead of 22)
   for (let i = mobs.length - 1; i >= 0; i--) { const m = mobs[i]; if (!isKept(m) && !m.tame && !m.guard && Math.hypot(m.x - P.x, m.z - P.z) > 90 * U) { entityGroup.remove(m.g); mobs.splice(i, 1); } }
   breed();
-  if (mobs.filter((m) => !isKept(m) && !m.tame).length >= 22) return;
+  if (mobs.filter((m) => !isKept(m) && !m.tame).length >= 36) return;
   const a = Math.random() * Math.PI * 2, d = (28 + Math.random() * 30) * U;
   const [x, z] = world.nearestLand(Math.floor(P.x + Math.cos(a) * d), Math.floor(P.z + Math.sin(a) * d));
   if (Math.hypot(x - P.x, z - P.z) < 20 * U) return;
@@ -2067,7 +2067,7 @@ function breed() {
   breedT -= 3;
   if (breedT > 0) return;
   breedT = 20;
-  if (mobs.length >= 48) return;
+  if (mobs.length >= 64) return;
   const now = G.clock;
   for (const m of mobs) {
     if (m.dead || m.young || (m.tame && !isKept(m)) || (WILD[m.kind]?.temper === 'fight' && !m.tame) || now - m.bred < 180 || Math.random() > 0.3) continue;

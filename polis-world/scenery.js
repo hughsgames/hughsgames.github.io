@@ -3,6 +3,7 @@
 // lamps after dark, and the details of city life: striped awnings over doorways, banners on the walls and potted
 // plants on the flat roofs. All of it is only for looking at: nothing here changes the world or gets in your way.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { createInsects } from './insects.js';
 
 const hash = (x, z, s) => { let h = (x * 374761393 + z * 668265263 + s * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 /// One geometry from many coloured boxes, each placed by a matrix (so boxes can be turned and tilted).
@@ -76,12 +77,8 @@ export function createScenery({ scene, world, H, WL, isSolid, isAir, groundY, li
   const birdCol = new THREE.Color();
   for (let i = 0; i < BIRDS; i++) { birdCol.setHex(i % 6 === 0 ? 0xe8eaec : i % 2 ? 0x2a2a2a : 0x4a3a2a); birdBody.setColorAt(i, birdCol); birdWing.setColorAt(i * 2, birdCol); birdWing.setColorAt(i * 2 + 1, birdCol); }
 
-  // Butterflies by day: two wings each, fluttering round flowers and grass near you.
-  const FLY = 14, flyWing = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.18, 0.14), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }), FLY * 2);
-  flyWing.frustumCulled = false; flyWing.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(flyWing);
-  const flyCols = [0xf29a2a, 0xf2d64a, 0xf2f2ea, 0x5a8ae8, 0xe86aa8];
-  const flies = Array.from({ length: FLY }, (_, i) => ({ x: 0, y: -100, z: 0, hx: 0, hz: 0, hy: 0, a: Math.random() * 6.28, ph: Math.random() * 6.28, set: false, i }));
-  flies.forEach((f, i) => { birdCol.setHex(flyCols[i % flyCols.length]); flyWing.setColorAt(i * 2, birdCol); flyWing.setColorAt(i * 2 + 1, birdCol); });
+  // Butterflies, bees, dragonflies, beetles, grasshoppers and moths: insects.js (made once grassy() is ready, below).
+  let insects = null;
 
   // Rain: a column of falling streaks that keeps up with you, and a ring of splashes where they land.
   // A drop only gets a place if the sky is open above it, so it never rains indoors or underground.
@@ -366,23 +363,9 @@ export function createScenery({ scene, world, H, WL, isSolid, isAir, groundY, li
     birdBody.instanceMatrix.needsUpdate = birdWing.instanceMatrix.needsUpdate = true;
     if (birdBody.instanceColor) birdBody.instanceColor.needsUpdate = birdWing.instanceColor.needsUpdate = true;
 
-    // Butterflies (daytime): wander round a home spot on the grass, wings beating.
-    for (const f of flies) {
-      if (!f.set || Math.hypot(f.hx - P.x, f.hz - P.z) > 26) { const s = grassy(P.x, P.z, 18); if (s) { [f.hx, f.hy, f.hz] = s; f.x = f.hx; f.y = f.hy + 0.8; f.z = f.hz; f.set = true; } }
-      const show = f.set && day > 0.55 && !under;
-      if (!show) { flyWing.setMatrixAt(f.i * 2, Z); flyWing.setMatrixAt(f.i * 2 + 1, Z); continue; }
-      f.a += (Math.sin(state.t * 0.9 + f.ph) * 1.6) * dt;
-      f.x += Math.sin(f.a) * dt * 0.9; f.z += Math.cos(f.a) * dt * 0.9;
-      const dx = f.hx - f.x, dz = f.hz - f.z; if (Math.hypot(dx, dz) > 3) f.a = Math.atan2(dx, dz);
-      f.y = f.hy + 0.7 + Math.sin(state.t * 2.1 + f.ph) * 0.35;
-      const flap = Math.sin(state.t * 22 + f.ph) * 1.1;
-      for (const s of [1, -1]) {
-        M.makeRotationY(f.a).setPosition(f.x, f.y, f.z).multiply(R.makeRotationZ(s * (0.4 + flap * 0.5))).multiply(S.makeTranslation(0.09 * s, 0, 0)).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
-        flyWing.setMatrixAt(f.i * 2 + (s > 0 ? 0 : 1), M);
-      }
-    }
-    flyWing.instanceMatrix.needsUpdate = true;
-    if (flyWing.instanceColor) flyWing.instanceColor.needsUpdate = true;
+    // The insects.
+    if (!insects) insects = createInsects({ scene, world, WL, groundY, grassy, fires });
+    insects.update(dt, { P, day, under, rain });
 
     // Fireflies (night, near grass).
     const fp = fireflies.geometry.attributes.position, fph = fireflies.geometry.attributes.phase, fsz = fireflies.geometry.attributes.size;
@@ -498,5 +481,5 @@ export function createScenery({ scene, world, H, WL, isSolid, isAir, groundY, li
     mesh.castShadow = true; mesh.receiveShadow = true;
     scene.add(mesh);
   }
-  return { update, decorateCity, stats };
+  return { update, decorateCity, stats, get insects() { return insects; } };
 }
