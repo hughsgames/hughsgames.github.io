@@ -76,6 +76,12 @@ const PLANS = {
   florence: { style: 'renaissance', walls: true, monuments: [{ kind: 'dome', u: 0, v: 0, w: 90, h: 228, name: 'Florence Cathedral' }] },
   athens: { style: 'greek', walls: true, monuments: [{ kind: 'acropolis', u: 0, v: -500, w: 540, d: 312, h: 120, name: 'The Acropolis' }] },
   olympia: { style: 'greek', walls: false, monuments: [{ kind: 'greekTemple', u: 0, v: 0, w: 56, d: 128, h: 40, name: 'Temple of Zeus' }] },
+  // Delphi: the Temple of Apollo where the Pythia gave her prophecies, the theatre above it, and the round tholos below.
+  delphi: { style: 'greek', walls: false, monuments: [
+    { kind: 'greekTemple', u: 0, v: 0, w: 48, d: 120, h: 34, name: 'Temple of Apollo' },
+    { kind: 'theatre', u: 0, v: -230, r: 110, h: 28, name: 'The Theatre of Delphi' },
+    { kind: 'tholos', u: 330, v: 230, w: 34, h: 24, name: 'The Tholos' },
+  ] },
   carthage: { style: 'punic', walls: true, monuments: [{ kind: 'harbour', u: 600, v: 600, r: 300, name: 'The Round Harbour' }] },
   jerusalem: { style: 'levant', walls: true, monuments: [{ kind: 'templeMount', u: 0, v: -200, w: 600, d: 900, h: 30, name: 'The Temple' }] },
   worldBank: { style: 'bank', walls: false, monuments: [{ kind: 'bank', u: 0, v: 0, w: 80, d: 60, h: 30, name: 'The World Bank' }] },
@@ -135,6 +141,7 @@ function monumentHalf(m) {
     case 'palace': return [m.w / 2, m.d / 2];
     case 'apadana': return [m.w / 2 + 60, m.w / 2 + 60];
     case 'gate': return [m.w / 2 + 10, 20];
+    case 'theatre': return [m.r + 20, m.r + 20];
     default: return [(m.w || 80) / 2 + 20, (m.d || m.w || 80) / 2 + 20];
   }
 }
@@ -379,6 +386,34 @@ const MONUMENT = {
     // The seats: rising from the podium wall round the arena to the top of the outer wall.
     const t = (k - kin) / (0.965 - kin), h = Math.round(10 + t * (m.h - 22));
     for (let y = gy; y < gy + h; y++) put(y, y === gy + h - 1 ? B.marble : (bay > 0.45 && bay < 0.55 && y < gy + h - 4 && y > gy + 1 && y < gy + 6) ? 0 : B.stoneBrick);
+    return true;
+  },
+  // A Greek theatre: rows of stone seats in a half circle rising up the hill, round a flat orchestra, with the stage
+  // building (the skene) across the open side.
+  theatre(m, du, dv, gy, put) {
+    const r = Math.hypot(du, dv), orch = m.r * 0.28;
+    if (r > m.r) return true;
+    put(gy - 1, B.limestone);
+    if (dv > 0) {
+      if (dv > orch * 0.5 && dv < orch * 0.5 + 10 && Math.abs(du) < m.r * 0.6) for (let y = gy; y < gy + 14; y++) put(y, y === gy + 13 ? B.terracotta : (Math.abs(du) % 24 < 6 && y < gy + 9 && y > gy) ? 0 : B.marble);
+      return true;
+    }
+    if (r < orch) { put(gy - 1, (Math.floor(r / 4) % 2) ? B.limestone : B.marble); return true; }
+    const row = Math.floor((r - orch) / 3), h = Math.min(m.h, row * 2 + 1);
+    const aisle = Math.abs(((Math.atan2(du, -dv) * 180 / Math.PI) % 30 + 30) % 30 - 15) < 1.2;
+    for (let y = gy; y < gy + h; y++) put(y, aisle && y >= gy + h - 1 ? B.stoneBrick : B.limestone);
+    return true;
+  },
+  // A tholos: a round temple, a ring of columns round a round room, under a cone of a roof.
+  tholos(m, du, dv, gy, put) {
+    const r = Math.hypot(du, dv), R = m.w / 2;
+    if (r > R + 6) { put(gy - 1, B.limestone); return true; }
+    let y = gy; for (let s = 0; s < 3; s++) if (r < R + 6 - s * 2) put(y++, B.marble);
+    const colH = m.h - 8;
+    const ang = Math.atan2(du, dv), colHere = r > R - 3 && r < R && (((ang / (Math.PI * 2)) * 20 % 1) + 1) % 1 < 0.35;
+    const wall = r > R * 0.55 && r < R * 0.55 + 2.5 && !(dv > 0 && Math.abs(du) < 3);
+    for (let yy = y; yy < y + colH; yy++) put(yy, colHere || wall ? B.marble : 0);
+    if (r < R) { const top = y + colH + Math.round((R - r) * 0.35) + 1; for (let yy = y + colH; yy < top; yy++) put(yy, yy === top - 1 ? B.terracotta : B.marble); }
     return true;
   },
   greekTemple(m, du, dv, gy, put, S) {

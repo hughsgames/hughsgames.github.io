@@ -11,6 +11,7 @@ import { ROLES, REFUGEE_NAMES, WHY, LOOKS as REFUGEE_LOOKS } from './village.js'
 import { createScenery } from './scenery.js';
 import { createShips, SHIP_TYPES } from './ships.js';
 import { WILD, buildWild, GROUP, LAND, wildHere, HABIT } from './animals.js';
+import { buildMC } from './mcmobs.js';
 import { createEvents, ARMIES, FLEETS_OF } from './events.js';
 import { PARTS as BODY, JOINTS, isUpper, dress, JOBS, pose, boxModel, toolGeometry, useToolModels, LOADS, PROPS, PROP_DIST } from './people.js';
 import { paintItem, extrude, toolInHand, PEOPLE_TOOL, TOOL_ITEMS, GRIP as ICON_GRIP, pixelSize, isLongTool } from './icons.js';
@@ -27,7 +28,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '6 Dec 2026 · Polis World 2 (test 12)';
+const BUILD = '11 Dec 2026 · Polis World 2 (test 13)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -672,6 +673,11 @@ function finishBreak(j) {
   if (j.b === 50) drops.push(['wheatSeeds', 1 + (Math.random() < 0.5 ? 1 : 0)]);
   if (j.b === 30 && Math.random() < 0.3) drops.push(['wheatSeeds', 1]);
   if (j.b >= 67 && j.b <= 69 && Math.random() < 0.4) drops.push(['murex', 1]);   // sea snails live on the reef
+  // Digging the earth of China now and then turns up an oracle bone, as farmers at Anyang did in 1899.
+  if (j.gets && /^(Dirt|Grass|Coarse Dirt|Packed Earth|Clay)$/.test(info.name) && world.landAt?.(j.x, j.z) === 'china' && Math.random() < 0.04) {
+    drops.push(['oracleBone', 1]);
+    if (!G.talked.has('_oracle')) { G.talked.add('_oracle'); message('You dug up an oracle bone! Hold it and press X to read it, like a Shang priest.'); }
+  }
   if (j.b === 8) { if (Math.random() < 0.1) drops.push(['apple', 1]); if (Math.random() < 0.12) drops.push(['stick', 1]); }
   else if (info.cut && info.shape === 'cube' && Math.random() < 0.12) drops.push(['stick', 1]);
   for (const [id, n] of drops) dropItem(id, n, j.x + 0.5, j.y + 0.5, j.z + 0.5);
@@ -833,6 +839,7 @@ function useOrPlace(sx, sy) {
   if (t && STATION_OF_BLOCK[t.b]) { openStation(STATION_OF_BLOCK[t.b]); return; }
   if (t && t.b === B2.automaton) { openAutomaton(t.x, t.y, t.z); return; }
   if (heldItem()?.id === 'bow') { shootArrow(); return; }
+  if (heldItem() && ITEM[heldItem().id].oracle) { readOracleBone(); return; }
   if (t && (t.b === 37 || t.b === 38)) { sleep(); return; }
   if (t && t.b === 58) { const s = heldItem(); if (s && ITEM[s.id].cooked) { cook(s.id); return; } }
   const s = heldItem();
@@ -1256,7 +1263,9 @@ Object.assign(SPECIES, WILD);   // tigers, elephants, parrots, turtles… (anima
 // Every animal, wild or kept, is built the same way now: out of boxes in animals.js, with its own
 // horns, ears, fleece or feathers. (Sheep, cows, pigs, chickens, goats and camels used to be plain
 // blocks with two dots for eyes.)
-function makeAnimal(kind) { const a = buildWild(kind); a.g.scale.setScalar(U); return a; }
+// December 2026: animals are built the Minecraft way (mcmobs.js): plain boxes wearing pixel pictures. The old
+// vertex-coloured models in animals.js are kept for anything without one.
+function makeAnimal(kind) { const a = buildMC(kind) || buildWild(kind); a.g.scale.setScalar(U); return a; }
 function addMob(kind, x, z, young = false) {
   const { g, legs, wings, head, body, tail, autoHead, legH } = makeAnimal(kind);
   const y = world.groundY(Math.floor(x), Math.floor(z));
@@ -1291,7 +1300,7 @@ function updateHerds(dt) {
   herdT -= dt;
   if (herdT > 0) return;
   herdT = 3;
-  for (let i = mobs.length - 1; i >= 0; i--) { const m = mobs[i]; if (!isKept(m) && !m.tame && Math.hypot(m.x - P.x, m.z - P.z) > 90 * U) { entityGroup.remove(m.g); mobs.splice(i, 1); } }
+  for (let i = mobs.length - 1; i >= 0; i--) { const m = mobs[i]; if (!isKept(m) && !m.tame && !m.guard && Math.hypot(m.x - P.x, m.z - P.z) > 90 * U) { entityGroup.remove(m.g); mobs.splice(i, 1); } }
   breed();
   if (mobs.filter((m) => !isKept(m) && !m.tame).length >= 22) return;
   const a = Math.random() * Math.PI * 2, d = (28 + Math.random() * 30) * U;
@@ -1443,7 +1452,8 @@ function updateRide(dt, fwd, side) {
     // A turtle is quick once it's in the sea; the land animals are quick on the ground they suit.
     const afloat = r.water && world.hasWater(Math.floor(m.x), Math.floor(m.z));
     const pace = afloat || r.fastOn.includes(under) ? r.fast : r.speed;
-    const step = pace * (sprint ? 1.25 : 1) * (m.chariot ? 1.4 : 1) * amt * dt;   // (a chariot: faster on the flat)
+    const saddled = SADDLES.some((id) => inv.count(id));   // carrying a saddle: every ride is quicker
+    const step = pace * (sprint ? 1.25 : 1) * (m.chariot ? 1.4 : 1) * (saddled ? 1.25 : 1) * amt * dt;   // (a chariot: faster on the flat)
     const nx = m.x + vx * step, nz = m.z + vz * step;
     const g = world.groundY(Math.floor(nx), Math.floor(nz), Math.floor(m.y + r.step));
     const wet = world.hasWater(Math.floor(nx), Math.floor(nz)) && g < WL - 0.5;
@@ -1596,6 +1606,7 @@ function updateMobs(dt) {
   const coaxing = !!(held && TREATS.includes(held.id));
   for (const m of mobs) {
     if (m.dead || m.ridden) { m.hdSync = true; continue; }   // the one you're riding is moved by updateRide
+    if (m.guard) { guardFly(m, dt); continue; }   // Atlantis's griffons fly their own rounds
     if (m.hdSync || m.fly) { m.hd = m.g.rotation.y; m.hdSync = false; }
     const sp0 = SPECIES[m.kind], dP = Math.hypot(m.x - P.x, m.z - P.z);
     // Decide four times a second; movement and obstacle checks still run every frame.
@@ -1662,7 +1673,8 @@ function updateMobs(dt) {
     if (!(m.flee > 0)) { m.alarmed = false; m.calmRun = false; }
     let moving = false;
     const dx = m.tx - m.x, dz = m.tz - m.z, dist = Math.hypot(dx, dz);
-    const fast = !m.calmRun && (m.angry > 0 || m.flee > 0 || m.toSea || m.hunting || m.escapeFrom);
+    if (m.rush > 0) m.rush -= dt;
+    const fast = !m.calmRun && (m.angry > 0 || m.flee > 0 || m.toSea || m.hunting || m.escapeFrom || m.rush > 0);
     if (m.wait > 0) { m.wait -= dt; m.v = Math.max(0, m.v - dt * 6 * U); }
     else if (dist < 0.25) {
       m.v = Math.max(0, m.v - dt * 6 * U);
@@ -1718,12 +1730,13 @@ function updateMobs(dt) {
     m.y = m.y < floor ? Math.min(floor, m.y + dt * 6 * U) : Math.max(floor, m.y - dt * 10 * U);
     const lie = habits(m, sp0, dt, moving);
     animateBody(m, sp0, dt, lie, dP);
+    doTrick(m, sp0, dt, dP, lie);
     if (m.young) { m.age += dt; const k = Math.min(m.age / 300, 1); m.g.scale.setScalar((0.55 + 0.45 * k) * U); if (k >= 1) m.young = false; }
   }
   for (let i = mobs.length-1; i >= 0; i--) if (mobs[i].dead && !mobs[i].g.parent) mobs.splice(i,1);
 }
 // How close you can come before a shy animal bolts (metres). Anything else that runs from danger just walks away.
-const SHY = { deer: 9, gazelle: 10, ibex: 8, mouflon: 8, ostrich: 9, cheetah: 8, fox: 7, jackal: 7, peacock: 5, coati: 5, armadillo: 4, monkey: 6, gibbon: 6, iguana: 4, tapir: 5, redPanda: 5 };
+const SHY = { deer: 9, gazelle: 10, ibex: 8, mouflon: 8, ostrich: 9, cheetah: 8, fox: 7, jackal: 7, peacock: 5, coati: 5, monkey: 6, gibbon: 6, iguana: 4, tapir: 5, redPanda: 5 };
 // The order an animal's feet come down in, as a fraction of a stride, for legs in the order animals.js builds them
 // (left hind, right hind, left fore, right fore): a four-beat walk, a trot in diagonal pairs, and a gallop.
 const GAIT = { walk: [0, 0.5, 0.25, 0.75], trot: [0, 0.5, 0.5, 0], gallop: [0.55, 0.68, 0, 0.12] };
@@ -1771,6 +1784,158 @@ function animateBody(m, sp0, dt, lie, dP) {
     m.tail.rotation.x += (wantX - m.tail.rotation.x) * Math.min(dt * 5, 1);
   }
   m.g.position.set(m.x, m.y + bob * U - (m.lieK || 0) * size * 0.42 * U, m.z);
+}
+// ---------- each animal's own trick (December 2026) ----------
+// Every kind of animal has one thing it does that no other does: a horse rears, a wolf howls at night, a peacock fans
+// its tail when you come near, an armadillo rolls into a ball and sheds a scute, a monkey snatches your food. Each
+// trick has a pose (how its body moves while it lasts), what starts it, and what happens (a call, a drop, a message).
+// The first time you see one, a line tells you about it.
+const night = () => { const h = (G.clock % 1440) / 60; return h < 5 || h > 20; };
+const morning = () => { const h = (G.clock % 1440) / 60; return h > 5 && h < 9; };
+const sizeOf = (sp0) => (sp0.size ? sp0.size[1] : 0.7) * U;
+/// Tip an animal back onto its hind feet (they stay where they are on the ground).
+function onHindLegs(m, a) {
+  const L = (SPECIES[m.kind].size?.[2] || 1) * U * 0.42, dz = -L * Math.cos(a) + L, dy = -L * Math.sin(a);
+  m.g.rotation.x = a;
+  m.g.position.x -= Math.sin(m.hd) * dz; m.g.position.z -= Math.cos(m.hd) * dz; m.g.position.y += dy;
+}
+const POSE = {
+  rear: (m, k, t) => { onHindLegs(m, -0.6 * k); m.legs.slice(2).forEach((l) => { l.rotation.x = -1.1 * k + Math.sin(t * 14) * 0.35 * k; }); },
+  stand: (m, k) => { onHindLegs(m, -1.15 * k); m.legs.slice(2).forEach((l) => { l.rotation.x = -0.6 * k; }); },
+  hop: (m, k, t) => { m.g.position.y += Math.abs(Math.sin(t * Math.PI * 2.2)) * sizeOf(SPECIES[m.kind]) * 0.9 * k; m.legs.forEach((l) => { l.rotation.x *= 1 - k; }); },
+  ball: (m, k) => { if (m.body) m.body.scale.set(1, 1 - 0.25 * k, 1 - 0.45 * k); for (const p of [m.head, m.tail, ...m.legs]) if (p) p.scale.setScalar(Math.max(0.01, 1 - k)); m.g.position.y -= k * 0.06 * U; },
+  headUp: (m, k) => { if (m.head) m.head.rotation.x = -0.95 * k; },
+  headDown: (m, k) => { if (m.head) m.head.rotation.x = 1.0 * k; },
+  peck: (m, k, t) => { if (m.head) m.head.rotation.x = (0.6 + Math.sin(t * 16) * 0.5) * k; },
+  bob: (m, k, t) => { if (m.head) m.head.rotation.x = Math.sin(t * 12) * 0.5 * k; m.g.position.y += Math.abs(Math.sin(t * 6)) * 0.05 * U * k; },
+  tailUp: (m, k) => { if (m.tail) m.tail.rotation.x = -1.35 * k; },
+  fan: (m, k) => { if (m.tail) { m.tail.rotation.x = -1.45 * k; m.tail.scale.set(1 + 2.4 * k, 1 + 1.5 * k, 1); } },
+  oneLeg: (m, k) => { if (m.legs[1]) m.legs[1].rotation.x = 1.7 * k; },
+  hood: (m, k) => { if (m.head) { m.head.scale.x = 1 + 0.9 * k; m.head.rotation.x = -0.3 * k; } m.g.position.y += 0.1 * U * k; },
+  shake: (m, k, t) => { m.g.rotation.z = Math.sin(t * 38) * 0.16 * k; },
+  roll: (m, k) => { m.g.rotation.z = 1.5 * k; },
+  spin: (m, k, t) => { m.g.rotation.y = m.hd + t * 5 * k; m.g.position.y += Math.abs(Math.sin(t * 5)) * 0.25 * U * k; m.wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * (0.9 + Math.sin(t * 9) * 0.3) * k; }); },
+  wingsOut: (m, k, t) => { m.wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * (1.0 + Math.sin(t * 8) * 0.25) * k; }); if (m.head) m.head.rotation.x = -0.5 * k; },
+  crouch: (m, k) => { m.g.position.y -= sizeOf(SPECIES[m.kind]) * 0.18 * k; if (m.head) m.head.rotation.x = 0.25 * k; if (m.tail) m.tail.rotation.y = Math.sin(performance.now() / 120) * 0.3 * k; },
+  yawn: (m, k) => { if (m.head) m.head.rotation.x = -0.75 * k; },
+  kneel: (m, k) => { m.g.position.y -= sizeOf(SPECIES[m.kind]) * 0.42 * k; m.legs.forEach((l, i) => { l.rotation.x = (i < 2 ? 1.4 : -1.4) * k; }); },
+  upend: (m, k) => { m.g.rotation.x = 1.3 * k; if (m.tail) m.tail.rotation.x = -0.6 * k; },
+  pounce: (m, k, t, tr) => { const p = Math.min(1, t / tr.dur); m.g.position.y += Math.sin(Math.PI * p) * sizeOf(SPECIES[m.kind]) * 1.6; m.g.rotation.x = (p - 0.5) * 1.4; },
+  stamp: (m, k, t) => { if (m.legs[2]) m.legs[2].rotation.x = -Math.abs(Math.sin(t * 7)) * 0.9 * k; if (m.tail) m.tail.rotation.x = -1.3 * k; },
+  paw: (m, k, t) => { if (m.legs[3]) m.legs[3].rotation.x = Math.sin(t * 9) * 0.8 * k; if (m.head) m.head.rotation.x = 0.4 * k; },
+  tailWrap: (m, k) => { if (m.tail) m.tail.rotation.y = 1.5 * k; },
+  sneeze: (m, k, t, tr) => { const p = t / tr.dur; if (m.head) m.head.rotation.x = p < 0.7 ? -0.5 * (p / 0.7) : 0.6; m.g.position.y += p > 0.7 && p < 0.85 ? 0.15 * U : 0; },
+  toss: (m, k, t) => { if (m.head) m.head.rotation.x = -Math.abs(Math.sin(t * 6)) * 0.9 * k; },
+  strike: (m, k, t) => { if (m.tail) m.tail.rotation.x = -0.6 * k - Math.max(0, Math.sin(t * 5)) * 0.6 * k; if (m.head) m.head.rotation.x = -0.2 * k; },
+};
+// [pose, seconds it lasts, how often (seconds, roughly), when (optional), what happens, the first-time line, call]
+// call: [start pitch, end pitch, seconds, waveform]
+const TRICKS = {
+  horse: { pose: 'rear', dur: 1.6, every: 40, near: 16, call: [520, 300, 0.7, 'sawtooth'], line: 'The horse rears up on its back legs and neighs! Horses rear when they are excited or startled.' },
+  llama: { pose: 'headUp', dur: 1, every: 18, when: (m, dP) => dP < 5, act: (m) => { spit(m); }, line: 'Ptoo! The llama spat at you! Llamas spit when they are annoyed — usually at other llamas.' },
+  camel: { pose: 'kneel', dur: 9, every: 70, call: [140, 90, 0.8, 'sawtooth'], line: 'The camel folds its legs and kneels down to rest. Camels kneel so people can climb on and load them.' },
+  cow: { pose: 'headUp', dur: 1.4, every: 35, call: [180, 140, 1.3, 'sawtooth'], line: 'Moooo! Cows call to each other, and every cow has its own voice.' },
+  sheep: { pose: 'hop', dur: 1.2, every: 30, when: (m) => m.young, call: [520, 480, 0.4, 'square'], line: 'The lamb skips and bounces! Young lambs leap about when they are happy.' },
+  pig: { pose: 'headDown', dur: 3, every: 45, act: (m) => { dirt(m); if (Math.random() < 0.35) dropItem('mushroom', 1, m.x, m.y + 0.3, m.z, 0.5); }, call: [240, 200, 0.3, 'square'], line: 'The pig snuffles in the earth with its snout — and sometimes digs up a mushroom!' },
+  chicken: { pose: 'peck', dur: 1.5, every: 90, act: (m) => { if (Math.random() < 0.5) dropItem('fowlEgg', 1, m.x, m.y + 0.2, m.z, 0.3); }, call: [700, 900, 0.25, 'square'], line: 'Bok bok bok! The chicken laid an egg.' },
+  duck: { pose: 'upend', dur: 2.5, every: 30, call: [420, 380, 0.25, 'sawtooth'], line: 'The duck tips up, tail in the air, to reach plants under the water. That is called dabbling.' },
+  goat: { pose: 'pounce', dur: 0.9, every: 25, call: [600, 520, 0.5, 'sawtooth'], line: 'The goat leaps high into the air! Goats can jump on to rocks taller than themselves.' },
+  deer: { pose: 'stamp', dur: 1.5, every: 30, when: (m, dP) => dP < 18, line: 'The deer stamps its foot and lifts its white tail: a warning to the rest of the herd that danger is near.' },
+  gazelle: { pose: 'hop', dur: 1.6, every: 28, line: 'The gazelle bounces straight up on stiff legs! It is called stotting: it shows a lion it is far too quick to be worth chasing.' },
+  ibex: { pose: 'pounce', dur: 1, every: 30, line: 'The ibex springs up the rocks. Ibex can climb cliffs so steep that almost nothing can follow them.' },
+  mouflon: { pose: 'rear', dur: 1.2, every: 40, act: (m) => setTimeout(() => sound.play('hit'), 900), line: 'Crack! Mouflon rams rear up and crash their curled horns together to decide who is strongest.' },
+  aurochs: { pose: 'paw', dur: 2, every: 35, when: (m, dP) => dP < 14, act: (m) => dirt(m), call: [110, 80, 0.8, 'sawtooth'], line: 'The aurochs paws the ground and snorts. That means: keep away!' },
+  yak: { pose: 'shake', dur: 1.2, every: 40, act: (m) => dirt(m), line: 'The yak shakes its long shaggy coat. Its hair is so thick that snow sits on its back without melting.' },
+  waterBuffalo: { pose: 'kneel', dur: 8, every: 60, act: (m) => dirt(m), line: 'The water buffalo lies down to wallow. Mud keeps it cool and keeps the flies off.' },
+  rhino: { pose: 'paw', dur: 0.8, every: 45, when: (m, dP) => dP < 12, act: (m) => { const a = Math.atan2(P.x - m.x, P.z - m.z); m.tx = P.x - Math.sin(a) * 4; m.tz = P.z - Math.cos(a) * 4; m.wait = 0; m.rush = 1.6; }, call: [120, 90, 0.5, 'sawtooth'], line: 'The rhino charges — and stops short! Rhinos make mock charges to scare you off. Better step back.' },
+  elephant: { pose: 'headUp', dur: 2, every: 40, act: (m) => spray(m), call: [300, 620, 1.1, 'sawtooth'], line: 'The elephant lifts its trunk and trumpets, and sprays water over its back to keep cool.' },
+  hippo: { pose: 'yawn', dur: 2.5, every: 40, line: 'The hippo opens its huge mouth wide. It is not tired: a hippo "yawns" to show off its tusks.' },
+  tapir: { pose: 'headUp', dur: 1.2, every: 40, call: [1400, 1800, 0.4, 'sine'], line: 'Wheeee! Tapirs whistle to talk to each other through the thick jungle.' },
+  boar: { pose: 'roll', dur: 2.5, every: 60, act: (m) => dirt(m), line: 'The boar rolls in the mud. A coat of mud keeps it cool and keeps off insects.' },
+  crocodile: { pose: 'yawn', dur: 8, every: 50, line: 'The crocodile lies with its mouth wide open. Crocodiles do this to cool down, because they cannot sweat.' },
+  lion: { pose: 'headUp', dur: 2, every: 45, act: (m) => { m.g.rotation.z = 0; }, call: [160, 70, 1.6, 'sawtooth'], line: 'ROAR! A lion\'s roar can be heard 8 kilometres away. It tells other lions: this land is mine.' },
+  tiger: { pose: 'crouch', dur: 6, every: 30, when: (m, dP) => dP > 7 && dP < 18, line: 'The tiger crouches low, creeping forward with its tail twitching. Tigers stalk their prey before they pounce.' },
+  jaguar: { pose: 'crouch', dur: 3, every: 40, act: (m) => toWater(m), line: 'Jaguars love water! They swim well, and catch fish, turtles and even caimans in the rivers.' },
+  leopard: { pose: 'pounce', dur: 1.1, every: 35, line: 'The leopard springs! Leopards are strong enough to carry their food up into the trees.' },
+  snowLeopard: { pose: 'tailWrap', dur: 8, every: 40, line: 'The snow leopard wraps its long furry tail round itself like a scarf to keep warm.' },
+  cheetah: { pose: 'crouch', dur: 0.6, every: 35, act: (m) => { m.tx = m.x + Math.sin(m.hd) * 40; m.tz = m.z + Math.cos(m.hd) * 40; m.wait = 0; m.rush = 2.5; }, line: 'Whoosh! The cheetah sprints. It is the fastest animal on land — but it can only keep it up for a few seconds.' },
+  lynx: { pose: 'pounce', dur: 0.9, every: 30, line: 'The lynx pounces on something in the grass. Its big furry paws work like snowshoes.' },
+  wolf: { pose: 'headUp', dur: 3, every: 30, when: () => night(), act: (m) => { for (const o of mobs) if (o !== m && o.kind === 'wolf' && !o.dead && Math.hypot(o.x - m.x, o.z - m.z) < 30) startTrick(o, true); }, call: [380, 620, 2.2, 'sine'], line: 'Awoooo! Wolves howl at night to call their pack together — and the whole pack joins in.' },
+  hyena: { pose: 'bob', dur: 1.5, every: 30, when: () => night(), call: [900, 500, 0.6, 'square'], line: 'Hee-hee-hee! The hyena\'s "laugh" is how it tells the others it is excited, or nervous.' },
+  jackal: { pose: 'headUp', dur: 1.5, every: 40, when: () => night() || morning(), call: [700, 1100, 0.8, 'sine'], line: 'Yip yip yip! Jackals call out at dusk and dawn. Egyptians linked them with Anubis, god of the tombs.' },
+  fox: { pose: 'pounce', dur: 1, every: 25, line: 'The fox leaps up high and dives nose-first! Foxes pounce like this to catch mice hiding under the grass or snow.' },
+  bear: { pose: 'stand', dur: 2.2, every: 40, when: (m, dP) => dP < 16, call: [130, 90, 1, 'sawtooth'], line: 'The bear stands up on its back legs to get a better look (and smell) of you.' },
+  panda: { pose: 'sneeze', dur: 1.4, every: 50, act: (m) => setTimeout(() => sound.play('call', [900, 300, 0.25, 'square']), 900), line: 'Achoo! The panda sneezed.' },
+  redPanda: { pose: 'stand', dur: 2, every: 25, when: (m, dP) => dP < 9, line: 'The red panda stands up on its back legs with its paws out, to look bigger and scarier. (It isn\'t very scary.)' },
+  coati: { pose: 'tailUp', dur: 6, every: 15, line: 'Coatis walk with their striped tails straight up in the air, so the group can see each other in the tall grass.' },
+  armadillo: { pose: 'ball', dur: 5, every: 8, when: (m, dP) => dP < 4.5, act: (m) => { if (Math.random() < 0.25) dropItem('armadilloScute', 1, m.x, m.y + 0.2, m.z, 0.4); }, line: 'The armadillo rolls up into a ball of armour! Sometimes it sheds a scute — pick it up: six make a suit of armour.' },
+  pangolin: { pose: 'ball', dur: 5, every: 8, when: (m, dP) => dP < 4.5, act: (m) => { if (Math.random() < 0.25) dropItem('pangolinScute', 1, m.x, m.y + 0.2, m.z, 0.4); }, line: 'The pangolin curls into a tight ball of scales that not even a lion can open. It dropped a scale!' },
+  monkey: { pose: 'bob', dur: 1, every: 12, when: (m, dP) => dP < 3 && heldItem() && ITEM[heldItem().id].food, act: (m) => steal(m), call: [900, 1200, 0.3, 'square'], line: 'Hey! The macaque snatched your food and ran off! Temple monkeys are famous thieves.' },
+  gibbon: { pose: 'hop', dur: 3, every: 40, when: () => morning(), call: [600, 1300, 1.2, 'sine'], line: 'Whoop whoop! Gibbon families sing together every morning, so loudly you can hear them a kilometre away.' },
+  iguana: { pose: 'bob', dur: 2, every: 20, line: 'The iguana bobs its head up and down. That is how iguanas say "this is my spot".' },
+  cobra: { pose: 'hood', dur: 4, every: 10, when: (m, dP) => dP < 6, call: [3000, 2000, 0.6, 'noise'], line: 'Hssss! The cobra rears up and spreads its hood. Back away slowly!' },
+  scorpion: { pose: 'strike', dur: 2.5, every: 12, when: (m, dP) => dP < 5, line: 'The scorpion raises its stinging tail over its back. A warning!' },
+  turtle: { pose: 'headDown', dur: 4, every: 120, when: (m) => !m.inSea, act: (m) => dirt(m, 4), line: 'The sea turtle digs a hole in the sand with its flippers to lay its eggs. The babies hatch in about two months and run for the sea.' },
+  parrot: { pose: 'bob', dur: 1.6, every: 20, when: (m, dP) => dP < 10, act: (m) => mimic(m), line: null },
+  toucan: { pose: 'toss', dur: 1.5, every: 30, line: 'The toucan tosses a berry up with its huge beak and catches it in its throat.' },
+  peacock: { pose: 'fan', dur: 6, every: 25, when: (m, dP) => dP < 12, call: [800, 1200, 0.6, 'sawtooth'], line: 'The peacock spreads its tail into a great fan of eyes and shakes it, to show off!' },
+  ostrich: { pose: 'headDown', dur: 3, every: 40, line: 'People say ostriches bury their heads in the sand, but they don\'t: they are turning their eggs in a nest dug in the ground.' },
+  flamingo: { pose: 'oneLeg', dur: 12, every: 20, line: 'The flamingo stands on one leg. That keeps the other leg warm, tucked up under its feathers.' },
+  ibis: { pose: 'peck', dur: 3, every: 20, line: 'The ibis probes the mud with its long curved beak, feeling for worms and snails.' },
+  crane: { pose: 'spin', dur: 3, every: 35, act: (m) => { for (const o of mobs) if (o !== m && o.kind === 'crane' && !o.dead && Math.hypot(o.x - m.x, o.z - m.z) < 16) startTrick(o, true); }, call: [500, 700, 0.6, 'sawtooth'], line: 'The cranes are dancing! They bow, leap and spread their wings to each other.' },
+  pelican: { pose: 'headDown', dur: 1.5, every: 30, line: 'The pelican scoops with its stretchy pouch. It can hold three times as much as its stomach!' },
+  griffon: { pose: 'wingsOut', dur: 2, every: 30, call: [1200, 600, 0.9, 'sawtooth'], line: 'The griffon spreads its great eagle wings and screeches.' },
+};
+function startTrick(m, quick) {
+  const tr = TRICKS[m.kind];
+  m.trick = { t: 0, dur: tr.dur };
+  m.trickNext = tr.every * (0.6 + Math.random() * 0.8);
+  if (!quick) m.trickNext += 0;
+  const dP = Math.hypot(m.x - P.x, m.z - P.z);
+  if (dP < 28 && tr.call) sound.play('call', tr.call);
+  tr.act?.(m);
+  if (tr.line && dP < 14 && !G.talked.has('trick:' + m.kind)) { G.talked.add('trick:' + m.kind); message(tr.line); }
+}
+function doTrick(m, sp0, dt, dP, lie) {
+  const tr = TRICKS[m.kind];
+  if (!tr || m.tame && m.follow || m.guard) return;
+  m.trickNext ??= Math.random() * tr.every;
+  if (m.trick) {
+    m.trick.t += dt;
+    const t = m.trick.t, k = Math.min(1, t / 0.25, (m.trick.dur - t) / 0.25);
+    if (t >= m.trick.dur) { m.trick = null; m.g.rotation.x = 0; m.g.rotation.z = 0; if (m.tail) m.tail.scale.set(1, 1, 1); if (m.head) m.head.scale.set(1, 1, 1); if (m.body) m.body.scale.set(1, 1, 1); for (const p of m.legs) p.scale.set(1, 1, 1); return; }
+    if (tr.pose === 'kneel' || tr.pose === 'ball' || tr.pose === 'yawn' || tr.pose === 'oneLeg' || tr.pose === 'tailWrap' || tr.pose === 'roll' || tr.pose === 'upend' || tr.pose === 'stand' || tr.pose === 'hood') { m.wait = Math.max(m.wait, 0.3); }
+    POSE[tr.pose](m, Math.max(0, k), t, m.trick);
+    return;
+  }
+  if (lie || m.flee > 0 || m.angry > 0 || m.hunting || m.fly) return;
+  m.trickNext -= dt;
+  if (m.trickNext > 0) return;
+  if (tr.near && dP > tr.near) { m.trickNext = 3; return; }
+  if (tr.when && !tr.when(m, dP)) { m.trickNext = 2 + Math.random() * 3; return; }
+  startTrick(m);
+}
+// The things tricks do.
+function dirt(m, n = 2) { for (let i = 0; i < n; i++) burst(m.x + Math.sin(m.hd) * 0.5 * U, m.y + 0.1 * U, m.z + Math.cos(m.hd) * 0.5 * U, BLOCKS[2].side); }
+function spray(m) { for (let i = 0; i < 3; i++) setTimeout(() => burst(m.x, m.y + sizeOf(SPECIES[m.kind]) * 1.6, m.z, BLOCKS[40].side), 300 + i * 250); }
+function spit(m) { const n = 5; for (let i = 0; i < n; i++) setTimeout(() => burst(m.x + (P.x - m.x) * i / n, m.y + 1.6 * U, m.z + (P.z - m.z) * i / n, BLOCKS[40].side), i * 60); sound.play('splash'); }
+function toWater(m) {
+  for (let r = 2; r < 14; r += 2) for (let a = 0; a < 6.28; a += 0.8) {
+    const x = Math.floor(m.x + Math.sin(a) * r), z = Math.floor(m.z + Math.cos(a) * r);
+    if (world.hasWater(x, z)) { m.tx = x + 0.5; m.tz = z + 0.5; m.wait = 0; return; }
+  }
+}
+function steal(m) {
+  const s = heldItem(); if (!s) return;
+  const id = s.id; inv.remove(id, 1); refreshHotbar(); scheduleSave();
+  m.flee = 5; m.alarmed = true;
+  setTimeout(() => { if (!m.dead) { dropItem(id, 1, m.x, m.y + 0.4, m.z, 0.5); if (Math.hypot(m.x - P.x, m.z - P.z) < 20) message(`The macaque dropped your ${ITEM[id].name.toLowerCase()}. Go and get it back!`); } }, 6000);
+}
+function mimic(m) {
+  const name = (localStorage.getItem(NAME_KEY) || '').trim();
+  const words = ['Hello!', 'Pretty bird!', 'Who\'s there?', 'Squawk! Polis!', 'Want a cracker?', ...(name ? [`Hello ${name}!`, `${name}! ${name}!`] : [])];
+  if (Math.hypot(m.x - P.x, m.z - P.z) < 12) message(`The parrot says: "${words[Math.floor(Math.random() * words.length)]}" ${G.talked.has('trick:parrot') ? '' : '(Parrots copy sounds they hear — Roman parrots were taught to say "Hail, Caesar!")'}`);
+  G.talked.add('trick:parrot'); sound.play('call', [1100, 1500, 0.3, 'square']);
 }
 /// What an animal does with its time when nothing is bothering it (animals.js HABIT): grazing animals put their heads
 /// down to eat, birds peck, pigs root about, parrots take off and fly a loop now and then, turtles head for the water
@@ -1933,6 +2098,7 @@ function hitMob(m) {
 function mobDies(m) {
   if (m.dead) return;
   m.dead = true;
+  griffonFell(m);
   const g = m.g, t0 = performance.now();
   const fall = () => { const k = Math.min((performance.now() - t0) / 350, 1); g.rotation.z = k * Math.PI / 2; if (k < 1) requestAnimationFrame(fall); else setTimeout(() => entityGroup.remove(g), 700); };
   fall();
@@ -2046,6 +2212,59 @@ function guardNests(dt) {
     }
     return;
   }
+}
+// ---------- the griffons of Atlantis ----------
+// Three griffons circle high over the sea where Atlantis sank. Sail or swim near and they dive at you, again and again.
+// Beat all three and they leave you alone for a while.
+let atlT = 0, atlBeaten = -1e9;
+function guardAtlantis(dt) {
+  atlT -= dt; if (atlT > 0) return; atlT = 1;
+  const at = MAPS[world.mapId].atlantis; if (!at) return;
+  const cx = at[0] / HPB, cz = at[1] / HPB, d = Math.hypot(P.x - cx, P.z - cz);
+  const guards = mobs.filter((m) => m.guard && !m.dead);
+  if (d > 700) { for (const m of guards) { m.dead = true; entityGroup.remove(m.g); } return; }
+  if (guards.length || performance.now() - atlBeaten < 600000 || d > 520) return;
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI * 2 / 3, r = 90 + i * 25;
+    const m = addMob('griffon', cx + Math.cos(a) * r, cz + Math.sin(a) * r);
+    m.guard = { cx, cz, a, r, h: 26 + i * 6, vx: 0, vy: 0, vz: 0, cool: 2 + i * 1.5, t: 0 };
+    m.y = WL + m.guard.h; m.hp = 30;
+  }
+  if (!G.talked.has('_atlGriffons')) {
+    G.talked.add('_atlGriffons');
+    showCard('Griffons!', 'The guardians of Atlantis', 'Three griffons circle over the sea here. They guard the sunken city of Atlantis, and they dive at anyone who comes near.\n\nFight back (a bow is best), or dive deep under the water where they cannot follow.');
+  }
+}
+function guardFly(m, dt) {
+  const g = m.guard, sp0 = SPECIES[m.kind];
+  g.t += dt; g.cool = Math.max(0, g.cool - dt);
+  const near = Math.hypot(P.x - g.cx, P.z - g.cz) < g.r + 140, exposed = P.y > WL - 2.5 * U;   // deep under water you're safe
+  let tx, ty, tz, speed;
+  const other = mobs.some((o) => o !== m && o.guard && !o.dead && o.guard.diving);   // they take turns
+  if (near && exposed && g.cool <= 0 && (g.diving || !other)) { tx = P.x; ty = P.y + 1.1 * U; tz = P.z; speed = 15 * U; g.diving = true; }
+  else { g.a += dt * 0.3; tx = g.cx + Math.cos(g.a) * g.r; tz = g.cz + Math.sin(g.a) * g.r; ty = WL + g.h; speed = 9 * U; g.diving = false; }
+  const dx = tx - m.x, dy = ty - m.y, dz = tz - m.z, L = Math.hypot(dx, dy, dz) || 1, k = Math.min(1, dt * (g.diving ? 2.6 : 1.4));
+  g.vx += (dx / L * speed - g.vx) * k; g.vy += (dy / L * speed - g.vy) * k; g.vz += (dz / L * speed - g.vz) * k;
+  m.x += g.vx * dt; m.y += g.vy * dt; m.z += g.vz * dt;
+  const floor = Math.max(world.groundY(Math.floor(m.x), Math.floor(m.z)), WL) + 1;
+  if (m.y < floor) { m.y = floor; g.vy = Math.abs(g.vy); }
+  const hd = Math.atan2(g.vx, g.vz), turn = Math.atan2(Math.sin(hd - m.hd), Math.cos(hd - m.hd));
+  m.hd = hd; m.g.rotation.y = hd;
+  m.g.rotation.z += (-Math.max(-0.6, Math.min(0.6, turn / Math.max(dt, 1e-3) * 0.15)) - m.g.rotation.z) * Math.min(1, dt * 4);
+  m.g.rotation.x = Math.max(-0.5, Math.min(0.6, -Math.atan2(g.vy, Math.hypot(g.vx, g.vz)) * 0.7));
+  const flap = g.diving ? 0.25 : Math.sin(g.t * 7) * 0.9;
+  m.wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * flap; });
+  m.legs.forEach((l) => { l.rotation.x = 0.9; });
+  if (m.tail) m.tail.rotation.x = -0.4;
+  m.g.position.set(m.x, m.y, m.z);
+  // A strike: claws and beak, then up and away to come round again.
+  if (g.diving && Math.hypot(P.x - m.x, P.y + 1 * U - m.y, P.z - m.z) < 2.2 * U) {
+    hurt(2, m, 'griffon'); sound.play('hurt'); g.cool = 6 + Math.random() * 4; g.vy = 10 * U; g.diving = false;
+  }
+}
+function griffonFell(m) {
+  if (!m.guard) return;
+  if (!mobs.some((o) => o.guard && !o.dead && o !== m)) { atlBeaten = performance.now(); addStars(1, 'You beat the griffons of Atlantis!'); }
 }
 function spawnSwimmers(dt) {
   swimT -= dt;
@@ -3320,7 +3539,7 @@ function villageTalk(who, page) {
 // you hold your breath, and farm animals give wool, milk and eggs every morning).
 const KINGS = {
   rome: ['Augustus', 'First Emperor of Rome'], florence: ["Lorenzo de' Medici", 'Lord of Florence'], athens: ['Pericles', 'First Citizen of Athens'],
-  olympia: ['Theron', 'Chief Judge of the Games'], carthage: ['Hamilcar', 'Suffete of Carthage'], jerusalem: ['Solomon', 'King of Israel'],
+  olympia: ['Theron', 'Chief Judge of the Games'], delphi: ['The Pythia', 'Oracle of Apollo'], carthage: ['Hamilcar', 'Suffete of Carthage'], jerusalem: ['Solomon', 'King of Israel'],
   alexandria: ['Ptolemy', 'Pharaoh of Egypt'], giza: ['Khufu', 'Pharaoh of Egypt'], memphis: ['Ramesses', 'Pharaoh of Egypt'], thebes: ['Hatshepsut', 'Pharaoh of Egypt'],
   babylon: ['Nebuchadnezzar', 'King of Babylon'], persepolis: ['Darius', 'King of Kings'], mohenjoDaro: ['The Priest-King', 'Ruler of Mohenjo-daro'],
   forbiddenCity: ['The Yongle Emperor', 'Son of Heaven'], wei: ['Cao Cao', 'King of Wei'], shu: ['Liu Bei', 'Emperor of Shu'], wu: ['Sun Quan', 'Emperor of Wu'],
@@ -3399,7 +3618,22 @@ function kingTalk(who, page) {
     showDialogue(name, title, info ? `${info.life || ''} ${info.population ? `About ${info.population.toLocaleString('en')} people live here.` : ''}` : `This is ${place}, and it is mine.`, [['Do you have a task for me?', go('task')], bye]);
     return;
   }
+  // The Pythia, Apollo's priestess at Delphi, answers questions — in riddles, as she always did.
+  if (page === 'prophecy') {
+    const P2 = [
+      'When the wooden walls stand firm, the city will be saved. (She told Athens this when the Persians came. The Athenians decided the "wooden walls" meant their ships — and won the battle of Salamis!)',
+      'If you cross the great river, a great empire will fall. (King Croesus heard this, crossed the river to attack Persia… and the empire that fell was his own.)',
+      'Know yourself. (These words were carved over the door of the Temple of Apollo.)',
+      'Nothing too much. (Also carved at the temple: the Greeks thought too much of anything, even good things, brought trouble.)',
+      'Where the eagles of Zeus meet, there is the middle of the world. (Zeus let two eagles fly from the ends of the earth, and they met at Delphi. The Greeks called it the navel of the world: look for the stone called the omphalos.)',
+      'Seek the city beneath the waves, but beware the griffons that guard it. (Atlantis lies far out to sea, west of Greece — and griffons circle above it.)',
+    ];
+    const k = Math.floor(Math.random() * P2.length);
+    showDialogue(name, title, `The Pythia breathes in the sweet smoke, and speaks: "${P2[k]}"`, [['Ask again', go('prophecy')], bye]);
+    return;
+  }
   const hello = fav >= 3 ? `Welcome, my fellow ruler!` : fav ? `Welcome back, my friend.` : `Who comes before the ${/Pharaoh/.test(title) ? 'Pharaoh' : /Emperor|Son of Heaven/.test(title) ? 'Emperor' : 'throne'}?`;
+  if (id === 'delphi') { showDialogue(name, title, `${fav ? 'You return to Apollo\'s temple.' : 'Who comes to the oracle of Apollo?'} I am the Pythia. Ask, and the god will answer through me.`, [['What does the future hold?', go('prophecy')], ['Do you have a task for me?', go('task')], [`Tell me about ${place}`, go('about')], bye]); return; }
   showDialogue(name, title, `${hello} I am ${name}, ${title}.`, [['Do you have a task for me?', go('task')], [`Tell me about ${place}`, go('about')], bye]);
 }
 
@@ -3569,13 +3803,36 @@ let heldBase = null, heldAsked = null;
 // Hold the bow and click (or press X) to shoot an arrow where you're looking. Arrows fly in an arc and hurt animals.
 const arrows = [];
 const ARROW_GEO = new THREE.BoxGeometry(0.04, 0.04, 0.6), ARROW_MAT = new THREE.MeshLambertMaterial({ color: 0x8a6a3a });
+const SADDLES = ['saddle', 'leatherSaddle', 'silkSaddle', 'clothSaddle'];
+
+// ---------- oracle bones ----------
+// Hold an oracle bone and press X: you heat it, it cracks, and you read the answer in the cracks, the way the priests of
+// the Shang kings did. The answer points you towards a great city you haven't found yet.
+const ORACLE_ASKS = [
+  'Will it rain on the millet?', 'Will the hunt go well?', 'Should the king go to war in the spring?', 'Will the new city be lucky?',
+  'Will there be a good harvest?', 'Is the river god angry?', 'Will the king\'s journey be safe?', 'Will the baby be born strong?',
+];
+function readOracleBone() {
+  inv.remove('oracleBone', 1); refreshHotbar(); scheduleSave(); sound.play('chop');
+  const q = ORACLE_ASKS[Math.floor(Math.random() * ORACLE_ASKS.length)];
+  let best = null, bd = 1e18;
+  for (const [id, c] of Object.entries(G.cities || {})) { if (G.found.has(id)) continue; const d = Math.hypot(c.center[0] - P.x, c.center[1] - P.z); if (d < bd) { bd = d; best = c; } }
+  const dirs = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+  let ans = 'The cracks say: you have found every great city. The heavens are pleased with you!';
+  if (best) {
+    const a = Math.atan2(best.center[0] - P.x, -(best.center[1] - P.z)), dir = dirs[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
+    ans = `The cracks run ${dir}. "Go ${dir}, ${bd > 4000 ? 'a long way' : bd > 1200 ? 'a good way' : 'not far'}, and you will find ${best.name}."`;
+  }
+  showCard('The oracle bone cracks!', 'Reading the cracks, like a Shang priest', `You asked: "${q}"\n\n${ans}\n\nIn Shang China the priests carved the king's question on the bone, heated it until it cracked, and carved the answer beside the cracks. Over 150,000 oracle bones have been found, and they are the oldest Chinese writing.`);
+}
 function shootArrow() {
-  if (!inv.count('feather') && !inv.count('whiteFeather')) { message('You need feathers to make arrows: keep a feather in your things (chickens drop them).'); return; }
+  const quiver = inv.count('quiver') > 0;   // a quiver: arrows without feathers, and they fly further
+  if (!quiver && !inv.count('feather') && !inv.count('whiteFeather')) { message('You need feathers to make arrows: keep a feather in your things (chickens drop them), or make a quiver.'); return; }
   const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
   const m = new THREE.Mesh(ARROW_GEO, ARROW_MAT); m.scale.setScalar(U);
   m.position.copy(camera.position).addScaledVector(dir, 0.6 * U);
   scene.add(m);
-  arrows.push({ m, v: dir.multiplyScalar(32 * U), t: 0 });
+  arrows.push({ m, v: dir.multiplyScalar((quiver ? 46 : 32) * U), t: 0 });
   sound.play('click'); P.swing = 0.25;
 }
 function updateArrows(dt) {
@@ -3866,7 +4123,9 @@ function updatePlayer(dt) {
   const flowV = P.water ? currentAt(fx0, Math.floor(P.y + 0.4 * U), fz0) : [0, 0, 0];
   const sprint = k.has('ShiftLeft') || k.has('ShiftRight');
   const suit = G.worn && G.worn.head === 'divingSuit';   // Leonardo's diving hood: walk the sea bed, and quicker under water
-  const slow = jungle ? jungle.state.slow : 1;   // sponge leeches make you slow and heavy
+  const tarry = BLOCKS[world.get(fx0, Math.floor(P.y - 0.3 * U), fz0)]?.sticky;   // natural tar sticks to your feet
+  if (tarry && !G.talked.has('_tar')) { G.talked.add('_tar'); message('Sticky! This is natural tar, oozing out of the ground. It slows you down — but dig some up: it makes torches and seals ships.'); }
+  const slow = (jungle ? jungle.state.slow : 1) * (tarry ? 0.4 : 1);   // sponge leeches make you slow and heavy
   const speed = (P.water ? (suit ? 3.8 : 2.6) : sprint ? 6.4 : 4.3) * (G.hunger <= 0 ? 0.7 : 1) * slow * U;
   let vx = 0, vz = 0;
   if (amt > 0.08) {
@@ -6202,7 +6461,7 @@ function frame(now) {
     }
     updateBreaking(dt);
     updateFx(dt); updateDrops(dt); updateParticles(dt); updateFurnaces(dt);
-    updateMobs(dt); guardNests(dt); updateTravellers(dt); updateNpcs(dt); updateHerds(dt); updateCities(dt); updateDiscovery(dt); updateVillage(dt); updateMoney(dt);
+    updateMobs(dt); guardNests(dt); guardAtlantis(dt); updateTravellers(dt); updateNpcs(dt); updateHerds(dt); updateCities(dt); updateDiscovery(dt); updateVillage(dt); updateMoney(dt);
     updateFlow(dt); updateSwimmers(dt); updateRelics(dt); updateDesign(dt); updateSpray(dt);
     updateSurvival(dt); updateDaylight(dt); updateCityVisits(dt); updateGrowth(dt); updateCourts(dt); updatePets(dt); updateHeldThings(dt); updateArrows(dt); updateAutomatons(dt);
     updateSound(dt); sound.tick();

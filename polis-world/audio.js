@@ -44,7 +44,7 @@ export const LANDS = {
 // Which land each city belongs to. (The keys are the city ids the game already uses.)
 export const CITY_LAND = {
   rome: 'rome',
-  athens: 'greece', olympia: 'greece', alexandria: 'greece',   // Alexandria was a Greek city, in Egypt
+  athens: 'greece', olympia: 'greece', delphi: 'greece', alexandria: 'greece',   // Alexandria was a Greek city, in Egypt
   giza: 'egypt',
   babylon: 'babylon',
   persepolis: 'persia',
@@ -289,6 +289,13 @@ export class Sound {
         if (now - this.lastStep < 0.17) return;
         this.lastStep = now;
         this.noise(300 * r(0.9, 1.15), { dur: 0.12, gain: 0.6, q: 1.6, sweepTo: 140 });
+        break;
+      }
+      case 'call': {   // an animal's call: arg [start pitch, end pitch, seconds, waveform or 'noise']
+        const [f0, f1, dur, type] = arg || [400, 300, 0.4, 'sine'];
+        if (type === 'noise') { this.noise(f0, { dur, gain: 0.25, q: 2, sweepTo: f1 }); break; }
+        this.tone(f0 * r(0.92, 1.08), { type, dur, gain: type === 'sine' ? 0.14 : 0.07, slideTo: f1 });
+        if (type === 'sawtooth') this.tone(f0 * 0.5, { type: 'triangle', dur, gain: 0.08, slideTo: f1 * 0.5 });
         break;
       }
       case 'jump': this.tone(330, { type: 'sine', dur: 0.12, gain: 0.16, slideTo: 480 }); break;

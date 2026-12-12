@@ -204,6 +204,11 @@ tile('tubeCoral2', (t, k) => k.each(t, (x, y, r) => (x % 3 !== 2 && y > (x * 7 %
 tile('automatonSide', metal(0xa8743a));
 tile('teaBush', bushT(0x2f6a2a, 0x8ab04a)); tile('indigoBush', bushT(0x2a5a3a, 0x3a3a8a));
 tile('palmFrondLeaves', leaves(0x5a9a3a)); tile('oakSign', planks(0xa8783e));
+// December 2026: bamboo mosaic, natural tar, and red and green algae.
+tile('bambooMosaic', (t, k) => k.each(t, (x, y, r) => { const q = ((x >> 2) + (y >> 2)) % 2, edge = q ? x % 5 === 4 : y % 5 === 4; return [k.shade(k.hex(q ? 0xd8c860 : 0xc8b450), (edge ? 0.7 : (q ? (x % 2 ? 0.94 : 1.06) : (y % 2 ? 0.94 : 1.06))) * (0.94 + r * 0.1))]; }));
+tile('naturalTar', (t, k) => k.each(t, (x, y, r) => { const s = Math.sin(x * 0.9 + Math.sin(y * 0.7) * 2) + Math.cos(y * 0.8 + x * 0.3); return [k.shade(k.hex(0x1a1612), (s > 1.2 ? 2.4 : s > 0.6 ? 1.4 : 1) * (0.9 + r * 0.2))]; }));
+tile('redAlgae', (t, k) => k.each(t, (x, y, r) => { const stalk = Math.abs(x - 2 - Math.sin(y * 0.9)) < 0.8 || Math.abs(x - 7 + Math.sin(y * 0.8)) < 0.8 || (y > 3 && Math.abs(x - 4.5 - Math.sin(y)) < 0.7); return stalk ? [k.shade(k.hex(0xb8283a), 0.8 + r * 0.4)] : k.clear; }));
+tile('greenAlgae', (t, k) => k.each(t, (x, y, r) => { const stalk = Math.abs(x - 3 - Math.sin(y * 0.8) * 1.2) < 0.9 || Math.abs(x - 6.5 + Math.sin(y * 0.7)) < 0.9; return stalk && y > 1 ? [k.shade(k.hex(0x3a9a3a), 0.8 + r * 0.4)] : k.clear; }));
 
 /// Paints every new picture into the sheet (engine.js paintTiles calls this with its own helpers).
 export function paintNewTiles(T, kit) { for (const k of NEW_TILES) P[k](T[k], kit); }
@@ -358,6 +363,12 @@ export function addBlocks(def, T, BLOCKS) {
   shaped('woolCarpet', 'Wool Carpet', T.whiteWool, 0.3, '', 0, 'woolCarpet', [[0, 0, 0, 16, 1, 16]]);
   // Sea life.
   plant('tubeCoralFan', 'Tube Coral', 'tubeCoral2', 'tubeCoral');
+  // December 2026: bamboo mosaic (with its stairs and slab), natural tar that sticks to your feet, and algae.
+  add('bambooMosaic', 'Bamboo Mosaic', T.bambooMosaic, 2, 'axe', 0);
+  stairs('bambooMosaic', 'Bamboo Mosaic', T.bambooMosaic, 2, 'axe', 0);
+  add('naturalTar', 'Natural Tar', T.naturalTar, 1, 'shovel', 0, 'naturalTar', 'cube', false, { sticky: true });
+  plant('redAlgae', 'Red Algae', 'redAlgae'); plant('greenAlgae', 'Green Algae', 'greenAlgae');
+  BLOCKS[B2.redAlgae].water = BLOCKS[B2.greenAlgae].water = true;
   return id;
 }
 
@@ -484,6 +495,13 @@ export function addItems(it, r, ITEM) {
   thing('pottersWheel', "Potter's Wheel", ['wheel', 0x8a6a42]); thing('sledge', 'Sledge', ['sledge', 0x8a6a42]);
   thing('anvil', 'Anvil', ['anvil', 0x5a5a62]); thing('dyeVat', 'Dye Vat', ['vat', 0x6a2a6a]); thing('marketStall', 'Market Stall', ['stall', 0xc8302a]);
   thing('easel', 'Painted Board', ['sheet', 0xd8c090]);
+  // December 2026.
+  thing('saddle', 'Saddle', ['saddle', 0x8a4a22]); thing('quiver', 'Quiver of Arrows', ['quiver', 0x8a5a2a]);
+  thing('armadilloScute', 'Armadillo Scute', ['scute', 0xc89a8a, 0x9a6a5a]); thing('pangolinScute', 'Pangolin Scute', ['scute', 0xa88050, 0x6a4e2e]);
+  thing('oracleBone', 'Oracle Bone', ['oracle', 0xe8dcc0], { oracle: true });
+  if (ITEM.greenAlgae) Object.assign(ITEM.greenAlgae, { food: 1 });
+  wear('scuteArmour', 'Armadillo Scute Armour', 'body', { shirt: 0xb88a7a, sleeves: 0x8a6a5a, pants: 0x5a4a3e, belt: 0x6b4a2b }, ['armour', 0xb88a7a, 0x8a6a5a]);
+  wear('pangolinArmour', 'Pangolin Scale Armour', 'body', { shirt: 0x9a7448, sleeves: 0x7a5a34, pants: 0x4a3a2a, belt: 0xe0b84a }, ['armour', 0x9a7448, 0xe0b84a]);
   // ----- recipes -----
   const LOGS = ['oakLog', 'birchLog', 'spruceLog', 'palmLog', 'jungleLog', 'cherryLog', 'ginkgoLog', 'acaciaLog', 'figLog', 'mangroveLog'];
   const STONE = ['cobblestone', 'sandstone', 'limestone', 'granite', 'andesite', 'diorite', 'messyCobble'], FUEL = ['coal', 'charcoal'];
@@ -630,6 +648,17 @@ export function addItems(it, r, ITEM) {
   r('pottersWheel', 1, 'Decor', [['planks', 3], ['stone', 1]]); r('sledge', 1, 'Tools', [['woodBeam', 2], ['rope', 1]], 'The Egyptians dragged huge stones on wooden sledges, pouring water on the sand in front to make it slide.');
   r('anvil', 1, 'Tools', [['ironBlock', 1], ['ironIngot', 3]]); r('dyeVat', 1, 'Decor', [['barrel', 1], ['murex', 2]]);
   r('marketStall', 1, 'Decor', [['planks', 4], ['woolCloth', 2], ['stick', 4]]); r('easel', 1, 'Decor', [['planks', 2], ['stick', 2]]);
+  // December 2026.
+  r('bambooMosaic', 1, 'Building', [['bambooMosaicSlab', 2]]); r('bambooMosaic', 4, 'Building', [['bambooPlanks', 4]], 'Woven and inlaid bamboo floors were laid in Chinese palaces.');
+  r('saddle', 1, 'Tools', [['leather', 3], ['ironIngot', 1]], 'The first saddles were pads of cloth; the Scythians added a wooden frame. Carry a saddle and every animal you ride goes faster.');
+  r('quiver', 1, 'Tools', [['leather', 2], ['stick', 6], ['feather', 3]], 'Carry a quiver and your bow shoots further, and never runs short of arrows.');
+  r('torch', 6, 'Basics', [['naturalTar', 1], ['stick', 3]], 'Tar soaked into a torch burns long and bright.');
+  r('merchantShip', 1, 'Travel', [['planks', 24], ['woolCloth', 4], ['rope', 2], ['naturalTar', 2]], 'Ships\' hulls were sealed with tar so they would not leak. In Mesopotamia, bitumen seeped right out of the ground.');
+  r('kermesCloth', 1, 'Decor', [['woolCloth', 1], ['redAlgae', 3]]);
+  r('dyedCloth', 1, 'Decor', [['woolCloth', 1], ['greenAlgae', 3]]);
+  r('scuteArmour', 1, 'Clothing', [['armadilloScute', 6]], 'An armadillo drops a scute from its shell now and then. Six make a suit of armour.');
+  r('pangolinArmour', 1, 'Clothing', [['pangolinScute', 6], ['leather', 1]], 'People in India made coats out of pangolin scales. One was given to King George III of Britain in 1820.');
+  r('oracleBone', 1, 'Writing', [['bone', 1], ['torch', 1]], 'In Shang China, 3,200 years ago, priests heated an ox bone or turtle shell until it cracked, and read the answer to the king\'s question in the cracks. Their questions, carved beside the cracks, are the oldest Chinese writing.');
 }
 function nameOf(key) {
   return B2NAME[key] || key.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()).replace(/\s+/g, ' ').trim();

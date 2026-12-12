@@ -54,6 +54,8 @@ export const WILD = {
     fact: 'Yaks carry loads high in the mountains of Tibet and western China, where the air is too thin for most animals. Their long shaggy hair keeps out the cold, and they give milk, wool and butter.' },
   fox: { hp: 5, speed: 1.7, fast: 5.2, temper: 'flee', drops: [['leather', 0, 1]], name: 'fox', size: [0.3, 0.38, 0.8],
     fact: 'Foxes live nearly everywhere, from Egypt to Britain. Aesop, who told fables in Greece, made the fox the clever trickster of his stories.' },
+  pangolin: { hp: 6, speed: 0.8, fast: 2.2, temper: 'flee', drops: [['pangolinScute', 1, 2]], name: 'pangolin', size: [0.32, 0.28, 0.75],
+    fact: 'A pangolin is covered in overlapping scales made of the same stuff as your fingernails. It eats ants and termites with a tongue longer than its body, and rolls into a ball when it is scared.' },
   // The one creature here that never lived: a griffon, guarding its nest on the highest peaks.
   // ---------- Polis World 2: more of the ancient world's wildlife ----------
   snowLeopard: { hp: 14, speed: 1.6, fast: 4.6, temper: 'fight', bite: 2, drops: [['leather', 1, 2]], name: 'snow leopard', size: [0.5, 0.6, 1.3],
@@ -76,7 +78,7 @@ export const WILD = {
     fact: 'A tapir has a short bendy trunk for grabbing leaves. Baby tapirs are covered in stripes and spots like a watermelon.' },
   coati: { hp: 5, speed: 1.4, fast: 4.4, temper: 'flee', drops: [], name: 'coati', size: [0.3, 0.35, 0.7],
     fact: 'Coatis hold their long striped tails straight up as they walk through the jungle in groups, sniffing out insects and fruit.' },
-  armadillo: { hp: 6, speed: 0.9, fast: 2.6, temper: 'flee', drops: [], name: 'armadillo', size: [0.32, 0.28, 0.6],
+  armadillo: { hp: 6, speed: 0.9, fast: 2.6, temper: 'flee', drops: [['armadilloScute', 1, 2]], name: 'armadillo', size: [0.32, 0.28, 0.6],
     fact: 'An armadillo is covered in bony bands of armour. The Maya called it a "turtle-rabbit". It digs burrows with its strong claws.' },
   mouflon: { hp: 9, speed: 1.6, fast: 5.0, temper: 'flee', drops: [['rawMutton', 1, 2], ['wool', 1, 2]], name: 'mouflon', size: [0.5, 0.7, 1.0],
     fact: 'The mouflon is a wild sheep with great curling horns. It still lives wild on the islands of Corsica, Sardinia and Cyprus.' },
@@ -135,7 +137,7 @@ const HEAD = {
 export const HABIT = {
   horse: 'graze', deer: 'graze', llama: 'graze', ibex: 'graze', gazelle: 'graze', sheep: 'graze', cow: 'graze', goat: 'graze', camel: 'graze',
   aurochs: 'graze', yak: 'graze', waterBuffalo: 'graze', rhino: 'graze', tapir: 'graze', mouflon: 'graze', elephant: 'graze', panda: 'graze',
-  chicken: 'peck', duck: 'peck', peacock: 'peck', ostrich: 'peck', coati: 'root', armadillo: 'root', pig: 'root', boar: 'root',
+  chicken: 'peck', duck: 'peck', peacock: 'peck', ostrich: 'peck', coati: 'root', armadillo: 'root', pangolin: 'root', pig: 'root', boar: 'root',
   parrot: 'fly', toucan: 'fly', pelican: 'fly', flamingo: 'wade', ibis: 'wade', crane: 'wade',
   turtle: 'swim', crocodile: 'swim', hippo: 'swim',
   lion: 'rest', tiger: 'rest', jaguar: 'rest', leopard: 'rest', snowLeopard: 'rest', cheetah: 'rest', lynx: 'rest', bear: 'rest', wolf: 'rest', hyena: 'rest',
@@ -760,7 +762,7 @@ export function buildWild(kind) {
 export const GROUND = ['ocean', 'sea', 'lake', 'river', 'beach', 'oasis', 'desert', 'plain', 'forest', 'hill', 'mountain', 'megajungle'];
 /// The part of the ancient world each great city stands in.
 export const LAND = {
-  rome: 'medit', athens: 'medit', olympia: 'medit', carthage: 'africa', atlantis: 'medit',
+  rome: 'medit', athens: 'medit', olympia: 'medit', delphi: 'medit', carthage: 'africa', atlantis: 'medit',
   jerusalem: 'levant', giza: 'egypt', alexandria: 'egypt', babylon: 'mesopotamia', persepolis: 'persia',
   mohenjoDaro: 'india', angkor: 'seasia', forbiddenCity: 'china', wei: 'china', shu: 'china', wu: 'china',
   greatWall: 'steppe', teotihuacan: 'america',
@@ -803,6 +805,7 @@ export const HOME = {
   tapir: { lands: ['america'], ground: ['forest', 'river'] },
   coati: { lands: ['america'], ground: ['forest', 'plain'] },
   armadillo: { lands: ['america'], ground: ['plain', 'forest', 'hill'] },
+  pangolin: { lands: ['africa', 'india', 'seasia', 'china'], ground: ['forest', 'plain', 'hill'] },
   mouflon: { lands: ['medit', 'persia', 'levant'], ground: ['hill', 'mountain'] },
   iguana: { lands: ['america'], ground: ['beach', 'forest'] },
   cobra: { lands: ['egypt', 'india', 'africa'], ground: ['desert', 'plain', 'forest', 'oasis'] },
@@ -834,6 +837,6 @@ export const GROUP = {
   tiger: 1, jaguar: 1, lion: 2, wolf: 3, bear: 1, fox: 1, crocodile: 1, hippo: 2, elephant: 2, panda: 1,
   parrot: 3, peacock: 2, ostrich: 2, monkey: 4, turtle: 2, boar: 2, deer: 3, horse: 3, llama: 2,
   aurochs: 2, yak: 2, ibex: 3, gazelle: 4, camel: 2, griffon: 1, duck: 4,
-  snowLeopard: 1, leopard: 1, cheetah: 1, lynx: 1, hyena: 3, jackal: 2, waterBuffalo: 3, rhino: 1, tapir: 1, coati: 4, armadillo: 1, mouflon: 3,
+  snowLeopard: 1, leopard: 1, cheetah: 1, lynx: 1, hyena: 3, jackal: 2, waterBuffalo: 3, rhino: 1, tapir: 1, coati: 4, armadillo: 1, pangolin: 1, mouflon: 3,
   iguana: 2, cobra: 1, scorpion: 2, gibbon: 3, redPanda: 1, flamingo: 6, ibis: 4, crane: 3, pelican: 3, toucan: 2,
 };

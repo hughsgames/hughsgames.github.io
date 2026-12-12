@@ -223,7 +223,11 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   have habits (`HABIT` in `animals.js`; grazers' heads are separate parts, `HEAD`). Every animal gets a head and a tail
   as moving parts, found from its shape if not hand-set; `animateBody` in `game.js` does gaits (walk, trot, gallop),
   bobbing, breathing, looking about and tails; animals speed up, slow down and turn in curves, herds keep together and
-  bolt together (`SHY`). The sky is 8-bit (`skyCell`,
+  bolt together (`SHY`). Since test 13 the animals are built the Minecraft way (`mcmobs.js`: boxes in pixels, 16 to
+  a metre, each wearing a little painted picture; `buildMC`, with `buildWild` in `animals.js` as the fallback), and each
+  kind has a trick of its own (`TRICKS` and `POSE` in `game.js`: a horse rears, a wolf howls at night, an armadillo or a
+  pangolin rolls up and sheds a scute, a monkey snatches your food…). Griffons circle over Atlantis and dive at you
+  (`guardAtlantis`, `guardFly`); Delphi is a city (the Pythia gives prophecies in `kingTalk`). The sky is 8-bit (`skyCell`,
   `posterize` in the sky shader); the old cloud picture pass is off (`pano: 0`).
 
 ## The other two versions

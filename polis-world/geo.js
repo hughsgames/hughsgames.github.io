@@ -203,6 +203,7 @@ export const MAPS = {
       { id: 'carthage', x: 18.3, z: 28.6, r: 1.3, e: 5 },
       { id: 'jerusalem', x: 38.9, z: 31.6, r: 1.0, e: 40 },
       { id: 'worldBank', x: 23.1, z: 24.4, r: 0.35, e: 8 },
+      { id: 'delphi', x: 34.7, z: 15.0, r: 0.8, e: 40 },   // December 2026: the oracle on the slopes of Mount Parnassus
     ],
     climate(c) {
       const x = c.x + c.wob * 4 + fbm(c.x, c.z, 1.1, 2, 7) * 1.2, z = c.z - c.wob * 4 + fbm(c.x, c.z, 1.1, 2, 8) * 1.2;
@@ -505,6 +506,17 @@ export function genChunk(map, cx, cz) {
         if (r2 < 0.4) put(x, top, z, 66);                                   // sea grass
         else if (r2 < 0.75) { const kh = 2 + Math.floor(hash2(bx, bz, s + 63) * Math.min(8, SL - top - 2)); for (let y = top; y < top + kh; y++) put(x, y, z, 65); }   // kelp, swaying up
         else if (top > SL - 14 * BPM) put(x, top, z, [67, 68, 69, 70, 71, B2.tubeCoralFan][Math.floor(hash2(bx, bz, s + 64) * 6)]);   // coral and sea fans in the shallows
+      }
+    }
+    // Red and green algae in shallow water: the sea's edges, rivers and lakes.
+    if (top <= SL && top > SL - 6 * BPM && hash2(bx, bz, s + 71) < (biome === BIOME.sea ? 0.025 : 0.05)) put(x, top, z, hash2(bx, bz, s + 72) < 0.5 ? B2.redAlgae : B2.greenAlgae);
+    // Pools of natural tar (bitumen) that seep up in the deserts and dry steppes, the way they did in Mesopotamia.
+    if (top > SL + 1 && (biome === BIOME.desert || biome === BIOME.steppe || biome === BIOME.scrub)) {
+      const ci = bx >> 5, cj = bz >> 5;
+      if (hash2(ci, cj, s + 73) < 0.05) {
+        const px = (ci << 5) + 8 + Math.floor(hash2(ci, cj, s + 74) * 16), pz = (cj << 5) + 8 + Math.floor(hash2(ci, cj, s + 75) * 16);
+        const d = Math.hypot(bx - px, bz - pz);
+        if (d < 2.2 + hash2(ci, cj, s + 76) * 1.5) { put(x, top - 1, z, B2.naturalTar); if (d < 1.5) put(x, top - 2, z, B2.naturalTar); }
       }
     }
     // The snow line.

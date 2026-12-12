@@ -4,7 +4,7 @@ import { MAPS, KM, SIZE, sample, PARTS, landAt, landView } from './geo.js';
 export const CITY_NAME = {
   alexandria: 'Alexandria', giza: 'Giza', memphis: 'Memphis', thebes: 'Thebes', babylon: 'Babylon', persepolis: 'Persepolis',
   mohenjoDaro: 'Mohenjo-daro', forbiddenCity: 'Beijing', wei: 'Wei', shu: 'Shu', wu: 'Wu', liangzhu: 'Liangzhu', angkor: 'Angkor',
-  rome: 'Rome', florence: 'Florence', athens: 'Athens', olympia: 'Olympia', carthage: 'Carthage', jerusalem: 'Jerusalem',
+  rome: 'Rome', florence: 'Florence', athens: 'Athens', olympia: 'Olympia', delphi: 'Delphi', carthage: 'Carthage', jerusalem: 'Jerusalem',
   worldBank: 'The World Bank', chichenItza: 'Chichén Itzá', uxmal: 'Uxmal', tulum: 'Tulum', tikal: 'Tikal', teotihuacan: 'Teotihuacan',
 };
 

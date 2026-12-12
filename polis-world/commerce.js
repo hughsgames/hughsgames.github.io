@@ -84,6 +84,10 @@ export const MONEY = {
     ruler: 'the Emperor', rulerName: 'Emperor Sun Quan of Wu', clerk: ['Gong', 'Officer of the Shipyards'], merchant: ['Lian', 'Market Trader'],
     about: "Da quan means 'great money'. Sun Quan made these huge coins and said each was worth five hundred ordinary ones. People hated them, and ten years later he had to take them back.",
     taxNote: "Here the emperor's officer takes 1 in 10 of every sale, for the ships of Wu's river navy." },
+  delphi: { unit: 'stater of Delphi', units: 'staters of Delphi', v: 16, art: ['coin', 'silver', 'head'], tax: 0.1,
+    ruler: 'the priests', rulerName: 'the priests of Apollo', clerk: ['Xenokles', 'Treasurer of Apollo'], merchant: ['Agathon', 'Market Trader'],
+    about: "Delphi struck silver coins with the head of a ram and dolphins, because the town's name sounds like 'delphis', a dolphin. Apollo once took the shape of a dolphin to guide his first priests here.",
+    taxNote: "Here a tenth of every sale goes to Apollo's treasury." },
   olympia: { unit: 'stater of Elis', units: 'staters of Elis', v: 16, art: ['coin', 'silver', 'bolt'], tax: 0.1,
     ruler: 'the judges', rulerName: 'the judges of Elis, who run the Games', clerk: ['Eudoxos', 'Servant of the Judges'], merchant: ['Damaretos', 'Market Trader'],
     about: "The city of Elis, which ran the Games, struck big silver staters with Zeus's eagle and thunderbolt on them, probably for the crowds that came to Olympia every four years.",
@@ -162,6 +166,7 @@ const GOODS = {
   wei: { sells: ['wheat', 'puls', 'paper', 'ironIngot', 'ironSword', 'ironSpear'], wants: ['silk', 'salt', 'tea'] },
   shu: { sells: ['silk', 'silkRobe', 'silkFiber', 'salt', 'tea', 'bambooRods'], wants: ['ironIngot', 'wheat', 'leather'] },
   wu: { sells: ['rawFish', 'riceBowl', 'planks', 'oar', 'sailboat', 'tea'], wants: ['ironIngot', 'silk', 'wheat'] },
+  delphi: { sells: ['honeyCake', 'olives', 'candle', 'statuette', 'oracleBone', 'amphora'], wants: ['goldIngot', 'marble', 'bronzeIngot'] },
   olympia: { sells: ['olives', 'honeyCake', 'statuette', 'bronzeHelmet', 'figs', 'amphora'], wants: ['marble', 'bronzeIngot', 'wheat'] },
   florence: { sells: ['redCloth', 'blueCloth', 'woolTunic', 'marble', 'paper', 'glass', 'statuette'], wants: ['wool', 'silk', 'goldIngot'] },
 };
@@ -254,6 +259,11 @@ const WORK = {
     [[['planks', 16]], "Wu's navy needs ships. Bring 16 planks for the shipyards.", "Wu's strength was its navy on the great Yangtze river. Its biggest ships had several decks, one above another."],
     [[['rawFish', 8]], 'Fish for the sailors: bring 8.', "Sun Quan sent ships out across the sea, to the island of Taiwan and south to the kingdoms of south-east Asia."],
     [[['ironIngot', 3]], 'Anchors and nails for the ships: bring 3 iron ingots.', "Wu's people grew rice in flooded fields along the Yangtze. The south of China was only just becoming as rich as the north."],
+  ],
+  delphi: [
+    [[['goldIngot', 2]], 'A gift for Apollo: bring 2 gold ingots.', 'Kings sent amazing gifts to Delphi. Croesus of Lydia sent a lion of solid gold that weighed about a quarter of a tonne!'],
+    [[['marble', 8]], 'Marble for a new treasury on the Sacred Way: bring 8.', 'The Athenians built a little marble treasury here to hold their gifts, and carved hymns to Apollo, with musical notes, on its walls.'],
+    [[['candle', 4]], 'Candles for the temple: bring 4.', 'An eternal flame burned in the Temple of Apollo. If it ever went out, it had to be lit again from the sun.'],
   ],
   olympia: [
     [[['olives', 10]], 'Oil for the athletes: bring 10 olives.', 'Athletes at Olympia rubbed olive oil on their skin before they competed, and scraped it off afterwards with a curved tool called a strigil.'],

@@ -500,6 +500,35 @@ export const TALK = {
       '"Wat" means temple, so Angkor Wat means "City Temple".',
       'Inscriptions here are in two languages: Sanskrit for poems to the gods, and Old Khmer for everyday records.',
     ],
+  },  delphi: {
+    hello: ['Chaire! Welcome to Delphi, the navel of the world!', 'Have you come to ask the oracle a question?', 'Welcome, pilgrim! Wash in the Castalian spring before you go up to the temple.'],
+    jobs: {
+      priest: [
+        'I am one of the priests of Apollo. We take each question to the Pythia and write down her answer in verse.',
+        'Before anyone asks a question, a goat is sprinkled with cold water. If it shivers, the god is ready to answer!',
+        'The oracle only speaks on the seventh day of the month, nine months a year. In winter Apollo goes away, and Dionysus rules Delphi.',
+      ],
+      guide: [
+        'Let me show you the Sacred Way! Every treasury along it was built by a different city, to hold its gifts to Apollo.',
+        'This stone is the omphalos, the navel of the world. Zeus let two eagles fly from opposite ends of the earth, and they met right here.',
+        'Legend says Apollo killed a great serpent called the Python here. That is why his priestess is called the Pythia.',
+      ],
+      musician: [
+        'I play the kithara. At the Pythian Games, the music contests are just as important as the races.',
+        'The winners of the Pythian Games get a crown of laurel leaves, because the laurel is Apollo\'s tree.',
+      ],
+      innkeeper: [
+        'Pilgrims come from all over the Greek world, so my inn is never empty. Most of them have waited weeks for their turn with the oracle.',
+        'Rich visitors can pay extra to ask their question first. Everyone else waits in line!',
+      ],
+    },
+    food: ['Pilgrims bring honey cakes to offer to Apollo, and eat the rest themselves.', 'After a sacrifice, the meat is shared out and roasted for a feast.'],
+    kids: ['Children help at the temple, sweeping the steps with laurel branches and scaring away the birds.', 'Boys race in the stadium at the top of the hill during the Pythian Games.'],
+    home: ['Our houses cling to the mountainside, with terraces cut into the rock.', 'From up here you can see all the way down to the sea, past a valley full of olive trees.'],
+    gods: ['Apollo is the god of light, music, healing and prophecy. He speaks to us through the Pythia.', 'Over the temple door are carved the words "Know yourself" and "Nothing too much".'],
+    fun: ['The theatre holds 5,000 people. From the top row you can see the whole sanctuary below you.', 'Up the hill is the stadium, where runners race in the Pythian Games.'],
+    wonder: ['The Pythia told the Athenians to trust their "wooden walls". They built ships, and beat the Persians at Salamis.', 'King Croesus asked if he should attack Persia. "A great empire will fall," said the oracle. It was his own!'],
+    words: ['"Python" comes from the great serpent Apollo killed at Delphi.', 'Something mysterious and hard to understand is sometimes called "oracular", after the oracle\'s riddles.'],
   },  olympia: {
     hello: ['Chaire! Welcome to Olympia, home of the Games!', 'Welcome, traveller! Have you come for the Games?', 'Greetings! The sacred truce means you can travel here safely.'],
     jobs: {

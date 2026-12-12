@@ -243,7 +243,7 @@ export const WATER_AMT = new Uint8Array(MAXB);
 IS_WATER[40] = 1; WATER_AMT[40] = 8;
 for (let a = 1; a <= 8; a++) { IS_WATER[80 + a] = 1; WATER_AMT[80 + a] = a; }
 for (let i = 0; i < MAXB; i++) IS_WATERY[i] = IS_WATER[i];
-for (const b of [65, 66, 70, 71]) { IS_WATERY[b] = 1; WATER_AMT[b] = 8; }
+for (const b of [65, 66, 70, 71, B2.redAlgae, B2.greenAlgae]) { IS_WATERY[b] = 1; WATER_AMT[b] = 8; }   // (water plants stand in water)
 
 // ---------- the world in memory ----------
 export class World {
