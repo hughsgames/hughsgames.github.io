@@ -253,9 +253,16 @@ for (const id of Object.keys(MAPS)) { MAPS[id].id = id; MAPS[id].size = 40; }
 // Mediterranean, with Asia to its east (the Levant runs on into Mesopotamia) and Egypt to its south (Africa runs on
 // into the Nile valley). Where two lands meet, the ground of one blends into the other over a kilometre and a half;
 // every other edge sinks into the open ocean. `[land, x, z]` in km; each land is 40 km square.
-export const PARTS = [['yucatan', 0, 0], ['mediterranean', 40, 0], ['asia', 80, 0], ['egypt', 40, 40]];
-const JOINS = [['mediterranean', 'asia', 'x'], ['mediterranean', 'egypt', 'z']];   // [first, second, the axis they meet on]
-const JOIN = 4, SHORE = 2.5;   // km: how far a join blends, how far a lonely edge sinks into the sea
+export const PARTS = [['yucatan', 0, 0], ['mediterranean', 40, 0], ['asia', 80, 0], ['egypt', 57, 31.5]];
+// (Until test 15 Egypt sat at [40, 40], square under the Mediterranean, with a strip of desert between the Nile delta
+// and the sea. Now its coast is the Mediterranean's own south coast: Alexandria looks out over the sea, the delta
+// meets it, and Sinai runs into the Levant. Saves made before then are moved across in game.js.)
+// The part of the world each land owns, [x0, z0, x1, z1] in km, in order of who wins where two overlap: Asia keeps its
+// Persian Gulf, Egypt owns its delta, and the Mediterranean the rest. Yucatán stops short, so open ocean lies between.
+const OWN = [['asia', 80, 0, 120, 40], ['egypt', 57, 33.5, 97, 71.5], ['mediterranean', 40, 0, 80, 40], ['yucatan', 0, 0, 36, 40]];
+// For finding the coast, lands that meet reach well across the edges they share (so no sea opens along a seam).
+const LANDS = [[0, 72, 0, 120, 40], [0, 57, 26, 97, 71.5], [0, 40, 0, 88, 40], [0, 47, 30, 80, 45], [0, 0, 0, 36, 40]];
+const SEAM = 3, SHORE = 3;   // km: how far two lands blend into each other where they meet; how far a coast reaches out to sea
 const partOf = (id) => PARTS.find((q) => q[0] === id);
 MAPS.world = {
   id: 'world', name: 'The Ancient World', seed: 101, size: 120,
@@ -265,45 +272,44 @@ MAPS.world = {
   parts: PARTS,
 };
 const WORLD_CITY = new Map(MAPS.world.cities.map((C) => [C.id, C]));
-const HARBOURS = ['alexandria'].map((id) => WORLD_CITY.get(id));
 export const MAP_IDS = ['world'];
-/// A land's square in the world, [x, z, size] in km (the whole world for anything else).
-export function landView(id) { const q = partOf(id); return q ? [q[1], q[2], 40] : [0, 0, 120]; }
+/// A land's square in the world, [x, z, width, height] in km; for anything else, the whole world, cropped to where the
+/// lands are (the ocean below Egypt isn't worth a third of the map).
+export const WORLD_VIEW = [0, 0, 120, 74];
+export function landView(id) { const q = partOf(id); return q ? [q[1], q[2], 40, 40] : WORLD_VIEW; }
+// Signed distance into a rectangle (positive inside), and into the part of the world a land owns.
+const sdRect = (r, x, z) => Math.min(x - r[1], r[3] - x, z - r[2], r[4] - z);
+function sdOwn(i, x, z) { let d = sdRect(OWN[i], x, z); for (let j = 0; j < i; j++) d = Math.min(d, -sdRect(OWN[j], x, z)); return d; }
 /// The land a point of the world is in, by id, or null for the open ocean.
-export function landAt(x, z) { const q = PARTS.find(([, ox, oz]) => x >= ox && x < ox + 40 && z >= oz && z < oz + 40); return q ? q[0] : null; }
+export function landAt(x, z) { for (let i = 0; i < OWN.length; i++) if (sdOwn(i, x, z) >= 0) return OWN[i][0]; return null; }
 function sampleWorld(x, z) {
-  const id = landAt(x, z);
-  const ocean = () => ({ x, z, e: -35, sea: true, wob: 0, river: 99, snow: 0, land: -10, cenote: false, city: null, biome: BIOME.sea });
-  if (!id) return ocean();
-  const [, ox, oz] = partOf(id), lx = x - ox, lz = z - oz;
-  const c = sample(MAPS[id], lx, lz);
-  // Joins: the second land's first few kilometres blend from the first land's ground into its own, along a line that
-  // wanders (so the seam is never straight). Where one side is land and the other sea, the land reaches across.
-  const sides = { left: false, right: false, top: false, bottom: false };
-  for (const [a, b, axis] of JOINS) {
-    if (id === a) sides[axis === 'x' ? 'right' : 'bottom'] = true;
-    if (id !== b) continue;
-    sides[axis === 'x' ? 'left' : 'top'] = true;
-    const A = partOf(a), t = (axis === 'x' ? lx : lz) + fbm(x, z, 0.25, 3, 211) * 1.2;
-    if (t < JOIN) {
-      const o = sample(MAPS[a], axis === 'x' ? 80 - (x - A[1]) : x - A[1], axis === 'x' ? z - A[2] : 80 - (z - A[2])), k = smooth(-1, JOIN, t);   // (the first land's own edge, mirrored across the seam)
-      const land = c.e > 0 && o.e > 0, e = lerp(o.e, c.e, k);
-      const bay = HARBOURS.reduce((m, h) => Math.min(m, smooth(4.5, 7.5, Math.hypot(x - h.x, z - h.z))), 1);   // (a bay round Alexandria)
-      c.e = land || (o.e > 0) === (c.e > 0) || o.e <= 0 ? e : lerp(e, Math.max(e, lerp(o.e, 1.5, k)), bay);
-      if (k < 0.5) { c.biome = o.biome; c.snow = o.snow; }
-      c.city = c.city || o.city;
-    }
+  // How far inside the land the point is (any land), with a wandering edge, decides where the coast is.
+  let inside = -1e9; for (const r of LANDS) inside = Math.max(inside, sdRect(r, x, z));
+  // (big bays and headlands as well as small ones, so no land looks like the square it was drawn in)
+  const wander = Math.max(0, fbm(x, z, 0.05, 3, 229)) * 5 + (fbm(x, z, 0.12, 3, 223) * 0.5 + 0.5) * 3.2 + (fbm(x, z, 0.7, 2, 227) * 0.5 + 0.5) * 0.8;
+  const coast = smooth(0.3, SHORE, inside - wander);
+  if (coast <= 0) return { x, z, e: -35, sea: true, wob: 0, river: 99, snow: 0, land: -10, cenote: false, city: null, biome: BIOME.sea };
+  // Each land near here, weighted by how far inside its own part of the world the point is (they blend at seams).
+  const jig = fbm(x, z, 0.25, 3, 211) * 1.2;   // (so a seam never runs straight)
+  const got = [];
+  let W = 0;
+  for (let i = 0; i < OWN.length; i++) {
+    const w = smooth(-SEAM, SEAM, sdOwn(i, x, z) + jig);
+    if (w < 0.002) continue;
+    const [id] = OWN[i], q = partOf(id);
+    got.push({ w, c: sample(MAPS[id], x - q[1], z - q[2]) }); W += w;
   }
-  // Every edge that meets nothing sinks into the ocean, along a coast that wanders in and out.
-  let edge = 99;
-  if (!sides.left) edge = Math.min(edge, lx); if (!sides.right) edge = Math.min(edge, 40 - lx);
-  if (!sides.top) edge = Math.min(edge, lz); if (!sides.bottom) edge = Math.min(edge, 40 - lz);
-  edge -= (fbm(x, z, 0.12, 3, 223) * 0.5 + 0.5) * 3.2 + (fbm(x, z, 0.7, 2, 227) * 0.5 + 0.5) * 0.8;
-  if (edge < SHORE) {
-    const k = smooth(0, SHORE, edge);
-    c.e = lerp(-30, c.e, k);
-    if (c.e < 0.8 && c.e >= 0) c.biome = BIOME.beach;
-  }
+  if (!got.length) return { x, z, e: -35, sea: true, wob: 0, river: 99, snow: 0, land: -10, cenote: false, city: null, biome: BIOME.sea };
+  got.sort((a, b) => b.w - a.w);
+  const top = got[0].c, c = { ...top };
+  c.e = got.reduce((s, g) => s + g.c.e * g.w, 0) / W;
+  c.river = Math.min(...got.filter((g) => g.w / W > 0.3).map((g) => g.c.river));
+  c.wob = got.reduce((s, g) => s + g.c.wob * g.w, 0) / W;
+  // A city keeps its own ground, whichever land it stands nearest the edge of.
+  const city = got.find((g) => g.c.city);
+  if (city) { c.city = city.c.city; c.e = city.c.e; }
+  c.e = lerp(-30, c.e, coast);
+  if (c.e >= 0 && c.e < 0.8 && coast < 1) c.biome = BIOME.beach;
   c.sea = c.e < 0;
   if (c.sea) { c.biome = BIOME.sea; c.city = null; }
   c.x = x; c.z = z;
@@ -696,10 +702,11 @@ const MAP_COL = {
 };
 /// The whole map as an RGBA picture, `n` pixels across (north up), with rivers and shading.
 export function mapPixels(map, n, view = null) {
-  const [vx, vz, vw] = view || [0, 0, map.size];   // the part of the map to draw, in km
-  const px = new Uint8ClampedArray(n * n * 4);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const c = sample(map, vx + ((i + 0.5) / n) * vw, vz + ((j + 0.5) / n) * vw);
+  const [vx, vz, vw, vh0] = view || [0, 0, map.size];   // the part of the map to draw, in km (n pixels across)
+  const vh = vh0 || vw, nh = Math.round(n * vh / vw);
+  const px = new Uint8ClampedArray(n * nh * 4);
+  for (let j = 0; j < nh; j++) for (let i = 0; i < n; i++) {
+    const c = sample(map, vx + ((i + 0.5) / n) * vw, vz + ((j + 0.5) / nh) * vh);
     let col = MAP_COL[c.biome] || [200, 0, 200];
     let sh = c.sea ? Math.max(0.55, 1 + c.e / 70) : Math.min(1.3, 0.85 + c.e / 200);
     if (!c.sea && c.river < Math.max(0.09, vw / n * 0.4)) { col = [58, 104, 186]; sh = 1; }
@@ -745,11 +752,11 @@ export function farGrid(map, x0, z0, step, n) {
       // Otherwise the town seen from afar: a sea of rooftops in the middle, fields towards the walls.
       if (d <= P.R && P.houseZone && !P.houseZone(u, v)) { h[k] = P.gy / HPB + 0.5; col[k * 3] = 190; col[k * 3 + 1] = 170; col[k * 3 + 2] = 128; continue; }
       if (d <= P.R) {
-        const outer = Math.max(0, Math.min(1, (d / P.R - 0.5) / 0.38)), roof = P.style.roof === 'flat' ? FAR_RGB[P.style.house[0]] || [200, 180, 150] : P.style.roof === 'grey' ? [88, 92, 98] : P.style.roof === 'thatch' ? [120, 110, 60] : [190, 100, 64];
+        const outer = Math.max(0, Math.min(1, (d / P.R - 0.5) / 0.38)), roof = P.style.roof === 'flat' ? FAR_RGB[P.style.house[0]] || [200, 180, 150] : P.style.roof === 'grey' ? [88, 92, 98] : P.style.roof === 'thatch' ? [120, 110, 60] : [176, 108, 80];
         const field = [120, 150, 70], t = outer * outer;
         // Not one flat sheet of roof colour: streets, walls and roofs in a patchwork, at different heights.
         const cell = hash2(bx >> 3, bz >> 3, P.cxq & 1023), wall = FAR_RGB[P.style.house[0]] || [200, 190, 160];
-        const here = cell < 0.22 ? [150, 140, 122] : cell < 0.34 ? wall : roof, lift = cell < 0.22 ? 6 : 9;
+        const here = cell < 0.25 ? [150, 140, 122] : cell < 0.5 ? wall : roof, lift = cell < 0.25 ? 6 : 9;
         h[k] = (P.gy + lift * (1 - t)) / HPB + 1;
         const sh = 0.8 + hash2(bx >> 2, bz >> 2, 9) * 0.12;
         for (let c = 0; c < 3; c++) col[k * 3 + c] = (here[c] * (1 - t) + field[c] * t) * sh;

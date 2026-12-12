@@ -204,8 +204,13 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
 ## Polis World 2 (branch `v2`, December 2026)
 
 - One 120 km world (`MAPS.world` in `geo.js`): the four 40 km lands laid side by side (`PARTS`: Yucatán, the
-  Mediterranean, Asia east of it, Egypt south of it), joined where they touch (`JOINS`, blended over 4 km) and sinking
-  into ocean everywhere else. `sample(MAPS.world, …)` hands each point to its land's own map. Saves from when the lands
+  Mediterranean, Asia east of it, Egypt at [57, 31.5] so its coast is the Mediterranean's south coast). Each land owns
+  a rectangle (`OWN`, in priority order); where two meet they blend over 3 km (`SEAM`, weights from `sdOwn`), and the
+  coast is found from `LANDS` (rectangles that reach across shared edges) with a wandering edge. `sample(MAPS.world, …)`
+  samples every land near the point and blends them; a city always keeps its own land's ground. Saves made before
+  Egypt moved (`layout` missing or 1) have everything in Egypt's old square shifted at load (a copy is kept under
+  `polis-world-3-before-egypt-moved`). The whole-world maps show `WORLD_VIEW` (cropped to the lands, not square);
+  `fitMap` sizes a map to its view and `declutter` turns names that would overlap into dots. Saves from when the lands
   were separate (`map` not `'world'`) are moved across at load: every land's edits, homes, animals and villagers are
   shifted to where that land now sits, and the old save is kept under `polis-world-3-before-one-world`. Worked out a
   chunk at a time in workers (`chunkworker.js`, `world2.js`). Blocks are a

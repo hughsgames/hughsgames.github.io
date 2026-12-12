@@ -21,14 +21,14 @@ import { createMachines, MACHINES } from './machines.js';
 import { createMegajungle, JUNGLE } from './megajungle.js';
 import { createNet, readCode, cleanName, MAX_GUESTS } from './net.js';
 import { ChunkWorld } from './world2.js';
-import { pickHome, citiesOf, mapPicture, CITY_NAME } from './v2.js';
+import { pickHome, citiesOf, mapPicture, CITY_NAME, declutter, fitMap } from './v2.js';
 import { MAPS, KM, SIZE as MAP_SIZE, planQ, HPB, PARTS, landAt, landView } from './geo.js';
 import { createFarLand2 } from './farland2.js';
 import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isFree } from './commerce.js';
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '11 Dec 2026 · Polis World 2 (test 14)';
+const BUILD = '11 Dec 2026 · Polis World 2 (test 15)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -74,7 +74,32 @@ try {
     for (const v of s.villagers || []) { v.home = mv(v.home); if (v.spot) { v.spot[0] += ox; v.spot[1] += oz; } }
     for (const a of s.animals || []) { a.x += ox; a.z += oz; a.home = mv(a.home); }
     for (const g of s.grow || []) { g[0] += ox; g[2] += oz; }
-    Object.assign(s, { map: 'world', n: N1, edits, lands: {}, otherHomes: homes, oneWorld: true });
+    Object.assign(s, { map: 'world', n: N1, edits, lands: {}, otherHomes: homes, oneWorld: true, layout: 2 });
+    localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+  }
+} catch (_) { /* no storage, or no room: the old save stays as it was */ }
+// Test 15: Egypt moved up and across, so its coast is the Mediterranean's south coast (it used to sit square under it,
+// with desert between the delta and the sea). Anything saved in Egypt's old square moves with it.
+try {
+  const raw = localStorage.getItem(SAVE_KEY), s = raw && JSON.parse(raw);
+  if (s && s.v === 1 && s.map === 'world' && (s.layout || 1) < 2) {
+    try { localStorage.setItem(SAVE_KEY + '-before-egypt-moved', raw); } catch (_) { /* no room for the spare copy */ }
+    const N = s.n || MAP_SIZE, DX = 17 * KM, DZ = -8.5 * KM;
+    const inOld = (x, z) => x >= 40 * KM && x < 80 * KM && z >= 40 * KM && z < 80 * KM;
+    const mv = (h) => (h && inOld(h[0], h[1]) ? [h[0] + DX, h[1] + DZ] : h);
+    const E = s.edits || [];
+    for (let i = 0; i + 1 < E.length; i += 2) {
+      const k = E[i], x = k % N, z = Math.floor(k / N) % N, y = Math.floor(k / (N * N));
+      if (inOld(x, z)) E[i] = (y * N + z + DZ) * N + x + DX;
+    }
+    s.home = mv(s.home);
+    if (s.p && inOld(s.p[0], s.p[2])) { s.p[0] += DX; s.p[2] += DZ; }
+    if (s.aim && inOld(s.aim.x, s.aim.z)) { s.aim.x += DX; s.aim.z += DZ; }
+    for (const v of s.villagers || []) { const was = v.home && inOld(v.home[0], v.home[1]); v.home = mv(v.home); if (was && v.spot) { v.spot[0] += DX; v.spot[1] += DZ; } }
+    for (const a of s.animals || []) { if (inOld(a.x, a.z)) { a.x += DX; a.z += DZ; } a.home = mv(a.home); }
+    for (const g of s.grow || []) if (inOld(g[0], g[2])) { g[0] += DX; g[2] += DZ; }
+    for (const k of Object.keys(s.otherHomes || {})) s.otherHomes[k] = mv(s.otherHomes[k]);
+    s.layout = 2;
     localStorage.setItem(SAVE_KEY, JSON.stringify(s));
   }
 } catch (_) { /* no storage, or no room: the old save stays as it was */ }
@@ -5094,19 +5119,20 @@ function drawMap() {
   const c = $('mapCanvas'), n = world.n;
   // Polis World 2: the map shows the land you're in (or the whole world), drawn from its shape in the background.
   const landHere = landAt(P.x / KM, P.z / KM), showLand = mapWhole ? null : landHere;
-  const view = showLand ? landView(showLand) : [0, 0, MAPS[world.mapId].size || n / KM], vkey = view.join(',');
+  const view = landView(showLand), vkey = view.join(',');
+  fitMap(c, view);
   if (!mapBase || mapBase.key !== vkey) {
     mapBase = { key: vkey, pic: null };
     mapPicture(world.mapId, 512, view).then((pic) => { if (mapBase.key === vkey) { mapBase.pic = pic; if (openPanel === 'map') drawMap(); } });
   }
   const size = c.width, s = size / n, g = c.getContext('2d');
-  g.fillStyle = '#2c5c9e'; g.fillRect(0, 0, size, size);
+  g.fillStyle = '#2c5c9e'; g.fillRect(0, 0, c.width, c.height);
   g.imageSmoothingEnabled = true;
-  if (mapBase.pic) g.drawImage(mapBase.pic, 0, 0, size, size);
+  if (mapBase.pic) g.drawImage(mapBase.pic, 0, 0, c.width, c.height);
   $('mapTitle').textContent = showLand ? MAPS[showLand].name : MAPS[world.mapId].name;
   $('mapWhole').textContent = showLand || !landHere ? 'Whole world' : `Just ${MAPS[landHere].name}`;
   $('mapWhole').hidden = !landHere;
-  const L = (x) => ((x / KM - view[0]) / view[2]) * 100, T = (z) => ((z / KM - view[1]) / view[2]) * 100;
+  const L = (x) => ((x / KM - view[0]) / view[2]) * 100, T = (z) => ((z / KM - view[1]) / view[3]) * 100;
   const pins = $('mapPins'); pins.innerHTML = '';
   for (const [id, p] of Object.entries(G.placed)) {
     const b = document.createElement('button');
@@ -5168,6 +5194,10 @@ function drawMap() {
   pins.appendChild(me);
   // Anything outside the part being shown is left off.
   for (const el of pins.children) { const l = parseFloat(el.style.left), t = parseFloat(el.style.top); if (l < -1 || t < -1 || l > 101 || t > 101) el.hidden = true; }
+  // Names that would pile on top of each other (Athens, Delphi and Olympia are close together) shrink to dots, the
+  // places you've found and the bigger cities keeping their names first.
+  const named = [...pins.querySelectorAll('.pin.found, .pin.unfound')].sort((a, b) => (b.classList.contains('found') - a.classList.contains('found')));
+  requestAnimationFrame(() => declutter([pins.querySelector('.pin.home'), ...named].filter(Boolean)));
   void s;
 }
 function travel(x, z) {
@@ -5425,7 +5455,7 @@ function save() {
     for (const [i, b] of world.allEdits()) edits.push(i, b);
     const bag = new Inventory(); bag.slots = inv.slots.map((s) => s && { ...s });
     for (const d of drops) bag.add(d.id, d.n);
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
       animals: keptAnimals(), money: money.state() }));
   } catch (_) { /* storage may be off (private window): the game still plays */ }
 }
