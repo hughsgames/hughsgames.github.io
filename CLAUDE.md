@@ -227,7 +227,11 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   a metre, each wearing a little painted picture; `buildMC`, with `buildWild` in `animals.js` as the fallback), and each
   kind has a trick of its own (`TRICKS` and `POSE` in `game.js`: a horse rears, a wolf howls at night, an armadillo or a
   pangolin rolls up and sheds a scute, a monkey snatches your food…). Griffons circle over Atlantis and dive at you
-  (`guardAtlantis`, `guardFly`); Delphi is a city (the Pythia gives prophecies in `kingTalk`). The sky is 8-bit (`skyCell`,
+  (`guardAtlantis`, `guardFly`); Delphi is a city (the Pythia gives prophecies in `kingTalk`).
+- There are no farm animals in the wild any more, only their wild ancestors (`ANCESTOR` in `game.js`: sheep → mouflon,
+  cattle → aurochs, pigs → wild boar, chickens → red junglefowl, goats → wild goat, camels → wild camel, llamas → guanaco;
+  the horse is a wild horse). Saved farm animals are turned into their ancestors at load and stay tame. Tame them (meat
+  for hunters, plants for the rest, `treatFor`) and kept by your camp they give wool, milk and eggs, and breed tame young. The sky is 8-bit (`skyCell`,
   `posterize` in the sky shader); the old cloud picture pass is off (`pano: 0`).
 
 ## The other two versions

@@ -747,8 +747,12 @@ export function farGrid(map, x0, z0, step, n) {
       if (d <= P.R) {
         const outer = Math.max(0, Math.min(1, (d / P.R - 0.5) / 0.38)), roof = P.style.roof === 'flat' ? FAR_RGB[P.style.house[0]] || [200, 180, 150] : P.style.roof === 'grey' ? [88, 92, 98] : P.style.roof === 'thatch' ? [120, 110, 60] : [190, 100, 64];
         const field = [120, 150, 70], t = outer * outer;
-        h[k] = (P.gy + 9 * (1 - t)) / HPB + 1;
-        for (let c = 0; c < 3; c++) col[k * 3 + c] = (roof[c] * (1 - t) + field[c] * t) * 0.85;
+        // Not one flat sheet of roof colour: streets, walls and roofs in a patchwork, at different heights.
+        const cell = hash2(bx >> 3, bz >> 3, P.cxq & 1023), wall = FAR_RGB[P.style.house[0]] || [200, 190, 160];
+        const here = cell < 0.22 ? [150, 140, 122] : cell < 0.34 ? wall : roof, lift = cell < 0.22 ? 6 : 9;
+        h[k] = (P.gy + lift * (1 - t)) / HPB + 1;
+        const sh = 0.8 + hash2(bx >> 2, bz >> 2, 9) * 0.12;
+        for (let c = 0; c < 3; c++) col[k * 3 + c] = (here[c] * (1 - t) + field[c] * t) * sh;
         continue;
       }
     }

@@ -28,7 +28,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '11 Dec 2026 · Polis World 2 (test 13)';
+const BUILD = '11 Dec 2026 · Polis World 2 (test 14)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -813,6 +813,14 @@ function useOrPlace(sx, sy) {
     mount(turtleFromSwimmer(a.who));
     return;
   }
+  // Make friends with an animal that can't be ridden but can be a pet (a wolf, a parrot, a wild sheep…): hold out
+  // something it likes to eat. (Only the rideable ones could be tamed before, which was a mistake.)
+  if (a.who && SPECIES[a.who.kind] && mobs.includes(a.who) && !a.who.dead && !a.who.tame && PET[a.who.kind] && !RIDE[a.who.kind]) {
+    if (Math.hypot(a.who.x - P.x, a.who.z - P.z) >= 6.5) { message(`Walk right up to the ${SPECIES[a.who.kind].name} first, then press X.`); return; }
+    const food = heldItem();
+    if (a.who.angry > 0 || (a.who.flee > 0 && !(food && treatFor(a.who.kind, food.id)))) { message(`The ${SPECIES[a.who.kind].name} shies away. Come back when it has calmed down.`); return; }
+    offerTreat(a.who); return;
+  }
   // Swing up onto a horse or a camel you're looking at — or one you're standing right beside.
   if (a.who && (RIDE[a.who.kind] || NO_RIDE[a.who.kind]) && !a.who.dead && !a.who.mount && mobs.includes(a.who)) {
     const far = Math.hypot(a.who.x - P.x, a.who.z - P.z);
@@ -822,7 +830,7 @@ function useOrPlace(sx, sy) {
   }
   // Shears: clip a sheep (or a llama) for its wool, once a day each.
   if (heldItem()?.id === 'shears') {
-    const sh = mobs.find((m) => (m.kind === 'sheep' || m.kind === 'llama') && !m.dead && Math.hypot(m.x - P.x, m.z - P.z) < 3 * U);
+    const sh = mobs.find((m) => ['sheep', 'llama', 'mouflon', 'guanaco'].includes(m.kind) && !m.dead && Math.hypot(m.x - P.x, m.z - P.z) < 3 * U);
     if (sh) {
       if (sh.shorn === today()) message(`This ${SPECIES[sh.kind].name} was sheared today. Its wool grows back by tomorrow.`);
       else { sh.shorn = today(); give('wool', 2 + Math.floor(Math.random() * 2)); sound.play('craft'); message(`Snip snip! You sheared the ${SPECIES[sh.kind].name}.`); }
@@ -1255,11 +1263,23 @@ const SPECIES = {
   pig: { body: 0xe7a6a0, head: 0xeab1aa, legs: 0xd38f88, size: [0.65, 0.6, 1.0], hp: 8, speed: 1.4, drops: [['rawPork', 1, 3]], name: 'pig' },
   chicken: { body: 0xf2f0ea, head: 0xffffff, legs: 0xe5a83a, size: [0.35, 0.4, 0.45], hp: 4, speed: 1.7, drops: [['rawChicken', 1, 1], ['whiteFeather', 1, 2], ['yellowFeather', 0, 1]], name: 'chicken' },
   // Ducks were kept for their eggs, their meat and their down all round the ancient world.
-  duck: { body: 0x8a7a52, head: 0x2f6b3a, legs: 0xe5a83a, size: [0.38, 0.4, 0.55], hp: 4, speed: 1.6, drops: [['rawDuck', 1, 1], ['greenFeather', 1, 2], ['whiteFeather', 0, 1]], name: 'duck' },
+  duck: { body: 0x8a7a52, head: 0x2f6b3a, legs: 0xe5a83a, size: [0.38, 0.4, 0.55], hp: 4, speed: 1.6, drops: [['rawDuck', 1, 1], ['greenFeather', 1, 2], ['whiteFeather', 0, 1]], name: 'mallard' },
   goat: { body: 0xb8ab95, head: 0xc9bea9, legs: 0x5c5040, size: [0.55, 0.6, 0.9], hp: 8, speed: 1.6, drops: [['goatMeat', 1, 2], ['leather', 0, 1]], name: 'goat' },
   camel: { body: 0xc8a36a, head: 0xc8a36a, legs: 0xa9864f, size: [0.8, 1.1, 1.6], hp: 14, speed: 1.3, drops: [['leather', 1, 3]], name: 'camel' },
 };
 Object.assign(SPECIES, WILD);   // tigers, elephants, parrots, turtles… (animals.js)
+// December 2026: there are no farm animals out in the world any more, only the wild animals they were tamed from. Tame
+// one and keep it by your camp, and it gives you what its farm cousins would (wool, milk, eggs, mushrooms).
+const ANCESTOR = { sheep: 'mouflon', cow: 'aurochs', pig: 'boar', chicken: 'junglefowl', goat: 'bezoar', camel: 'wildCamel', llama: 'guanaco' };
+const TAMED_FIRST = {
+  mouflon: 'Wild sheep like this mouflon were tamed about 11,000 years ago in the hills of the Middle East. Their woolly coats came later: wild sheep are hairy!',
+  aurochs: 'People tamed aurochs about 10,500 years ago, and their calves became the first cattle. It took great courage: an aurochs bull stood as tall as a man.',
+  boar: 'Wild boar were tamed about 9,000 years ago, in Anatolia and in China, separately! Their piglets became the first farm pigs.',
+  junglefowl: 'You have tamed a red junglefowl — the wild bird that every chicken in the world comes from.',
+  bezoar: 'Wild goats were among the very first animals people tamed, about 10,000 years ago in the Zagros mountains.',
+  wildCamel: 'Camels were tamed about 4,500 years ago. Without them, nobody could have crossed the great deserts.',
+  guanaco: 'The people of the Andes tamed guanacos about 6,000 years ago, and bred them into llamas and alpacas.',
+};
 // Every animal, wild or kept, is built the same way now: out of boxes in animals.js, with its own
 // horns, ears, fleece or feathers. (Sheep, cows, pigs, chickens, goats and camels used to be plain
 // blocks with two dots for eyes.)
@@ -1310,6 +1330,8 @@ function updateHerds(dt) {
   const bi = world.biomeAt ? world.biomeAt(x, z) : world.bio[z * world.n + x];
   const kinds = bi === 6 ? ['goat', 'camel'] : bi === 9 || bi === 10 ? ['goat', 'sheep'] : bi === 8 ? ['pig', 'cow', 'chicken'] : ['sheep', 'cow', 'chicken', 'pig'];
   let kind = kinds[Math.floor(Math.random() * kinds.length)];
+  kind = ANCESTOR[kind] || kind;   // (their wild ancestors, not farm animals)
+  if (world.landAt?.(x, z) === 'america') kind = ['deer', 'guanaco', 'coati', 'armadillo'][Math.floor(Math.random() * 4)];   // no Old World animals in the Americas
   // Wild animals of this part of the world, on ground that suits them: lions and gazelles in the desert, pandas in
   // the bamboo hills of Shu, hippos in the Nile, ibex up the mountains, turtles on the beaches.
   let near = null, nd = 260;
@@ -1320,7 +1342,7 @@ function updateHerds(dt) {
   else if (wetBy && bi !== 4 && Math.random() < 0.3) kind = 'duck';   // ducks on every river bank and lake shore
   else if (wild.length && Math.random() < 0.7) kind = wild[Math.floor(Math.random() * wild.length)];
   if (G.camp && Math.hypot(x - G.camp.spawn[0], z - G.camp.spawn[1]) < 45 && WILD[kind]?.temper === 'fight') kind = 'deer';   // nothing fierce right by your camp
-  const count = GROUP[kind] ?? (kind === 'chicken' ? 4 : 3);
+  const count = GROUP[kind] ?? 3;
   for (let k = 0; k < count; k++) { const [mx, mz] = world.nearestLand(x + (k * 2 - 2) * U, z + (k % 2) * 2 * U); addMob(kind, mx + 0.5, mz + 0.5); }
 }
 // ---------- riding ----------
@@ -1333,6 +1355,8 @@ const RIDE = {
     fact: 'Horses changed history. People on the grassy steppes north of the Black Sea tamed them more than 4,000 years ago, and a rider could suddenly go farther in a day than anyone had ever gone on foot. Feel how fast it is on grass!' },
   camel: { speed: 6.0, fast: 9.0, fastOn: SAND, seat: 1.42, step: 1.05, back: 1.40, blanket: [0.72, 0.66],
     fact: 'Camels can go for days without drinking, and their wide feet do not sink into sand. Caravans of camels carried silk, spices and salt across deserts that would have killed a horse. Feel how fast it is on sand!' },
+  wildCamel: { speed: 6.0, fast: 9.0, fastOn: SAND, seat: 1.5, step: 1.05, back: 1.46, blanket: [0.72, 0.5],
+    fact: 'A camel can go for days without drinking, and its wide feet do not sink into sand. Tamed camels carried silk, spices and salt across deserts that would have killed a horse. Feel how fast it is on sand!' },
   elephant: { speed: 5.0, fast: 5.6, fastOn: GRASS, seat: 2.35, step: 2.05, back: 2.12, blanket: [1.34, 1.7],
     fact: 'Asian elephants have carried people and heavy logs in India and Southeast Asia for thousands of years. Hannibal of Carthage even took elephants over the Alps. An elephant can step straight up a two-block ledge!' },
   yak: { speed: 5.5, fast: 7.0, fastOn: SNOW.concat(ROCK), seat: 1.32, step: 1.05, back: 1.42, blanket: [0.88, 0.9],
@@ -1348,7 +1372,9 @@ const RIDE = {
 const NO_RIDE = {
   llama: 'Llamas carried packs for traders high in the Andes, but they are too small for a person to ride. Try a horse, a camel, an elephant or a yak!',
   cow: 'Cattle pulled ploughs and carts, but nobody rode them. Try a horse, a camel, an elephant or a yak!',
-  aurochs: 'An aurochs is a wild ox as tall as a grown-up, and far too fierce to ride. Nobody ever tamed one.',
+  aurochs: 'An aurochs is a wild ox as tall as a grown-up, and far too fierce to ride. Tamed aurochs became cattle — but nobody rode those either.',
+  guanaco: 'Guanacos, and the llamas tamed from them, are too small for a person to ride. Try a horse, a camel, an elephant or a yak!',
+  bezoar: 'A wild goat is far too small to ride.',
   deer: 'Deer are far too light and far too shy to carry a person.',
   ibex: 'An ibex lives on cliffs no rider could follow. It would never carry you.',
 };
@@ -1357,17 +1383,22 @@ const NO_RIDE = {
 // Sea turtles want seagrass or kelp; an ostrich will take seed corn or a handful of grass.
 const TREATS = ['apple', 'wheat', 'bread', 'figs', 'dates', 'olives', 'honeyCake', 'puls',
   'kelp', 'seagrass', 'maize', 'maizeSeeds', 'wheatSeeds', 'tallGrass', 'acaiBerry'];
+// Hunters (wolves, cats) want meat; everything else wants something green or sweet.
+const MEATS = ['rawBeef', 'rawMutton', 'rawPork', 'rawChicken', 'rawFish', 'venison', 'goatMeat', 'rawDuck', 'roastBeef', 'roastMutton', 'roastPork', 'roastChicken', 'beef', 'pork', 'chicken'];
+const eatsMeat = (kind) => PET[kind] === 'guard' || PET[kind] === 'hunt';
+const treatFor = (kind, id) => (eatsMeat(kind) ? MEATS.includes(id) : TREATS.includes(id));
 function offerTreat(m) {
   const s = heldItem();
-  if (!s || !TREATS.includes(s.id)) {
-    message(`The ${SPECIES[m.kind].name} won't let you near. Hold out ${m.kind === 'turtle' ? 'some seagrass or kelp' : m.kind === 'ostrich' ? 'some seed corn or a handful of grass' : 'an apple or some wheat'} and try again.`);
+  if (!s || !treatFor(m.kind, s.id)) {
+    message(`The ${SPECIES[m.kind].name} won't let you near. Hold out ${eatsMeat(m.kind) ? 'some meat' : m.kind === 'turtle' ? 'some seagrass or kelp' : m.kind === 'ostrich' ? 'some seed corn or a handful of grass' : 'an apple or some wheat'} and try again.`);
     return;
   }
   inv.remove(s.id, 1); refreshHotbar(); scheduleSave();
-  m.tame = true; m.flee = 0; m.angry = 0; m.wait = 1;
+  m.tame = true; m.flee = 0; m.angry = 0; m.wait = 1; m.hunting = false; m.prey = null; m.sated = 999;
   sound.play('tame');
   message(`The ${SPECIES[m.kind].name} eats the ${ITEM[s.id].name.toLowerCase()} and lets you stroke it. ${PET[m.kind] ? PET_SAY[PET[m.kind]] : 'Press X again to ride.'}`);
   if (!G.talked.has('_tame')) { G.talked.add('_tame'); addStars(1, 'You tamed an animal!'); }
+  if (TAMED_FIRST[m.kind] && !G.talked.has('tamed:' + m.kind)) { G.talked.add('tamed:' + m.kind); setTimeout(() => showCard(`You tamed ${/^[aeiou]/.test(SPECIES[m.kind].name) ? 'an' : 'a'} ${SPECIES[m.kind].name}!`, 'How farm animals began', TAMED_FIRST[m.kind]), 1200); }
 }
 const seatY = (m) => (RIDE[m.kind]?.seat ?? 1.22) * (m.young ? 0.6 : 1);
 /// A saddle blanket, so you can see at a glance which animal is yours to ride.
@@ -1402,7 +1433,7 @@ function mount(m) {
   if (m.angry > 0 || (m.flee > 0 && !coaxing)) { message(`The ${SPECIES[m.kind].name} shies away. Come back when it has calmed down.`); return; }
   if (!m.tame) { offerTreat(m); return; }
   // Hitching a chariot to a tame horse (or camel, or elephant): ride faster from then on.
-  if (heldItem()?.id === 'chariot' && ['horse', 'camel', 'elephant'].includes(m.kind) && !m.chariot) {
+  if (heldItem()?.id === 'chariot' && ['horse', 'camel', 'wildCamel', 'elephant'].includes(m.kind) && !m.chariot) {
     inv.remove('chariot', 1); refreshHotbar(); m.chariot = true;
     const g = new THREE.Group(), wood = 0xcf8d40;
     g.add(boxMesh(1.0, 0.5, 0.7, wood, 0, 0.75, -1.5)); g.add(boxMesh(1.0, 0.08, 0.7, 0x8a5a2a, 0, 0.5, -1.5));
@@ -1736,7 +1767,7 @@ function updateMobs(dt) {
   for (let i = mobs.length-1; i >= 0; i--) if (mobs[i].dead && !mobs[i].g.parent) mobs.splice(i,1);
 }
 // How close you can come before a shy animal bolts (metres). Anything else that runs from danger just walks away.
-const SHY = { deer: 9, gazelle: 10, ibex: 8, mouflon: 8, ostrich: 9, cheetah: 8, fox: 7, jackal: 7, peacock: 5, coati: 5, monkey: 6, gibbon: 6, iguana: 4, tapir: 5, redPanda: 5 };
+const SHY = { deer: 9, gazelle: 10, ibex: 8, mouflon: 8, bezoar: 8, junglefowl: 5, guanaco: 9, wildCamel: 6, ostrich: 9, cheetah: 8, fox: 7, jackal: 7, peacock: 5, coati: 5, monkey: 6, gibbon: 6, iguana: 4, tapir: 5, redPanda: 5 };
 // The order an animal's feet come down in, as a fraction of a stride, for legs in the order animals.js builds them
 // (left hind, right hind, left fore, right fore): a four-beat walk, a trot in diagonal pairs, and a gallop.
 const GAIT = { walk: [0, 0.5, 0.25, 0.75], trot: [0, 0.5, 0.5, 0], gallop: [0.55, 0.68, 0, 0.12] };
@@ -1839,6 +1870,10 @@ const TRICKS = {
   pig: { pose: 'headDown', dur: 3, every: 45, act: (m) => { dirt(m); if (Math.random() < 0.35) dropItem('mushroom', 1, m.x, m.y + 0.3, m.z, 0.5); }, call: [240, 200, 0.3, 'square'], line: 'The pig snuffles in the earth with its snout — and sometimes digs up a mushroom!' },
   chicken: { pose: 'peck', dur: 1.5, every: 90, act: (m) => { if (Math.random() < 0.5) dropItem('fowlEgg', 1, m.x, m.y + 0.2, m.z, 0.3); }, call: [700, 900, 0.25, 'square'], line: 'Bok bok bok! The chicken laid an egg.' },
   duck: { pose: 'upend', dur: 2.5, every: 30, call: [420, 380, 0.25, 'sawtooth'], line: 'The duck tips up, tail in the air, to reach plants under the water. That is called dabbling.' },
+  junglefowl: { pose: 'headUp', dur: 1.6, every: 60, when: () => morning(), act: (m) => { if (Math.random() < 0.4) dropItem('fowlEgg', 1, m.x, m.y + 0.2, m.z, 0.3); }, call: [500, 900, 0.9, 'sawtooth'], line: 'Cock-a-doodle-doo! The junglefowl crows at dawn — the first people to tame it used it as an alarm clock.' },
+  bezoar: { pose: 'pounce', dur: 0.9, every: 25, call: [600, 520, 0.5, 'sawtooth'], line: 'The wild goat leaps up the rocks. Wild goats can climb almost straight up a cliff.' },
+  wildCamel: { pose: 'kneel', dur: 9, every: 70, call: [140, 90, 0.8, 'sawtooth'], line: 'The wild camel folds its legs and kneels down to rest, its humps full of fat for the hard times.' },
+  guanaco: { pose: 'headUp', dur: 1, every: 18, when: (m, dP) => dP < 5, act: (m) => { spit(m); }, line: 'Ptoo! The guanaco spat at you — just like the llamas that were tamed from it.' },
   goat: { pose: 'pounce', dur: 0.9, every: 25, call: [600, 520, 0.5, 'sawtooth'], line: 'The goat leaps high into the air! Goats can jump on to rocks taller than themselves.' },
   deer: { pose: 'stamp', dur: 1.5, every: 30, when: (m, dP) => dP < 18, line: 'The deer stamps its foot and lifts its white tail: a warning to the rest of the herd that danger is near.' },
   gazelle: { pose: 'hop', dur: 1.6, every: 28, line: 'The gazelle bounces straight up on stiff legs! It is called stotting: it shows a lion it is far too quick to be worth chasing.' },
@@ -2000,7 +2035,7 @@ function flyMob(m, dt) {
 // ---------- animals have young ----------
 // Two or more grown animals of the same kind close together now and then have a baby (a lamb, a calf, a piglet…),
 // as long as there's room: at most ten of a kind in one place. Animals kept near your camp stay when you travel, and are saved.
-const YOUNG = { sheep: 'lamb', cow: 'calf', pig: 'piglet', chicken: 'chick', goat: 'kid', camel: 'camel calf' };
+const YOUNG = { sheep: 'lamb', cow: 'calf', pig: 'piglet', chicken: 'chick', goat: 'kid', camel: 'camel calf', mouflon: 'lamb', aurochs: 'calf', boar: 'piglet', junglefowl: 'chick', bezoar: 'kid', wildCamel: 'camel calf', guanaco: 'chulengo' };
 const isKept = (m) => G.camp && Math.hypot(m.home[0] - G.camp.spawn[0], m.home[1] - G.camp.spawn[1]) < 30;
 let breedT = 30;
 function breed() {
@@ -2010,13 +2045,13 @@ function breed() {
   if (mobs.length >= 48) return;
   const now = G.clock;
   for (const m of mobs) {
-    if (m.dead || m.young || m.tame || WILD[m.kind]?.temper === 'fight' || now - m.bred < 180 || Math.random() > 0.3) continue;
+    if (m.dead || m.young || (m.tame && !isKept(m)) || (WILD[m.kind]?.temper === 'fight' && !m.tame) || now - m.bred < 180 || Math.random() > 0.3) continue;
     const mate = mobs.find((o) => o !== m && o.kind === m.kind && !o.dead && !o.young && now - o.bred >= 180 && Math.hypot(o.x - m.x, o.z - m.z) < 5);
     if (!mate) continue;
     if (mobs.filter((o) => o.kind === m.kind && Math.hypot(o.x - m.x, o.z - m.z) < 12).length >= 10) continue;
     m.bred = mate.bred = now;
     const baby = addMob(m.kind, (m.x + mate.x) / 2, (m.z + mate.z) / 2, true);
-    baby.home = [...m.home];
+    baby.home = [...m.home]; if (m.tame && mate.tame) baby.tame = true;   // born to your tame animals: tame from the start
     if (Math.hypot(m.x - P.x, m.z - P.z) < 30) toast(`A baby ${YOUNG[m.kind] || m.kind} was born!`);
     if (isKept(baby)) scheduleSave();
     return;   // one at a time
@@ -3699,6 +3734,7 @@ const PET = {
   wolf: 'guard', jackal: 'guard', hyena: 'guard', lynx: 'hunt', leopard: 'hunt', cheetah: 'hunt', snowLeopard: 'hunt', jaguar: 'hunt',
   parrot: 'scout', toucan: 'scout', peacock: 'scout', turtle: 'breath', sheep: 'wool', cow: 'milk', goat: 'milk', yak: 'milk', camel: 'milk',
   chicken: 'eggs', duck: 'eggs', pig: 'truffles', boar: 'truffles', horse: 'ride', elephant: 'ride', llama: 'wool',
+  mouflon: 'wool', aurochs: 'milk', junglefowl: 'eggs', bezoar: 'milk', wildCamel: 'milk', guanaco: 'wool',
 };
 const PET_SAY = {
   guard: 'It will follow you and fight off wild animals that come after you.',
@@ -6331,12 +6367,13 @@ function start() {
   const pen = G.camp.pen;
   const penMid = [(pen[0] + pen[2]) / 2 + 0.5, (pen[1] + pen[3]) / 2 + 0.5];
   if (s && s.animals) for (const a of s.animals) {
+    if (ANCESTOR[a.kind]) a.kind = ANCESTOR[a.kind];   // farm animals from older saves become their wild ancestors (still tame)
     if (!SPECIES[a.kind]) continue;
     const m = resized ? addMob(a.kind, penMid[0] + (Math.random() - 0.5) * 3, penMid[1] + (Math.random() - 0.5) * 2, a.young) : addMob(a.kind, a.x, a.z, a.young);
     m.home = resized ? [...penMid] : a.home; m.age = a.age || 0; m.bred = a.bred ?? -999; m.tame = !!a.tame;
     m.clones = a.clones || 0; m.cloneDay = a.cloneDay ?? -1;
   }
-  else for (let k = 0; k < 3; k++) { const m = addMob('sheep', (pen[0] + pen[2]) / 2 + k - 1 + 0.5, (pen[1] + pen[3]) / 2 + 0.5); m.home = [(pen[0] + pen[2]) / 2 + 0.5, (pen[1] + pen[3]) / 2 + 0.5]; }
+  else for (let k = 0; k < 3; k++) { const m = addMob('mouflon', (pen[0] + pen[2]) / 2 + k - 1 + 0.5, (pen[1] + pen[3]) / 2 + 0.5); m.home = [(pen[0] + pen[2]) / 2 + 0.5, (pen[1] + pen[3]) / 2 + 0.5]; }
   redressPlayer();          // put back on whatever you were wearing when you saved
   // Polis World 2: the guides, traders, travellers, relics, ships, battles and far land come back as the cities are
   // rebuilt at life size; for now only your own villagers do.

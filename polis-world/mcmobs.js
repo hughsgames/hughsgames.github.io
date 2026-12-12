@@ -312,16 +312,37 @@ const MODELS = {
   camel: () => quad({ body: [12, 10, 22], legH: 17, legW: 4, col: 0xd2a868, n: 0.09, hump: [8, 6, 9], humpZ: -1, belly: 0xe2c08a,
     neck: [6, 12, 6], neckFwd: 4, head: [6, 6, 11], headBack: 1, face: { ey: 2, ex: 1.5, eye: 0x1a1a1a, nostrils: 0x6a4a28, ny: 3 },
     ears: [1, 2, 1, 0xd2a868], tail: [2, 8, 1], tailHang: true, tailY: 26, tailTip: 0x7a5a30 }),
+  // ----- the wild ancestors of the farm animals -----
+  // Red junglefowl: the wild bird every chicken comes from, in the forests of south-east Asia.
+  junglefowl: () => bird({ body: [5, 6, 8], legH: 5, col: 0x8a3a1a, back: 0xc8582a, belly: 0x1e2a1e, legC: 0x6a6a5a, feet: true, head: [4, 5, 3], headC: 0xe0802a, headLow: 1, eyeY: 1,
+    beak: [3, 2, 2, 0xc8b070], beakY: 2, wattle: 0xd82820, crest: [3, 0xd82820], wing: [1, 4, 6], wingC: 0x6a2a14, wingTip: 0x1e3a2e,
+    neck: null, tail: [2, 7, 4, 0x1a2e26], tailDrop: -6, scale: 1 }),
+  // Bezoar ibex: the wild goat of the mountains of Persia and Anatolia, with long curved horns.
+  bezoar: () => quad({ body: [9, 9, 15], legH: 10, legW: 3, col: 0xa8906a, belly: 0xece0c8, back: 0x5a4a38, n: 0.1, sock: 0x3a3026, sockN: 3,
+    extra: (hy, hz, hw, hh, hd, top, by) => [C('body', [-4.6, by + 6, 6], [9.2, 3, 1.5], 0x3a3026), C('head', [-0.5, hy - 3, hz + 6], [1, 3, 1], 0x3a3026)],
+    head: [5, 6, 8], headY: 17, face: { ey: 2, ex: 1, eye: 0x6a4a20 }, ears: [3, 1, 2, 0xa8906a, 'side'],
+    horns: [[-2, 0, 1, 1, 5, 2], [-2, 4, -2, 1, 2, 3], [-2, 4, -5, 1, 1, 3]], hornC: 0x5a5044, tail: [2, 3, 2, 0x3a3026], tailY: 18 }),
+  // The wild two-humped camel of the Gobi desert.
+  wildCamel: () => quad({ body: [12, 10, 22], legH: 16, legW: 4, col: 0xb88a52, n: 0.12, belly: 0xc8a068, skirt: 2, skirtC: 0x9a7040,
+    extra: (hy, hz, hw, hh, hd, top) => [C('body', [-3.5, top, 1.5], [7, 6, 6], 0x9a7040, { n: 0.16 }), C('body', [-3.5, top, -7.5], [7, 6, 6], 0x9a7040, { n: 0.16 })],
+    neck: [6, 12, 6], neckFwd: 4, head: [6, 6, 11], headBack: 1, face: { ey: 2, ex: 1.5, eye: 0x1a1a1a, nostrils: 0x5a3a20, ny: 3 },
+    ears: [1, 2, 1, 0xb88a52], tail: [2, 8, 1], tailHang: true, tailY: 25, tailTip: 0x5a3a20 }),
+  // The guanaco: the wild cousin the llama was tamed from, in the Andes.
+  guanaco: () => quad({ body: [10, 9, 16], legH: 14, legW: 3, col: 0xb8743a, belly: 0xf2ece0, n: 0.1, sock: 0xb8743a,
+    neck: [5, 13, 5], neckFwd: 2, neckC: 0xb8743a, head: [5, 5, 8], headC: 0x6a6460, face: { ey: 1, ex: 1.5, eye: 0x101010, nostrils: 0x2a2a2a, ny: 3 },
+    ears: [2, 3, 1, 0x6a6460], earZ: 0, tail: [3, 4, 2, 0x8a5428], tailY: 21 }),
   chicken: () => bird({ body: [6, 6, 8], legH: 5, col: 0xf4f2ec, legC: 0xe8a838, feet: true, head: [4, 6, 3], headLow: 1, eyeY: 1,
     beak: [4, 2, 2, 0xe8a838], beakY: 2, wattle: 0xd82820, crest: [2, 0xd82820], wing: [1, 4, 6], tail: [4, 4, 2, 0xf4f2ec], tailDrop: -3 }),
   duck: () => bird({ body: [6, 5, 9], legH: 3, col: 0x9a8a62, belly: 0xb8aa86, legC: 0xe8a838, feet: true, head: [4, 4, 4], headC: 0x2a7a3a, headLow: -2, eyeY: 1,
     beak: [3, 1, 3, 0xe8c838], beakY: 1, wing: [1, 3, 6], wingC: 0x7a6a48, wingTip: 0x3a5ab8, tail: [3, 2, 2, 0x5a4a32], tailDrop: -1 }),
 
   // ----- horses and their kin -----
-  horse: () => quad({ body: [10, 10, 22], legH: 12, legW: 4, col: 0x8a5a32, n: 0.08, sock: 0xf2ece0, sockN: 2, belly: 0x7a4e2a,
-    neck: [6, 10, 7], neckFwd: 1, mane: 0x2a1a12, head: [6, 6, 10], headBack: 0, face: { ey: 1, ex: 2, eye: 0x101010, nostrils: 0x3a2018, ny: 4 },
-    ears: [2, 3, 1, 0x8a5a32], earZ: 0, extra: (hy, hz) => [C('head', [-0.5, hy + 1, hz + 5], [1, 3, 5], 0xf2ece0)],
-    tail: [3, 12, 3, 0x2a1a12], tailHang: true, tailY: 22 }),
+  // The wild horse of the steppes (like Przewalski's horse): dun, with a dark stiff upright mane, dark legs, a pale
+  // muzzle and a dark stripe down its back. All tame horses come from wild horses like these.
+  horse: () => quad({ body: [10, 10, 21], legH: 11, legW: 4, col: 0xc8a068, back: 0x6a4a2a, belly: 0xe2c898, n: 0.08, sock: 0x2a2018, sockN: 4,
+    neck: [6, 9, 7], neckFwd: 1, mane: 0x2a1a12, head: [6, 6, 9], headBack: 0, face: { ey: 1, ex: 2, eye: 0x101010, nostrils: 0x3a2018, ny: 4 },
+    ears: [2, 2, 1, 0xc8a068], earZ: 0, extra: (hy, hz, hw, hh, hd) => [C('head', [-3.2, hy - 0.2, hz + hd - 3], [6.4, 3, 3.2], 0xece0c8)],
+    tail: [3, 11, 3, 0x2a1a12], tailHang: true, tailY: 21 }),
   llama: () => quad({ body: [12, 10, 18], legH: 14, legW: 4, col: 0xe6d8b8, n: 0.14, back: 0xd8c8a2, saddle: 8, saddleC: 0xc83a2a,
     neck: [7, 13, 6], neckFwd: 2, head: [6, 6, 9], headBack: 0, face: { ey: 1, ex: 2, eye: 0x101010, nostrils: 0x6a5a40, ny: 4 },
     ears: [2, 4, 2, 0xe6d8b8], earZ: 0, tail: [4, 5, 2], tailY: 22 }),

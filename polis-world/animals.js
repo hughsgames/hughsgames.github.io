@@ -19,7 +19,7 @@ export const WILD = {
     fact: 'Nile crocodiles were sacred to the Egyptian god Sobek. Some temples kept tame crocodiles wearing golden earrings!' },
   deer: { hp: 8, speed: 1.6, fast: 5.2, temper: 'flee', drops: [['venison', 1, 2], ['leather', 0, 1]], name: 'deer', size: [0.55, 0.75, 1.15],
     fact: 'Deer were hunted all over the ancient world. Artemis, the Greek goddess of hunting, is often shown with a deer.' },
-  horse: { hp: 12, speed: 1.5, fast: 5.6, temper: 'flee', drops: [['leather', 1, 2]], name: 'horse', size: [0.6, 0.85, 1.5],
+  horse: { hp: 12, speed: 1.5, fast: 5.6, temper: 'flee', drops: [['leather', 1, 2]], name: 'wild horse', size: [0.6, 0.85, 1.5],
     fact: 'Horses pulled chariots in Egypt, Persia and Rome. The Persian royal road had stations with fresh horses for messengers.' },
   panda: { hp: 14, speed: 0.9, fast: 2.6, temper: 'flee', drops: [], name: 'giant panda', size: [0.8, 0.8, 1.2],
     fact: 'Giant pandas live in the bamboo forests of Sichuan, the land of Shu. They eat bamboo for up to 14 hours a day.' },
@@ -56,6 +56,15 @@ export const WILD = {
     fact: 'Foxes live nearly everywhere, from Egypt to Britain. Aesop, who told fables in Greece, made the fox the clever trickster of his stories.' },
   pangolin: { hp: 6, speed: 0.8, fast: 2.2, temper: 'flee', drops: [['pangolinScute', 1, 2]], name: 'pangolin', size: [0.32, 0.28, 0.75],
     fact: 'A pangolin is covered in overlapping scales made of the same stuff as your fingernails. It eats ants and termites with a tongue longer than its body, and rolls into a ball when it is scared.' },
+  // December 2026: the wild ancestors of the farm animals (sheep → mouflon, cattle → aurochs and pigs → wild boar are above).
+  junglefowl: { hp: 4, speed: 1.6, fast: 4.8, temper: 'flee', drops: [['rawChicken', 1, 1], ['redFeather', 1, 2], ['greenFeather', 0, 1]], name: 'red junglefowl', size: [0.32, 0.42, 0.45],
+    fact: 'Every chicken in the world comes from the red junglefowl, a shy wild bird of the forests of south-east Asia. People tamed it about 3,500 years ago — at first for cockfights and for telling the time (it crows at dawn), and only later for eggs.' },
+  bezoar: { hp: 9, speed: 1.6, fast: 5.0, temper: 'flee', drops: [['goatMeat', 1, 2], ['leather', 0, 1]], name: 'wild goat', size: [0.5, 0.65, 0.95],
+    fact: 'This is the bezoar ibex, the wild goat that all farm goats come from. Goats were tamed in the Zagros mountains of Persia about 10,000 years ago, among the very first farm animals.' },
+  wildCamel: { hp: 16, speed: 1.3, fast: 4.4, temper: 'flee', drops: [['leather', 1, 3]], name: 'wild camel', size: [0.8, 1.15, 1.6],
+    fact: 'Wild two-humped camels still live in the Gobi desert, and they can drink salty water no other animal can. Camels were tamed about 4,500 years ago, and they made the Silk Road and the desert trade routes possible.' },
+  guanaco: { hp: 10, speed: 1.4, fast: 5.2, temper: 'flee', drops: [['wool', 1, 2], ['leather', 0, 1]], name: 'guanaco', size: [0.5, 0.8, 1.0],
+    fact: 'The guanaco is the wild animal the llama was tamed from, high in the Andes, about 6,000 years ago. Guanacos can run at 55 km an hour and live where the air is too thin for most animals.' },
   // The one creature here that never lived: a griffon, guarding its nest on the highest peaks.
   // ---------- Polis World 2: more of the ancient world's wildlife ----------
   snowLeopard: { hp: 14, speed: 1.6, fast: 4.6, temper: 'fight', bite: 2, drops: [['leather', 1, 2]], name: 'snow leopard', size: [0.5, 0.6, 1.3],
@@ -137,7 +146,7 @@ const HEAD = {
 export const HABIT = {
   horse: 'graze', deer: 'graze', llama: 'graze', ibex: 'graze', gazelle: 'graze', sheep: 'graze', cow: 'graze', goat: 'graze', camel: 'graze',
   aurochs: 'graze', yak: 'graze', waterBuffalo: 'graze', rhino: 'graze', tapir: 'graze', mouflon: 'graze', elephant: 'graze', panda: 'graze',
-  chicken: 'peck', duck: 'peck', peacock: 'peck', ostrich: 'peck', coati: 'root', armadillo: 'root', pangolin: 'root', pig: 'root', boar: 'root',
+  chicken: 'peck', duck: 'peck', peacock: 'peck', ostrich: 'peck', coati: 'root', armadillo: 'root', pangolin: 'root', junglefowl: 'peck', bezoar: 'graze', wildCamel: 'graze', guanaco: 'graze', pig: 'root', boar: 'root',
   parrot: 'fly', toucan: 'fly', pelican: 'fly', flamingo: 'wade', ibis: 'wade', crane: 'wade',
   turtle: 'swim', crocodile: 'swim', hippo: 'swim',
   lion: 'rest', tiger: 'rest', jaguar: 'rest', leopard: 'rest', snowLeopard: 'rest', cheetah: 'rest', lynx: 'rest', bear: 'rest', wolf: 'rest', hyena: 'rest',
@@ -806,6 +815,10 @@ export const HOME = {
   coati: { lands: ['america'], ground: ['forest', 'plain'] },
   armadillo: { lands: ['america'], ground: ['plain', 'forest', 'hill'] },
   pangolin: { lands: ['africa', 'india', 'seasia', 'china'], ground: ['forest', 'plain', 'hill'] },
+  junglefowl: { lands: ['india', 'seasia', 'china'], ground: ['forest', 'plain', 'hill'] },
+  bezoar: { lands: ['persia', 'mesopotamia', 'levant', 'medit'], ground: ['hill', 'mountain'] },
+  wildCamel: { lands: ['steppe', 'china', 'persia'], ground: ['desert', 'plain'] },
+  guanaco: { lands: ['america'], ground: ['mountain', 'hill', 'plain'] },
   mouflon: { lands: ['medit', 'persia', 'levant'], ground: ['hill', 'mountain'] },
   iguana: { lands: ['america'], ground: ['beach', 'forest'] },
   cobra: { lands: ['egypt', 'india', 'africa'], ground: ['desert', 'plain', 'forest', 'oasis'] },
@@ -837,6 +850,6 @@ export const GROUP = {
   tiger: 1, jaguar: 1, lion: 2, wolf: 3, bear: 1, fox: 1, crocodile: 1, hippo: 2, elephant: 2, panda: 1,
   parrot: 3, peacock: 2, ostrich: 2, monkey: 4, turtle: 2, boar: 2, deer: 3, horse: 3, llama: 2,
   aurochs: 2, yak: 2, ibex: 3, gazelle: 4, camel: 2, griffon: 1, duck: 4,
-  snowLeopard: 1, leopard: 1, cheetah: 1, lynx: 1, hyena: 3, jackal: 2, waterBuffalo: 3, rhino: 1, tapir: 1, coati: 4, armadillo: 1, pangolin: 1, mouflon: 3,
+  snowLeopard: 1, leopard: 1, cheetah: 1, lynx: 1, hyena: 3, jackal: 2, waterBuffalo: 3, rhino: 1, tapir: 1, coati: 4, armadillo: 1, pangolin: 1, mouflon: 3, junglefowl: 4, bezoar: 3, wildCamel: 2, guanaco: 3,
   iguana: 2, cobra: 1, scorpion: 2, gibbon: 3, redPanda: 1, flamingo: 6, ibis: 4, crane: 3, pelican: 3, toucan: 2,
 };
