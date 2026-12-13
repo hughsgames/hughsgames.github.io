@@ -430,6 +430,12 @@ const ART = {
     p.stroke([[19.6, 13.4], [23, 11.6]], 1, woodPaint(0x7a4e2a));
     for (const [x, y] of [[11, 22], [19, 13], [22.5, 9]]) p.set(x, y, ramp(0x5a3a20)(0.3));
   },
+  // A digging stick: a straight branch, its end cut to a point and hardened in the fire (darker), with a footrest.
+  diggingStick(p) {
+    p.stroke([[6, 27], [24, 6]], (t) => 2.6 - t * 0.6, woodPaint(0x9a6a3a));
+    p.stroke([[21, 9.5], [26, 3.5]], (t) => 2 - t * 1.6, woodPaint(0x4a2e18));
+    p.stroke([[17.5, 13.5], [21.5, 16.5]], 1.4, woodPaint(0x7a4e2a));
+  },
   apple(p) {
     p.ball(15.5, 18.5, 10.2, 9.6, (lit, u, v, x, y) => {
       if (Math.hypot(u + 0.44, v + 0.46) < 0.2) return [255, 238, 228];
@@ -987,6 +993,8 @@ const THING_ART = {
   // December 2026: armadillo and pangolin scutes, a quiver of arrows, an oracle bone with its cracks and signs.
   scute(p, c, d = 0x5a4030) { p.poly([[7, 10], [16, 6], [25, 10], [24, 22], [16, 27], [8, 22]], (x, y) => ramp((Math.floor(y / 4) % 2) ? c : d)(clamp(0.95 - (y - 6) / 32 - Math.abs(x - 16) / 60))); },
   quiver(p, c) { p.poly([[11, 9], [19, 7], [23, 26], [15, 28]], (x, y) => ramp(c)(clamp(0.9 - (x - 11) / 30))); for (const [x, y, f] of [[12, 3, 0xe8e0d0], [15.5, 2, 0xc83a2a], [19, 3, 0xe8e0d0]]) { p.stroke([[x, y + 3], [x + 1, y + 7]], 1, () => ramp(0x8a6a3a)(0.6)); p.poly([[x - 1.5, y], [x + 1.5, y], [x + 1.5, y + 3], [x - 1.5, y + 3]], () => ramp(f)(0.8)); } p.stroke([[12, 14], [21, 12]], 1, () => ramp(0x3a2a1a)(0.5)); },
+  melonSlice(p, c) { p.poly([[4, 10], [28, 10], [16, 27]], (x, y) => (y < 12.4 ? ramp(0x3a8a2a)(0.7) : y < 14 ? ramp(0xd8f0b8)(0.9) : ramp(c)(clamp(0.95 - (y - 10) / 30)))); for (const [x, y] of [[11, 15], [16, 17], [21, 15], [14, 21], [18, 21]]) p.poly([[x - 0.6, y - 1], [x + 0.6, y - 1], [x + 0.6, y + 1], [x - 0.6, y + 1]], () => ramp(0x1a1410)(0.5)); },
+  pineapple(p, c) { p.ball(16, 20, 8, 10, (lit, u, v, x, y) => ramp((Math.floor(x / 3) + Math.floor(y / 3)) % 2 ? c : 0xa87a28)(lit)); for (const a of [-0.9, -0.45, 0, 0.45, 0.9]) p.stroke([[16, 11], [16 + Math.sin(a) * 8, 11 - Math.cos(a) * 9]], 1.6, () => ramp(0x4a8a3a)(0.7)); },
   oracle(p, c) { p.poly([[8, 6], [22, 5], [26, 12], [24, 26], [12, 28], [6, 18]], (x, y) => ramp(c)(clamp(0.92 - (y - 5) / 40))); for (const [x0, y0, x1, y1] of [[12, 10, 15, 14], [15, 14, 13, 18], [19, 9, 18, 13], [18, 13, 21, 15], [11, 21, 16, 22], [16, 22, 18, 25]]) p.stroke([[x0, y0], [x1, y1]], 0.8, () => ramp(0x3a2a1a)(0.4)); },
   saddle(p, c) { p.poly([[6, 14], [12, 10], [20, 10], [26, 14], [24, 22], [8, 22]], litPoly(c, 6, 10, 26, 22)); p.stroke([[12, 22], [12, 28]], 1, () => ramp(0x3a2a1a)(0.5)); p.ball(12, 28, 1.6, 1.4, ballPaint(MAT.iron)); },
   ship(p, c) { p.poly([[3, 19], [29, 19], [25, 26], [7, 26]], litPoly(c, 3, 19, 29, 26)); p.stroke([[16, 19], [16, 4]], 1.2, woodPaint()); p.poly([[9, 6], [23, 6], [22, 16], [10, 16]], litPoly(0xf0e8d0, 9, 6, 23, 16)); for (let k = 0; k < 5; k++) p.stroke([[7 + k * 4, 24], [5 + k * 4, 29]], 0.7, woodPaint()); },

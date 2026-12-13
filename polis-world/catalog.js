@@ -207,6 +207,11 @@ tile('palmFrondLeaves', leaves(0x5a9a3a)); tile('oakSign', planks(0xa8783e));
 // December 2026: bamboo mosaic, natural tar, and red and green algae.
 tile('bambooMosaic', (t, k) => k.each(t, (x, y, r) => { const q = ((x >> 2) + (y >> 2)) % 2, edge = q ? x % 5 === 4 : y % 5 === 4; return [k.shade(k.hex(q ? 0xd8c860 : 0xc8b450), (edge ? 0.7 : (q ? (x % 2 ? 0.94 : 1.06) : (y % 2 ? 0.94 : 1.06))) * (0.94 + r * 0.1))]; }));
 tile('naturalTar', (t, k) => k.each(t, (x, y, r) => { const s = Math.sin(x * 0.9 + Math.sin(y * 0.7) * 2) + Math.cos(y * 0.8 + x * 0.3); return [k.shade(k.hex(0x1a1612), (s > 1.2 ? 2.4 : s > 0.6 ? 1.4 : 1) * (0.9 + r * 0.2))]; }));
+// December 13: bromeliads (they grow on tree branches), pineapple plants, and melons (and the cactus fruit you eat).
+tile('bromeliad', (t, k) => k.each(t, (x, y, r) => { const u = x - 4.5, v = 9 - y; if (Math.abs(u) < 0.9 && v > 3 && v < 8) return [k.shade(k.hex(0xd8282a), 0.85 + r * 0.3)]; const ang = Math.atan2(Math.abs(u), v); return v > 0 && v < 6 - ang * 2 && (Math.round(ang * 6) % 2 === 0 || v < 2) ? [k.shade(k.hex(0x4a8a3a), 0.8 + r * 0.35)] : k.clear; }));
+tile('pineapplePlant', (t, k) => k.each(t, (x, y, r) => { const fx = (x - 4.5) / 1.8, fy = (y - 4) / 2.2; if (fx * fx + fy * fy < 1) return [k.shade(k.hex((x + y) % 2 ? 0xc89a30 : 0xa87a28), 0.9 + r * 0.2)]; if (y < 2 && Math.abs(x - 4.5) < 1.5) return [k.hex(0x4a7a3a)]; const u = x - 4.5, v = 9 - y; return v >= 0 && v < 4 && Math.abs(u) > v * 0.5 && Math.abs(u) < v * 1.6 + 0.5 ? [k.shade(k.hex(0x6a8a5a), 0.85 + r * 0.3)] : k.clear; }));
+tile('melonSide', (t, k) => k.each(t, (x, y, r) => [k.shade(k.hex(x % 3 === 0 ? 0x3a7a2a : 0x6aa83a), 0.88 + r * 0.24)]));
+tile('melonTop', (t, k) => k.each(t, (x, y, r) => { const d = Math.hypot(x - 4.5, y - 4.5); return [k.shade(k.hex(d < 1 ? 0x8a6a3a : Math.floor(d * 1.4) % 2 ? 0x3a7a2a : 0x6aa83a), 0.88 + r * 0.24)]; }));
 tile('redAlgae', (t, k) => k.each(t, (x, y, r) => { const stalk = Math.abs(x - 2 - Math.sin(y * 0.9)) < 0.8 || Math.abs(x - 7 + Math.sin(y * 0.8)) < 0.8 || (y > 3 && Math.abs(x - 4.5 - Math.sin(y)) < 0.7); return stalk ? [k.shade(k.hex(0xb8283a), 0.8 + r * 0.4)] : k.clear; }));
 tile('greenAlgae', (t, k) => k.each(t, (x, y, r) => { const stalk = Math.abs(x - 3 - Math.sin(y * 0.8) * 1.2) < 0.9 || Math.abs(x - 6.5 + Math.sin(y * 0.7)) < 0.9; return stalk && y > 1 ? [k.shade(k.hex(0x3a9a3a), 0.8 + r * 0.4)] : k.clear; }));
 
@@ -369,6 +374,9 @@ export function addBlocks(def, T, BLOCKS) {
   add('naturalTar', 'Natural Tar', T.naturalTar, 1, 'shovel', 0, 'naturalTar', 'cube', false, { sticky: true });
   plant('redAlgae', 'Red Algae', 'redAlgae'); plant('greenAlgae', 'Green Algae', 'greenAlgae');
   BLOCKS[B2.redAlgae].water = BLOCKS[B2.greenAlgae].water = true;
+  // December 13: bromeliads (they grow on branches), pineapple plants and melons.
+  plant('bromeliad', 'Bromeliad', 'bromeliad'); plant('pineapplePlant', 'Pineapple Plant', 'pineapplePlant', 'pineapple');
+  add('melon', 'Melon', [T.melonTop, T.melonSide, T.melonTop], 1, 'axe', 0, 'melonSlice');
   return id;
 }
 
@@ -499,6 +507,9 @@ export function addItems(it, r, ITEM) {
   thing('saddle', 'Saddle', ['saddle', 0x8a4a22]); thing('quiver', 'Quiver of Arrows', ['quiver', 0x8a5a2a]);
   thing('armadilloScute', 'Armadillo Scute', ['scute', 0xc89a8a, 0x9a6a5a]); thing('pangolinScute', 'Pangolin Scute', ['scute', 0xa88050, 0x6a4e2e]);
   thing('oracleBone', 'Oracle Bone', ['oracle', 0xe8dcc0], { oracle: true });
+  thing('melonSlice', 'Melon Slice', ['melonSlice', 0xe0403a], { food: 2 }); thing('melonSeeds', 'Melon Seeds', ['seeds', 0x2a2420]);
+  thing('pineapple', 'Pineapple', ['pineapple', 0xd8a830], { food: 4 });
+  it('diggingStick', 'Digging Stick', { tool: 'hoe', tier: 1, art: ['hoe', 0x8a5a2a] });   // the first farmers' hoe: X on grass or earth to till it
   if (ITEM.greenAlgae) Object.assign(ITEM.greenAlgae, { food: 1 });
   wear('scuteArmour', 'Armadillo Scute Armour', 'body', { shirt: 0xb88a7a, sleeves: 0x8a6a5a, pants: 0x5a4a3e, belt: 0x6b4a2b }, ['armour', 0xb88a7a, 0x8a6a5a]);
   wear('pangolinArmour', 'Pangolin Scale Armour', 'body', { shirt: 0x9a7448, sleeves: 0x7a5a34, pants: 0x4a3a2a, belt: 0xe0b84a }, ['armour', 0x9a7448, 0xe0b84a]);
@@ -656,6 +667,9 @@ export function addItems(it, r, ITEM) {
   r('merchantShip', 1, 'Travel', [['planks', 24], ['woolCloth', 4], ['rope', 2], ['naturalTar', 2]], 'Ships\' hulls were sealed with tar so they would not leak. In Mesopotamia, bitumen seeped right out of the ground.');
   r('kermesCloth', 1, 'Decor', [['woolCloth', 1], ['redAlgae', 3]]);
   r('dyedCloth', 1, 'Decor', [['woolCloth', 1], ['greenAlgae', 3]]);
+  r('melonSeeds', 3, 'Food', [['melonSlice', 1]], 'Plant melon seeds in tilled earth (farmland) and they grow into a whole melon.');
+  r('melon', 1, 'Food', [['melonSlice', 9]]);
+  r('diggingStick', 1, 'Tools', [['stick', 2]], 'The very first farmers broke the ground with a sharpened stick. Hold it and press X on grass or earth to make farmland.');
   r('scuteArmour', 1, 'Clothing', [['armadilloScute', 6]], 'An armadillo drops a scute from its shell now and then. Six make a suit of armour.');
   r('pangolinArmour', 1, 'Clothing', [['pangolinScute', 6], ['leather', 1]], 'People in India made coats out of pangolin scales. One was given to King George III of Britain in 1820.');
   r('oracleBone', 1, 'Writing', [['bone', 1], ['torch', 1]], 'In Shang China, 3,200 years ago, priests heated an ox bone or turtle shell until it cracked, and read the answer to the king\'s question in the cracks. Their questions, carved beside the cracks, are the oldest Chinese writing.');

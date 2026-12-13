@@ -177,11 +177,21 @@ body.playing, body.playing canvas, body.playing #hud { cursor: none; }
 
 #designs .panel, #help .panel, #map .panel, .card { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; }
 #recipes, #designs .panel, #help .panel, .card, .dz-left, .dz-right, .dz-body { touch-action: pan-y; overscroll-behavior: contain; }
-#inventory .panel { width: min(760px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; gap: 10px; padding: 16px; overflow: hidden; }
+#inventory .panel { width: min(720px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; gap: 10px; padding: 16px; overflow: hidden; }
 .phead { display: flex; justify-content: space-between; align-items: center; }
 .phead h2 { margin: 0; font-family: var(--display); font-size: 22px; }
 .done { border: 0; background: none; color: var(--gold); font-weight: 900; font-size: 16px; }
-#invGrid { display: grid; grid-template-columns: repeat(9, minmax(0, 46px)); gap: 3px; justify-content: center; }
+#invGrid { display: grid; grid-template-columns: repeat(9, minmax(0, 40px)); gap: 2px; justify-content: center; }
+/* December 13: a more compact inventory, with a search box. Slots are 40 px (the 32-pixel icons stay sharp). */
+#inventory .slot { width: 40px; height: 40px; border-width: 1px; border-radius: 5px; }
+#inventory .slot.dim { opacity: 0.22; }
+#inventory .slot.hit { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(240, 207, 115, 0.45); }
+#inventory .panel { gap: 7px; padding: 12px 14px; }
+#inventory .phead { gap: 10px; }
+#invSearch { flex: 1; min-width: 0; max-width: 300px; padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(0, 0, 0, 0.3); color: inherit; font: inherit; font-size: 14px; font-weight: 700; }
+#invSearch:focus { outline: none; border-color: var(--gold); }
+#inventory #dressCanvas { width: 120px; height: 184px; }
+#inventory .wslot { width: 36px; height: 36px; }
 /* You, beside your things, in whatever you are wearing. Drag clothes onto the figure to put them on. */
 #invRow { display: flex; gap: 14px; align-items: flex-start; justify-content: center; }
 #dressing { display: flex; gap: 6px; align-items: flex-start; flex: 0 0 auto; }
@@ -195,11 +205,21 @@ body.playing, body.playing canvas, body.playing #hud { cursor: none; }
 @media (max-width: 620px) { #invRow { flex-direction: column; align-items: center; } }
 #invGrid .gap { margin-top: 8px; }
 #invGrid .slot.gap ~ .slot { margin-top: 8px; }
-#invHint { font-size: 12px; color: var(--ink-dim); font-weight: 700; min-height: 16px; }
+.rhint, #invHint { font-size: 12px; color: var(--ink-dim); font-weight: 700; min-height: 16px; }
 #chips { display: flex; gap: 6px; overflow-x: auto; flex-shrink: 0; }
 .chip { padding: 6px 12px; border-radius: 999px; border: 0; background: rgba(255, 255, 255, 0.1); font-weight: 900; font-size: 13px; white-space: nowrap; }
 .chip.on { background: var(--gold); color: #1b160c; }
-#recipes { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+#recipes { overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, 44px); gap: 4px; min-height: 60px; align-content: start; justify-content: center; }
+.rtile { position: relative; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 6px; border: 1px solid rgba(0, 0, 0, 0.45); background: rgba(255, 255, 255, 0.06); }
+.rtile img { image-rendering: pixelated; }
+.rtile.can { background: rgba(80, 170, 70, 0.28); border-color: rgba(120, 220, 100, 0.6); }
+.rtile.no img { opacity: 0.5; }
+.rtile.on { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(240, 207, 115, 0.6); }
+.rtile .n { position: absolute; right: 2px; bottom: 0; font-size: 11px; font-weight: 900; text-shadow: 0 1px 2px #000; }
+#recipeInfo { flex-shrink: 0; min-height: 0; }
+#recipeInfo:empty { display: none; }
+#recipeInfo .recipe { background: rgba(255, 255, 255, 0.08); }
+.recipes-none { grid-column: 1 / -1; color: var(--ink-dim); font-size: 13px; font-weight: 700; text-align: center; padding: 8px; }
 .recipe { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.05); }
 .ri { position: relative; width: 44px; height: 44px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.08); border-radius: 6px; flex-shrink: 0; }
 .ri img, .needs img { image-rendering: pixelated; }
@@ -290,6 +310,7 @@ body.playing, body.playing canvas, body.playing #hud { cursor: none; }
   .dz-row { grid-template-columns: repeat(4, 1fr); }
   .dz-head h2 { font-size: 17px; }
 }
+@media (max-width: 420px) { #inventory .slot { width: 35px; height: 35px; } #inventory .slot img { width: 32px; height: 32px; } #invGrid { grid-template-columns: repeat(9, minmax(0, 35px)); } }
 @media (max-width: 520px) { .slot { width: 38px; height: 38px; } .slot img { width: 32px; height: 32px; } #invGrid { grid-template-columns: repeat(9, minmax(0, 36px)); } }
 /* Playing together */
 .friendsbox { width: min(460px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; box-sizing: border-box; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
@@ -327,6 +348,9 @@ img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
 .purseline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-weight: 800; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); }
 .purseline b { color: var(--gold); }
 .shopnote { font-weight: 800; padding: 8px 10px; border-radius: 8px; background: rgba(111, 207, 106, 0.14); border: 1px solid rgba(111, 207, 106, 0.4); }
+.rankline { font-size: 13px; padding: 6px 10px; border-radius: 8px; background: rgba(240, 200, 80, 0.12); border: 1px solid rgba(240, 200, 80, 0.35); }
+.rankline b:first-child { color: #f0c850; letter-spacing: 1px; }
+.rankline .nostar { color: rgba(255, 255, 255, 0.18); font-style: normal; }
 .shophint, .empty { margin: 0; font-size: 12px; color: var(--ink-dim); font-weight: 700; line-height: 1.4; }
 .shopcols, .bankcols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .shopcols section, .bankcols section { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
@@ -443,7 +467,7 @@ img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
 
 <div id="inventory" class="overlay" hidden>
   <div class="panel">
-    <div class="phead"><h2>Inventory</h2><button class="done" id="invDone">Done</button></div>
+    <div class="phead"><h2>Inventory</h2><input id="invSearch" type="search" placeholder="Search things and recipes…" autocomplete="off" spellcheck="false" aria-label="Search your things and the recipes"><button class="done" id="invDone">Done</button></div>
     <div id="invHint"></div>
     <div id="invRow">
       <div id="invGrid"></div>
@@ -459,6 +483,7 @@ img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
     <div class="phead"><h2>Crafting</h2></div>
     <div id="chips"></div>
     <div id="recipes"></div>
+    <div id="recipeInfo"></div>
   </div>
 </div>
 

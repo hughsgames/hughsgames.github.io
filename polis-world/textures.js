@@ -15,7 +15,8 @@ export function paintHD(src, rows, R, T, style = 'painted') {
     const pal = palette(src, t);
     if (!pal.n) continue;   // an empty slot
     const tile = new Float32Array(R * R * 4);
-    const fn = style === 'pixel' ? pixelSoft : P[t] || generic, c = new Ctx(tile, R, t, pal, src);
+    // (In the 8-bit look, flowers are still painted petal by petal, then set in pixels twice as fine as the rest.)
+    const fn = style === 'pixel' ? (P.fine.has(t) ? (cc) => { P[t](cc); pixelate(cc, cc.R >= 80 ? 2 : 1); } : pixelSoft) : P[t] || generic, c = new Ctx(tile, R, t, pal, src);
     fn(c);
     if (c.keepColours !== true && style !== 'pixel') matchMean(tile, R, pal, c.keepColours === 'tint');
     // The bumps: what the painter said stands up and sinks in, or else how light each pixel is.
@@ -680,6 +681,115 @@ function painters(T) {
       }
     }
   });
+  // ----- flowers, painted petal by petal (December 13) -----
+  // A stem with a couple of leaves, then a head of real petals: shaded from the middle out, with veins, a darker heart
+  // and pollen. Each kind has its own shape: a poppy's cup, a dandelion's puff of rays, a rose's spiral, an orchid's
+  // lip, a lotus on its pad, a goldenrod plume, heliconia's zigzag of bracts, a saffron crocus with its red threads.
+  // (Orchids and bromeliads grow on branches, so they have roots instead of a stem.)
+  // (Drawn in an 80-pixel space and scaled to the picture's real size, so the 40-pixel pictures of Fast match.)
+  const F = (c) => {
+    c.each(() => [0, 0, 0, 0]);
+    const K = c.R / 80;
+    const put = (x, y, col) => { x = Math.floor(x * K); y = Math.floor(y * K); if (x >= 0 && y >= 0 && x < c.R && y < c.R) c.set(x, y, col, 255); };
+    const ell = (cx, cy, rx, ry, ang, fn) => {
+      cx *= K; cy *= K; rx = Math.max(0.6, rx * K); ry = Math.max(0.6, ry * K);
+      const ca = Math.cos(ang), sa = Math.sin(ang), m = Math.max(rx, ry) + 1;
+      for (let y = Math.floor(cy - m); y <= cy + m; y++) for (let x = Math.floor(cx - m); x <= cx + m; x++) {
+        const dx = x + 0.5 - cx, dy = y + 0.5 - cy, u = (dx * ca + dy * sa) / rx, v = (-dx * sa + dy * ca) / ry;
+        if (u * u + v * v <= 1 && x >= 0 && y >= 0 && x < c.R && y < c.R) { const col = fn(u, v); if (col) c.set(x, y, col, 255); }
+      }
+    };
+    const line = (x0, y0, x1, y1, col, w) => c.line(x0 * K, y0 * K, x1 * K, y1 * K, col, Math.max(1, w * K), 1);
+    const blend = (x, y, col, a) => c.blend(x * K, y * K, col, a, 255);
+    const stem = (pts, w, col) => { for (let i = 1; i < pts.length; i++) line(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], col, w); };
+    // A petal: lighter at its tip, darker where it joins, with a vein down the middle.
+    const petal = (cx, cy, rx, ry, ang, col, vein = 0.85) => ell(cx, cy, rx, ry, ang, (u, v) => mul(col, (0.72 + (u + 1) * 0.2) * (Math.abs(v) < 0.09 ? vein : 1) * (1 - Math.max(0, u * u + v * v - 0.82) * 0.6)));
+    const leaf = (x, y, len, w, ang, col) => ell(x + Math.cos(ang) * len / 2, y + Math.sin(ang) * len / 2, len / 2, w, ang, (u, v) => mul(col, (Math.abs(v) < 0.12 ? 0.7 : v < 0 ? 1.08 : 0.88) * (0.85 + (u + 1) * 0.1)));
+    return { put, ell, stem, petal, leaf, line, blend };
+  };
+  const STEM = hex(0x3f7f2e), LEAF = hex(0x4c9136);
+  P.fine = new Set([T.redFlower, T.yellowFlower, T.rose, T.orchid, T.goldenrod, T.heliconia, T.whiteLotus, T.pinkLotus, T.blueLotus, T.saffron, T.bromeliad, T.pineapplePlant].filter((t) => t !== undefined));
+  const groundStem = (c, f, topY, bend = 0) => { f.stem([[40, 79], [40 + bend * 0.5, 60], [40 + bend, topY]], 3, STEM); f.leaf(39, 66, 22, 4.5, -2.6, LEAF); f.leaf(41, 58, 20, 4, -0.5, LEAF); };
+  on(T.redFlower, (c) => {   // poppy: four papery petals in a cup round a dark heart
+    const f = F(c), red = hex(0xd8282a); groundStem(c, f, 34, 2);
+    f.petal(30, 27, 13, 10, 3.4, mul(red, 0.85)); f.petal(54, 27, 13, 10, -0.25, mul(red, 0.85));
+    f.petal(42, 19, 12, 11, -1.6, mul(red, 0.75)); f.petal(42, 31, 15, 11, 1.5, red);
+    f.ell(42, 25, 5, 3.5, 0, () => hex(0x1a1414)); f.ell(42, 24, 2.2, 1.6, 0, () => hex(0x6a8a3a));
+    for (const [x, y] of [[37, 25], [47, 25], [39, 22], [45, 22]]) f.put(x, y, hex(0x2a1e18));
+    c.keepColours = true;
+  });
+  on(T.yellowFlower, (c) => {   // dandelion: a puff of fine yellow rays
+    const f = F(c), yel = hex(0xf0c820); groundStem(c, f, 30, -2);
+    for (let k = 0; k < 40; k++) { const a = (k / 40) * Math.PI * 2, L = 10 + (k % 3) * 2.5; f.line(38, 22, 38 + Math.cos(a) * L, 22 + Math.sin(a) * L * 0.8, mul(yel, 0.8 + (k % 4) * 0.08), 2); }
+    for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2; f.line(38, 22, 38 + Math.cos(a) * 6, 22 + Math.sin(a) * 5, mul(yel, 1.05), 2); }
+    f.ell(38, 22, 3, 2.5, 0, () => hex(0xd89a18));
+    c.keepColours = true;
+  });
+  on(T.rose, (c) => {   // rose: tight spiralling petals in a cup of green sepals, with thorns
+    const f = F(c), red = hex(0xb81828); groundStem(c, f, 36, 1);
+    for (const [x, y] of [[41, 52], [39, 62], [41, 70]]) { f.put(x + 1, y, hex(0x6a3a2a)); f.put(x + 2, y - 1, hex(0x6a3a2a)); }
+    f.leaf(41, 36, 10, 3, 0.6, LEAF); f.leaf(39, 36, 10, 3, 2.5, LEAF);
+    f.ell(40, 26, 14, 12, 0, (u, v) => mul(red, 0.7 + (1 - v) * 0.18));
+    for (let k = 0; k < 4; k++) { const r0 = 11 - k * 2.6; for (let a = 0; a < 5.2; a += 0.08) { const rr = r0 - a * 0.25; f.blend(40 + Math.cos(a + k) * rr, 25 + Math.sin(a + k) * rr * 0.75, mul(red, 0.45), 0.8); } }
+    c.keepColours = true;
+  });
+  on(T.orchid, (c) => {   // orchid: three sepals, two broad petals and a spotted lip, on aerial roots (it grows on trees)
+    const f = F(c), pink = hex(0xd070d8), lip = hex(0xa8288a);
+    for (const [x, b] of [[34, -6], [40, 0], [46, 7], [37, -12]]) f.stem([[40, 58], [x, 68], [x + b, 79]], 1.5, hex(0x9aa890));
+    f.leaf(40, 58, 22, 6, 2.9, LEAF); f.leaf(40, 58, 22, 6, 0.25, LEAF);
+    f.stem([[40, 56], [44, 44], [42, 36]], 2, STEM);
+    f.petal(42, 15, 5, 10, -1.6, pink); f.petal(31, 34, 5, 10, 2.3, pink); f.petal(53, 34, 5, 10, 0.85, pink);
+    f.petal(31, 25, 10, 7, 3.4, mul(pink, 1.05)); f.petal(53, 25, 10, 7, -0.25, mul(pink, 1.05));
+    f.ell(42, 33, 7, 8, 0, (u, v) => (v < -0.3 && Math.abs(u) < 0.5 ? hex(0xf0e070) : mul(lip, 0.8 + (v + 1) * 0.15)));
+    for (const [x, y] of [[40, 34], [44, 35], [42, 37], [39, 31], [45, 31]]) f.put(x, y, hex(0x5a1050));
+    c.keepColours = true;
+  });
+  on(T.goldenrod, (c) => {   // goldenrod: an arching plume of tiny yellow florets
+    const f = F(c); f.stem([[40, 79], [40, 50], [42, 20]], 3, STEM);
+    for (let k = 0; k < 6; k++) f.leaf(40, 72 - k * 8, 14 - k, 3, k % 2 ? -0.4 : -2.7, LEAF);
+    for (const [bx, by, dir] of [[42, 20, -1], [41, 32, 1], [41, 44, -1], [42, 24, 1]]) for (let k = 0; k < 16; k++) {
+      const u = k / 16, x = bx + dir * u * 16, y = by - Math.sin(u * 2.2) * 8 + u * 6;
+      f.ell(x, y, 2.4, 2.4, 0, () => mul(hex(0xe8c030), 0.8 + (k % 3) * 0.12));
+    }
+    c.keepColours = true;
+  });
+  on(T.heliconia, (c) => {   // heliconia (lobster claw): red boat-shaped bracts in a zigzag, tipped with yellow
+    const f = F(c); f.stem([[40, 79], [40, 16]], 3, STEM); f.leaf(40, 72, 26, 7, -2.5, LEAF); f.leaf(40, 66, 26, 7, -0.6, LEAF);
+    for (let k = 0; k < 5; k++) { const y = 18 + k * 10, d = k % 2 ? 1 : -1; f.ell(40 + d * 9, y, 10, 4, d > 0 ? -0.5 : 3.64, (u, v) => (u > 0.55 ? hex(0xf0d020) : v < -0.6 ? hex(0x3a8a30) : mul(hex(0xe83a20), 0.75 + (u + 1) * 0.15))); }
+    c.keepColours = true;
+  });
+  const lotus = (col) => (c) => {   // lotus: pointed petals opening in a bowl, on its floating pad
+    const f = F(c); f.ell(40, 73, 34, 6, 0, (u, v) => (Math.abs(Math.atan2(v, u) - 1.5) < 0.12 ? null : mul(hex(0x3a8a3a), 0.85 + (u + 1) * 0.1)));
+    f.stem([[40, 72], [40, 50]], 3, STEM);
+    for (const [a, r, k] of [[-2.6, 18, 0.75], [-0.55, 18, 0.75], [-2.1, 20, 0.85], [-1.05, 20, 0.85], [-1.57, 22, 1]]) f.petal(40 + Math.cos(a) * r * 0.5, 48 + Math.sin(a) * r * 0.5, r * 0.5, 6.5, a, mul(hex(col), k), 0.9);
+    f.ell(40, 46, 6, 3, 0, () => hex(0xe8c030));
+    c.keepColours = true;
+  };
+  on(T.whiteLotus, lotus(0xf4f0ea)); on(T.pinkLotus, lotus(0xf0a0c0)); on(T.blueLotus, lotus(0x6a90e0));
+  on(T.saffron, (c) => {   // saffron crocus: a goblet of six purple petals and three red threads (the saffron)
+    const f = F(c);
+    for (const d of [-9, -4, 4, 9]) f.stem([[40, 79], [40 + d, 52]], 1.5, LEAF);
+    f.stem([[40, 79], [40, 46]], 3, hex(0xe8e0c8));
+    for (const [a, k] of [[-2.2, 0.75], [-0.95, 0.75], [-1.9, 0.9], [-1.25, 0.9], [-1.57, 1]]) f.petal(40 + Math.cos(a) * 9, 44 + Math.sin(a) * 9, 10, 5, a, mul(hex(0x9a60d0), k));
+    for (const d of [-3, 0, 3]) f.stem([[40, 40], [40 + d * 2.5, 20]], 2, hex(0xd82a10));
+    f.put(41, 30, hex(0xf0d040)); f.put(39, 32, hex(0xf0d040));
+    c.keepColours = true;
+  });
+  on(T.bromeliad, (c) => {   // bromeliad: a rosette of strap leaves (it holds a little pool of rain) and a red bract spike
+    const f = F(c);
+    for (let k = 0; k < 11; k++) { const a = -Math.PI / 2 + (k - 5) * 0.27, L = 30 - Math.abs(k - 5) * 2; f.leaf(40, 76, L, 4, a, mul(hex(0x4a8a3a), 0.8 + (k % 3) * 0.12)); }
+    for (let k = 0; k < 8; k++) f.ell(40 + (k % 2 ? 4 : -4), 34 - k * 3.5, 4.5, 2.4, k % 2 ? -0.4 : 3.5, () => mul(hex(0xd8282a), 0.8 + (k % 3) * 0.1));
+    f.stem([[40, 62], [40, 30]], 3, hex(0xc02028));
+    c.keepColours = true;
+  });
+  on(T.pineapplePlant, (c) => {   // pineapple: spiky grey-green leaves, and the fruit on top with its crown
+    const f = F(c);
+    for (let k = 0; k < 13; k++) { const a = -Math.PI / 2 + (k - 6) * 0.24, L = 34 - Math.abs(k - 6) * 2.2; f.leaf(40, 78, L, 3, a, mul(hex(0x6a8a5a), 0.8 + (k % 3) * 0.12)); }
+    f.ell(40, 36, 9, 13, 0, (u, v) => { const g = (Math.floor((u + v) * 5) + Math.floor((u - v) * 5)) % 2; return mul(hex(g ? 0xd8a830 : 0xb07a28), 0.75 + (1 - u) * 0.15); });
+    for (let k = 0; k < 7; k++) f.leaf(40, 24, 12, 2, -Math.PI / 2 + (k - 3) * 0.3, hex(0x4a7a3a));
+    c.keepColours = true;
+  });
+  on(T.melonSide, (c) => { const R = c.R; c.each((x, y) => { const s = Math.sin((x / R) * Math.PI * 2 * 6 + Math.sin(y / R * Math.PI * 4) * 0.6); return mul(s > 0.35 ? hex(0x2f6a24) : hex(0x6aa83a), 0.9 + (fbm(x, y, R, 20, 3, c.s) - 0.5) * 0.3); }); c.keepColours = true; });
   // A Roman mosaic: the original's design laid in small square tesserae, each a slightly different shade, grout between.
   on(T.mosaic, (c) => {
     const R = c.R, n = 10, cs = R / n, h = new Float32Array(R * R), grout = [138, 128, 112];
@@ -789,6 +899,19 @@ function pixelSoft(c) {
     const near = at(Math.floor(u), Math.floor(v));
     if (wsum > 1e-4) c.set(x, y, [out[0] / wsum, out[1] / wsum, out[2] / wsum], out[3]);
     else c.set(x, y, [near[0], near[1], near[2]], 0);
+  }
+  c.keepColours = true;
+}
+
+/// Sets a painted picture in square pixels `k` wide: each square takes the average colour of what's under it, and is
+/// either solid or see-through (whichever most of it was).
+function pixelate(c, k) {
+  const R = c.R, d = c.d;
+  for (let y = 0; y < R; y += k) for (let x = 0; x < R; x += k) {
+    let r = 0, g = 0, b = 0, n = 0, all = 0;
+    for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) { const o = ((y + j) * R + x + i) * 4; all++; if (d[o + 3] >= 128) { r += d[o]; g += d[o + 1]; b += d[o + 2]; n++; } }
+    const solid = n * 2 >= all;
+    for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) { const o = ((y + j) * R + x + i) * 4; if (solid) { d[o] = r / n; d[o + 1] = g / n; d[o + 2] = b / n; d[o + 3] = 255; } else d[o + 3] = 0; }
   }
   c.keepColours = true;
 }

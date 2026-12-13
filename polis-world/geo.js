@@ -413,17 +413,18 @@ const P = { tallGrass: 30, poppy: 31, dandelion: 32, deadBush: 33, cactus: 13, p
 const TREE = {
   oak: [7, 8, 'round'], birch: [9, 10, 'round'], spruce: [11, 12, 'cone'], palm: [24, 25, 'palm'], jungle: [124, 125, 'tall'],
   cherry: [126, 127, 'round'], ginkgo: [128, 129, 'round'], acacia: [130, 131, 'flat'], fig: [132, 133, 'round'], olive: [132, 133, 'low'],
-  ironwood: [157, 158, 'tall'], mangrove: [B2.mangroveLog, B2.mangroveLeaves, 'round'],
+  mangrove: [B2.mangroveLog, B2.mangroveLeaves, 'round'],   // (no ironwood trees any more: December 13)
 };
 const G = P.tallGrass, S = P.shortGrass;
 const GROWS = {
   [BIOME.fields]: { trees: 0.0012, kinds: ['oak'], plants: 0.16, small: [G, G, G, S, S, S, G, P.poppy, P.dandelion, P.goldenrod, P.rose, P.bush] },
   [BIOME.forest]: { trees: 0.012, kinds: ['oak', 'oak', 'birch', 'spruce'], plants: 0.14, small: [G, G, S, S, P.poppy, P.bush, P.blueberryBush, P.mushroomPlant, P.mushroomPlant] },
-  [BIOME.jungle]: { trees: 0.02, kinds: ['jungle', 'jungle', 'fig', 'ironwood', 'palm'], plants: 0.32, small: [G, G, P.bush, P.orchid, P.heliconia, P.bananaPlant, P.bananaPlant, P.mushroomPlant] },
+  // (Orchids and bromeliads don't grow on the ground: they perch on the trees' branches, in growTree.)
+  [BIOME.jungle]: { trees: 0.02, kinds: ['jungle', 'jungle', 'fig', 'palm'], plants: 0.32, small: [G, G, P.bush, P.heliconia, P.bananaPlant, P.bananaPlant, P.pineapplePlant, P.bamboo, P.mushroomPlant] },
   [BIOME.scrub]: { trees: 0.003, kinds: ['olive', 'olive', 'fig', 'spruce'], plants: 0.14, small: [G, S, P.deadBush, P.poppy, P.rose, P.thornBush, P.saffronCrocus, P.grapeVine, P.spicePlant] },
   [BIOME.steppe]: { trees: 0.0004, kinds: ['acacia'], plants: 0.22, small: [G, G, S, S, P.deadBush, P.thornBush, P.goldenrod] },
   [BIOME.savanna]: { trees: 0.0015, kinds: ['acacia', 'acacia', 'fig'], plants: 0.2, small: [G, S, P.thornBush, P.bush] },
-  [BIOME.bamboo]: { trees: 0.004, kinds: ['cherry', 'ginkgo'], plants: 0.14, small: [P.bamboo, P.bamboo, G, P.teaBush, P.indigoBush, P.spicePlant] },
+  [BIOME.bamboo]: { trees: 0.004, kinds: ['cherry', 'ginkgo'], plants: 0.14, small: [P.bamboo, P.bamboo, P.bamboo, G, P.bananaPlant, P.pineapplePlant, P.teaBush, P.indigoBush, P.spicePlant] },
   [BIOME.delta]: { trees: 0.002, kinds: ['palm'], plants: 0.26, small: [G, P.papyrus, P.papyrus, P.whiteLotus, P.blueLotus, P.pinkLotus] },
   [BIOME.oasis]: { trees: 0.02, kinds: ['palm'], plants: 0.1, small: [G, P.bush] },
   [BIOME.desert]: { trees: 0, kinds: [], plants: 0.003, small: [P.deadBush, P.cactus, P.thornBush] },
@@ -648,48 +649,80 @@ export function sectionize(c) {
 }
 
 /// A tree at life size: trunks 8–30 blocks (4–15 m) high, crowns to match.
+// Trees (December 13): no taller than real trees of their kind grow (a forest giant tops out at 24 blocks), and the
+// broad ones spread branches: a limb of wood angled up and out from the trunk, with its own clump of leaves at the end.
+// In the jungle, orchids and bromeliads perch on the branches (they're epiphytes: they grow on trees, not in soil).
+const TREE_MAX = { palm: 12, cone: 18, flat: 10, tall: 24, low: 7, round: 12 };
 function growTree(put, putSoft, x, y, z, [log, leaf, shape], r) {
-  const disc = (cy, rad, b) => {
+  const disc = (cy, rad, b, ox = x, oz = z) => {
     for (let dz = -rad; dz <= rad; dz++) for (let dx = -rad; dx <= rad; dx++) {
       const d = dx * dx + dz * dz;
-      if (d <= rad * rad + rad * 0.6 && !(d > (rad - 0.5) * (rad - 0.5) && hash2(x + dx, z + dz, cy) < 0.35)) putSoft(x + dx, cy, z + dz, b);
+      if (d <= rad * rad + rad * 0.6 && !(d > (rad - 0.5) * (rad - 0.5) && hash2(ox + dx, oz + dz, cy) < 0.35)) putSoft(ox + dx, cy, oz + dz, b);
+    }
+  };
+  const blob = (cx, cy, cz, rad) => { for (let dy = -1; dy <= 1; dy++) disc(cy + dy, Math.max(1, rad - Math.abs(dy)), leaf, cx, cz); };
+  const jungly = leaf === 125 || leaf === 133;   // (jungle and fig trees carry orchids and bromeliads)
+  // A branch: from the trunk at height `at`, `len` blocks out in direction `a`, rising as it goes.
+  const branch = (at, a, len, rise = 0.6) => {
+    let bx = x, bz = z, by = y + at;
+    const dx = Math.cos(a), dz = Math.sin(a);
+    for (let k = 1; k <= len; k++) { bx = x + Math.round(dx * k); bz = z + Math.round(dz * k); by = y + at + Math.round(k * rise); put(bx, by, bz, log); }
+    // (the perching plant goes on before the leaves, so they don't fill its spot)
+    const m = Math.max(1, Math.floor(len / 2));
+    if (jungly && hash2(bx, bz, 611) < 0.75) putSoft(x + Math.round(dx * m), y + at + Math.round(m * rise) + 1, z + Math.round(dz * m), hash2(bx, bz, 612) < 0.5 ? B2.orchid : B2.bromeliad);
+    blob(bx, by + 1, bz, 2);
+  };
+  const branches = (h, n, len) => {
+    for (let k = 0; k < n; k++) {
+      const a = (hash2(x, z, 600 + k) + k / n) * Math.PI * 2, at = Math.floor(h * (0.45 + 0.35 * hash2(x + k, z, 620)));
+      branch(at, a, len - (hash2(x, z + k, 630) < 0.5 ? 1 : 0));
     }
   };
   if (shape === 'palm') {
-    const h = 12 + Math.floor(r * 8);
+    const h = Math.min(TREE_MAX.palm, 7 + Math.floor(r * 6));
     for (let i = 0; i < h; i++) put(x + (i > h * 0.6 ? 1 : 0), y + i, z, log);
     const tx = x + 1, ty = y + h;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]])
-      for (let k = 1; k <= 5; k++) putSoft(tx + dx * k, ty - (k > 3 ? 1 : 0) - (k > 4 ? 1 : 0), z + dz * k, leaf);
+      for (let k = 1; k <= 4; k++) putSoft(tx + dx * k, ty - (k > 2 ? 1 : 0) - (k > 3 ? 1 : 0), z + dz * k, leaf);
     putSoft(tx, ty, z, leaf);
     return;
   }
   if (shape === 'cone') {
-    const h = 16 + Math.floor(r * 12);
+    const h = Math.min(TREE_MAX.cone, 10 + Math.floor(r * 9));
     for (let i = 0; i < h; i++) put(x, y + i, z, log);
-    for (let i = 4; i <= h + 1; i++) { const rad = Math.max(0, Math.round((h + 1 - i) * 0.32)); if (i % 2 === 0 || rad < 2) disc(y + i, rad, leaf); }
+    for (let i = 3; i <= h + 1; i++) { const rad = Math.max(0, Math.round((h + 1 - i) * 0.3)); if (i % 2 === 0 || rad < 2) disc(y + i, rad, leaf); }
     putSoft(x, y + h + 1, z, leaf);
     return;
   }
-  if (shape === 'flat') {   // acacia: a bare trunk and a wide flat crown
-    const h = 8 + Math.floor(r * 4);
-    for (let i = 0; i < h; i++) put(x + (i > h / 2 ? 1 : 0), y + i, z, log);
-    disc(y + h, 5, leaf); disc(y + h + 1, 3, leaf);
+  if (shape === 'flat') {   // acacia: a bare trunk forking into two or three limbs, each holding a flat crown
+    const h = Math.min(TREE_MAX.flat, 6 + Math.floor(r * 4));
+    for (let i = 0; i < h - 2; i++) put(x, y + i, z, log);
+    const n = 2 + (r > 0.5 ? 1 : 0);
+    for (let k = 0; k < n; k++) {
+      const a = (hash2(x, z, 640) + k / n) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
+      let bx = x, bz = z, by = y + h - 3;
+      for (let s2 = 1; s2 <= 3; s2++) { bx = x + Math.round(dx * s2); bz = z + Math.round(dz * s2); by = y + h - 3 + s2; put(bx, by, bz, log); }
+      disc(by + 1, 3, leaf, bx, bz); disc(by + 2, 2, leaf, bx, bz);
+    }
     return;
   }
   const tall = shape === 'tall', low = shape === 'low';
-  const h = tall ? 20 + Math.floor(r * 12) : low ? 5 + Math.floor(r * 3) : 9 + Math.floor(r * 6);
-  const rad = tall ? 5 : low ? 3 : 4;
+  const h = Math.min(tall ? TREE_MAX.tall : low ? TREE_MAX.low : TREE_MAX.round, tall ? 16 + Math.floor(r * 8) : low ? 4 + Math.floor(r * 3) : 7 + Math.floor(r * 5));
+  const rad = tall ? 4 : low ? 3 : 3;
   for (let i = 0; i < h; i++) { put(x, y + i, z, log); if (tall && i < 3) { put(x + 1, y + i, z, log); put(x, y + i, z + 1, log); put(x + 1, y + i, z + 1, log); } }
   for (let dy = -rad; dy <= rad - 1; dy++) {
     const rr = Math.round(Math.sqrt(Math.max(0, rad * rad - dy * dy * 1.3)));
     if (rr > 0) disc(y + h + dy, rr, leaf);
   }
-  // Jungle trees trail vines from the edge of their crowns.
-  if (tall && leaf === 125) for (let k = 0; k < 10; k++) {
-    const a = hash2(x + k, z - k, 501) * Math.PI * 2, d = rad + 0.5, vx = x + Math.round(Math.cos(a) * d), vz = z + Math.round(Math.sin(a) * d);
-    const len = 2 + Math.floor(hash2(vx, vz, 502) * 6), v = hash2(vx, vz, 503) < 0.7 ? B2.hangingVine : B2.kudzu;
-    for (let i = 0; i < len; i++) putSoft(vx, y + h - 2 - i, vz, v);
+  // Branches: an olive's few short ones low down, an oak's three or four, a jungle giant's long limbs.
+  if (low) branches(h, 2, 2); else if (tall) branches(h, 4, 5); else branches(h, 2 + (r > 0.6 ? 1 : 0), 3);
+  // Jungle trees trail vines from the edge of their crowns, and have orchids and bromeliads up the trunk too.
+  if (tall && leaf === 125) {
+    for (let k = 0; k < 8; k++) {
+      const a = hash2(x + k, z - k, 501) * Math.PI * 2, d = rad + 0.5, vx = x + Math.round(Math.cos(a) * d), vz = z + Math.round(Math.sin(a) * d);
+      const len = 2 + Math.floor(hash2(vx, vz, 502) * 6), v = hash2(vx, vz, 503) < 0.7 ? B2.hangingVine : B2.kudzu;
+      for (let i = 0; i < len; i++) putSoft(vx, y + h - 2 - i, vz, v);
+    }
   }
 }
 

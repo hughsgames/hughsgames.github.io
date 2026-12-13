@@ -242,6 +242,18 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   the horse is a wild horse). Saved farm animals are turned into their ancestors at load and stay tame. Tame them (meat
   for hunters, plants for the rest, `treatFor`) and kept by your camp they give wool, milk and eggs, and breed tame young. The sky is 8-bit (`skyCell`,
   `posterize` in the sky shader); the old cloud picture pass is off (`pano: 0`).
+- Test 17 (13 Dec): flowers are painted petal by petal (`F` and the flower painters in `textures.js`, kept finer than the
+  rest of the 8-bit look via `P.fine` and `pixelate`). **Farming** (`SOW`, `farmAction`, `harvestDrops` in `game.js`):
+  a hoe, plough or digging stick (two sticks) turns grass or earth into farmland; seeds (wheat, maize, rice, barley,
+  cotton, melon seeds, a pineapple) sprout there as a `GROW` entry of kind `'plant'` carrying the crop it becomes
+  (47 → 48 → 49 → crop, faster with water within 4 blocks); a harvest from farmland gives extra and seeds back.
+  **Trade** (`commerce.js`): your name in each city (`S.rep`, `RANKS`: better prices as you trade more) and caravans
+  (`S.caravans`, up to 3, sold at another city's market on arrival, sometimes robbed; city positions from
+  `api.cityPos`). The inventory is compact with a search box (`#invSearch`) and recipes as a grid of tiles with one
+  picked recipe shown below. A cactus drops melon slices. Trees have height limits (`TREE_MAX` in `geo.js`) and
+  branches; orchids and bromeliads grow on jungle and fig branches only; pineapples, bananas and bamboo grow on the
+  ground. No ironwood trees grow any more (blocks 157/158 stay for saves). Mining: the wrong tool is slower (rock ×3,
+  wood ×1.6) and `MINE_SLOW` makes ores, granite, obsidian slower and gravel, clay and leaves quicker.
 
 ## The other two versions
 

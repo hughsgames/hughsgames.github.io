@@ -371,7 +371,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 export function createCommerce(api) {
   const { inv } = api;
   // Everything here is kept in the save as `money`.
-  const S = { purse: {}, job: {}, jury: -1, stall: {}, invest: [], mkt: {}, mktHour: -1 };
+  const S = { purse: {}, job: {}, jury: -1, stall: {}, invest: [], mkt: {}, mktHour: -1, rep: {}, caravans: [] };
   const day = () => Math.floor(api.clock() / 1440);
   const firstTime = (key, n, why) => { if (api.talked.has(key)) return; api.talked.add(key); if (n) api.stars(n, why); };
 
@@ -403,8 +403,81 @@ export function createCommerce(api) {
     const tax = isFree(city) ? 0 : Math.round(price * (cur.tax || 0));
     return { id, n, price, tax, total: side === 'buy' ? price + tax : price - tax };
   }
-  const buyLot = (city, id) => lot(city, id, unitValue(city, id) * 1.2, 'buy');
-  const sellLot = (city, id) => lot(city, id, unitValue(city, id) * 0.7, 'sell');
+  const buyLot = (city, id) => lot(city, id, unitValue(city, id) * 1.2 * (1 - rankOf(city).off), 'buy');
+  const sellLot = (city, id) => lot(city, id, unitValue(city, id) * 0.7 * (1 + rankOf(city).more), 'sell');
+
+  // ----- your name in each city (December 13) -----
+  // Every coin's worth you trade in a city makes you better known there. Known traders get better prices: the
+  // merchants of the ancient world gave their regular partners a better deal, and trusted them with credit.
+  const RANKS = [
+    { name: 'Stranger', at: 0, off: 0, more: 0 },
+    { name: 'Known face', at: 60, off: 0.05, more: 0.04 },
+    { name: 'Friend of the market', at: 250, off: 0.10, more: 0.08 },
+    { name: 'Trading partner', at: 800, off: 0.15, more: 0.12 },
+  ];
+  function rankOf(city) { const r = S.rep[city] || 0; let k = 0; for (let i = 0; i < RANKS.length; i++) if (r >= RANKS[i].at) k = i; return { ...RANKS[k], k, next: RANKS[k + 1] }; }
+  function known(city, obols) {
+    const was = rankOf(city).k;
+    S.rep[city] = Math.round((S.rep[city] || 0) + obols);
+    const now = rankOf(city);
+    if (now.k > was) { api.stars(1, `${api.cityName(city)}: you're now a ${now.name}!`); api.toast(`Better prices in ${api.cityName(city)}: ${Math.round(now.off * 100)}% off, and ${Math.round(now.more * 100)}% more for what you sell.`); }
+  }
+  function rankLine(city) {
+    const r = rankOf(city), have = S.rep[city] || 0;
+    const perks = r.k ? ` · ${Math.round(r.off * 100)}% off what you buy, ${Math.round(r.more * 100)}% more for what you sell` : '';
+    const next = r.next ? ` · ${Math.max(1, Math.ceil((r.next.at - have) / MONEY[city].v))} ${MONEY[city].units} more trade to be a ${r.next.name}` : ' · the best name a trader can have here';
+    return `<div class="rankline"><b>${'★'.repeat(r.k)}<i class="nostar">${'★'.repeat(3 - r.k)}</i></b> In ${esc(api.cityName(city))} you're a <b>${r.name}</b>${perks}${next}.</div>`;
+  }
+
+  // ----- caravans (December 13) -----
+  // Send a load of goods with a caravan (or a ship) to another city's market. It takes time to get there, and the road
+  // has bandits, but goods are worth most where they aren't made. The money comes back to your purse in that city's coin.
+  const MAX_CARAVANS = 3;
+  const cityAt = (id) => api.cityPos?.(id) || null;
+  function journey(from, to) {
+    const a = cityAt(from), b = cityAt(to);
+    const km = a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) / 1000 : 30;
+    return { km: Math.round(km), time: Math.round(90 + km * 8), sea: km > 25 };
+  }
+  function caravanPrice(to, id, n) { return Math.max(0, Math.floor(n * unitValue(to, id) * 0.7 * (1 + rankOf(to).more) / MONEY[to].v)); }
+  function sendCaravan(from, id, to) {
+    if (S.caravans.length >= MAX_CARAVANS) { view.note = `You have ${MAX_CARAVANS} caravans on the road already. Wait for one to arrive.`; return; }
+    const n = Math.min(64, inv.count(id));
+    if (n < 1 || !MONEY[to]) return;
+    const j = journey(from, to);
+    inv.remove(id, n); api.hotbar();
+    S.caravans.push({ id, n, from, to, due: api.clock() + j.time, sea: j.sea });
+    api.sound('pickup'); api.save();
+    view.note = `Your ${j.sea ? 'ship' : 'caravan'} sets off for ${esc(api.cityName(to))} with ${n} ${esc(ITEM[id].name)}. It'll take about ${Math.ceil(j.time / 60)} hours of game time.`;
+    view.caravan = null;
+    firstTime('money:caravan', 1, 'Your first trading caravan!');
+  }
+  function caravanBox(city, id) {
+    const n = Math.min(64, inv.count(id));
+    let html = `<div class="swapbox"><h3>Send ${n} ${esc(ITEM[id].name)} to another city's market</h3>`;
+    const dests = CITIES.filter((c) => c !== city && MONEY[c] && cityAt(c)).map((c) => ({ c, j: journey(city, c), get: caravanPrice(c, id, n) }))
+      .sort((a, b) => b.get * MONEY[b.c].v - a.get * MONEY[a.c].v).slice(0, 8);
+    const here = caravanPrice(city, id, n) * MONEY[city].v;
+    for (const d of dests) {
+      const better = d.get * MONEY[d.c].v > here * 1.15;
+      html += `<div class="srow">${coinImg(d.c, 24)}<span class="sname">${esc(api.cityName(d.c))}<small>${d.j.km} km by ${d.j.sea ? 'sea' : 'road'} · about ${Math.ceil(d.j.time / 60)} game hours${better ? ' · <b>a good market for it</b>' : ''}</small></span>${priceTag(d.c, d.get, '')}<button class="sbtn" data-act="caravan" data-arg="${id}" data-arg2="${d.c}" ${d.get > 0 ? '' : 'disabled'}>Send</button></div>`;
+    }
+    html += `<p class="shophint">Bandits and storms sometimes take part of a load (more often on long journeys). You have ${S.caravans.length} of ${MAX_CARAVANS} caravans out.</p>`;
+    return html + '<button class="sbtn alt" data-act="caravan" data-arg="">Never mind</button></div>';
+  }
+  function caravansArrive() {
+    for (const c of [...S.caravans]) {
+      if (api.clock() < c.due) continue;
+      S.caravans.splice(S.caravans.indexOf(c), 1);
+      const j = journey(c.from, c.to), rnd = Math.random();
+      let n = c.n, what = '';
+      if (rnd < Math.min(0.25, 0.04 + j.km / 400)) { const lost = Math.ceil(n * (0.3 + Math.random() * 0.4)); n -= lost; what = c.sea ? `A storm washed ${lost} overboard. ` : `Bandits took ${lost} on the way. `; }
+      const got = caravanPrice(c.to, c.id, n);
+      add(c.to, got); known(c.to, got * MONEY[c.to].v * 0.5); push(c.to, c.id, -0.1);
+      api.card(`Your ${c.sea ? 'ship' : 'caravan'} reached ${api.cityName(c.to)}!`, `${c.n} ${ITEM[c.id]?.name ?? c.id}`, `${what}The rest sold in the market for ${fmt(c.to, got)}, now in your purse.`);
+      api.sound('coin'); api.save();
+    }
+  }
   function trend(city, id) {
     if (!isFree(city)) return '';
     const [m, p, morning] = mkt(city, id), now = m * (1 + p);
@@ -437,7 +510,7 @@ export function createCommerce(api) {
 
   // ----- the window: trading, the bank, your purse, your stall -----
   const view = { mode: null, who: null, swap: null, from: null, to: null, amt: 1, note: '' };
-  function open(mode, who = null) { Object.assign(view, { mode, who, swap: null, note: '' }); api.open(); }
+  function open(mode, who = null) { Object.assign(view, { mode, who, swap: null, caravan: null, note: '' }); api.open(); }
   function render(el) {
     if (view.mode === 'trade') renderTrade(el);
     else if (view.mode === 'bank') renderBank(el);
@@ -458,7 +531,9 @@ export function createCommerce(api) {
     const title = who.kind === 'merchant' ? who.title : cap(String(who.trade || 'townsperson'));
     let html = head(`Trading with ${who.name}`, `${esc(title)} · ${esc(api.cityName(city))} · ${esc(rulesLine(city))}`);
     html += `<div class="purseline">${coinImg(city, 22)}<span>You have <b>${fmt(city, has(city))}</b>. ${esc(who.name)} has <b>${fmt(city, budgetIn(who, city))}</b> to spend today.</span></div>`;
+    html += rankLine(city);
     if (view.note) html += `<div class="shopnote">${view.note}</div>`;
+    if (view.caravan) html += caravanBox(city, view.caravan);
     html += '<div class="shopcols"><section><h3>Buy</h3>';
     const ids = Object.keys(shop.stock);
     if (!ids.length) html += '<p class="empty">Nothing for sale today.</p>';
@@ -477,10 +552,11 @@ export function createCommerce(api) {
     for (const [id, L] of rows) {
       const have = inv.count(id), can = have >= L.n && L.total <= budget && L.total > 0;
       html += `<div class="srow">${itemCell(id, L.n)}<span class="sname">${esc(ITEM[id].name)}${L.n > 1 ? ` ×${L.n}` : ''}<small>you have ${have}${have < L.n ? ` · need ${L.n}` : ''}${L.tax ? ` · ${L.price} − ${L.tax} tax` : ''}${L.total > budget ? ` · too dear for ${esc(who.name)}` : ''}</small></span>${priceTag(city, L.total, trend(city, id))}`
-        + `<button class="sbtn" data-act="sell" data-arg="${id}" ${can ? '' : 'disabled'}>Sell</button></div>`;
+        + `<button class="sbtn" data-act="sell" data-arg="${id}" ${can ? '' : 'disabled'}>Sell</button><button class="sbtn alt" data-act="caravan" data-arg="${id}" title="Send them to sell in another city">Caravan</button></div>`;
     }
     html += '</section></div>';
     if (view.swap) html += swapBox(who, city, view.swap);
+    html += `<p class="shophint">Caravan sends all of something to be sold in another city, where it may fetch much more. Trade often in a city and you get better prices there.</p>`;
     html += `<p class="shophint">Swap means barter: goods for goods, no coins and no tax. People traded like that for thousands of years before money.</p>`;
     el.innerHTML = html;
   }
@@ -513,22 +589,23 @@ export function createCommerce(api) {
       if (!L || shop.stock[arg] <= 0) return;
       if (!take(city, L.total)) { view.note = `You need ${fmt(city, L.total)}. Sell something, work for ${MONEY[city].ruler}, or change money at the World Bank.`; return api.refresh(); }
       shop.stock[arg]--; shop.budget += L.price * MONEY[city].v;
-      api.receive(arg, L.n); push(city, arg, 0.05);
+      api.receive(arg, L.n); push(city, arg, 0.05); known(city, L.price * MONEY[city].v);
       api.sound('pickup');
       view.note = `You bought ${L.n > 1 ? L.n + ' ' : ''}${esc(ITEM[arg].name)} for ${fmt(city, L.total)}${L.tax ? ` (${fmt(city, L.tax)} of it went to ${esc(MONEY[city].ruler)})` : ''}.`;
       firstTime('money:trade', 1, `Your first purchase with ${MONEY[city].units}!`);
     } else if (a === 'sell') {
       const shop = stockOf(who), L = sellLot(city, arg);
       if (!L || inv.count(arg) < L.n || L.total > budgetIn(who, city)) return;
-      inv.remove(arg, L.n); add(city, L.total); shop.budget -= L.price * MONEY[city].v; push(city, arg, -0.05);
+      inv.remove(arg, L.n); add(city, L.total); shop.budget -= L.price * MONEY[city].v; push(city, arg, -0.05); known(city, L.price * MONEY[city].v);
       api.hotbar(); api.sound('coin');
       view.note = `${esc(who.name)} paid you ${fmt(city, L.total)} for ${L.n > 1 ? L.n + ' ' : ''}${esc(ITEM[arg].name)}${L.tax ? `. The tax collector took ${fmt(city, L.tax)}` : ''}.`;
       firstTime('money:sold', 1, `You earned your first ${MONEY[city].units}!`);
-    } else if (a === 'swap') { view.swap = arg || null; }
+    } else if (a === 'swap') { view.swap = arg || null; view.caravan = null; }
+    else if (a === 'caravan') { if (arg && arg2) sendCaravan(city, arg, arg2); else { view.caravan = arg || null; view.swap = null; } }
     else if (a === 'barter') {
       const shop = stockOf(who), o = swapOffers(city, arg).find((q) => q.id === arg2), L = buyLot(city, arg);
       if (!o || !L || inv.count(arg2) < o.k || shop.stock[arg] <= 0) return;
-      inv.remove(arg2, o.k); shop.stock[arg]--; api.receive(arg, L.n); api.hotbar(); api.sound('pickup');
+      inv.remove(arg2, o.k); shop.stock[arg]--; api.receive(arg, L.n); api.hotbar(); api.sound('pickup'); known(city, L.price * MONEY[city].v);
       view.swap = null;
       view.note = `A fair swap: ${o.k} ${esc(ITEM[arg2].name)} for ${L.n > 1 ? L.n + ' ' : ''}${esc(ITEM[arg].name)}.`;
       firstTime('money:barter', 1, 'You bartered, the oldest way of trading there is!');
@@ -612,6 +689,12 @@ export function createCommerce(api) {
       html += '<h3>Your market stalls</h3>';
       for (const [c, st] of stalls) html += `<div class="prow">${coinImg(c, 24)}<span><b>${esc(api.cityName(c))}</b><small>${st.items.length ? st.items.map((r) => `${r.n} ${esc(ITEM[r.id].name)}`).join(', ') : 'nothing on it'} · ${fmt(c, st.till)} waiting in the till</small></span></div>`;
     }
+    if (S.caravans.length) {
+      html += '<h3>Your caravans on the road</h3>';
+      for (const c of S.caravans) { const h = Math.max(1, Math.ceil((c.due - api.clock()) / 60)); html += `<div class="prow">${api.icon(c.id, 32)}<span><b>${c.n} ${esc(ITEM[c.id]?.name ?? c.id)} → ${esc(api.cityName(c.to))}</b><small>by ${c.sea ? 'sea' : 'road'} · there in about ${h} hour${h === 1 ? '' : 's'} of game time</small></span></div>`; }
+    }
+    const known2 = CITIES.filter((c) => (S.rep[c] || 0) >= RANKS[1].at);
+    if (known2.length) { html += '<h3>Where you\'re known</h3>'; for (const c of known2) { const r = rankOf(c); html += `<div class="prow">${coinImg(c, 24)}<span><b>${esc(api.cityName(c))}: ${r.name}</b><small>${Math.round(r.off * 100)}% off, ${Math.round(r.more * 100)}% more for what you sell</small></span></div>`; } }
     if (S.invest.length) {
       html += '<h3>Your money at sea and in business</h3>';
       for (const iv of S.invest) {
@@ -715,6 +798,7 @@ export function createCommerce(api) {
       }
       api.save();
     }
+    caravansArrive();
     // Voyages and partnerships come to an end.
     for (const iv of [...S.invest]) {
       if (api.clock() < iv.due) continue;
@@ -819,6 +903,8 @@ export function createCommerce(api) {
       for (const iv of m.invest || []) if (iv && isFree(iv.city) && iv.n > 0 && Number.isFinite(iv.due)) S.invest.push({ city: iv.city, n: Math.floor(iv.n), due: iv.due, ok: !!iv.ok });
       for (const [c, row] of Object.entries(m.mkt || {})) if (isFree(c) && row) for (const [id, r] of Object.entries(row)) if (ITEM[id] && Array.isArray(r) && r.every(Number.isFinite)) (S.mkt[c] ??= {})[id] = r.slice(0, 3);
       if (Number.isInteger(m.mktHour)) S.mktHour = m.mktHour;
+      for (const [c, n] of Object.entries(m.rep || {})) if (MONEY[c] && Number.isFinite(n) && n > 0) S.rep[c] = Math.round(n);
+      for (const c of m.caravans || []) if (c && ITEM[c.id] && MONEY[c.to] && c.n > 0 && Number.isFinite(c.due)) S.caravans.push({ id: c.id, n: Math.floor(c.n), from: c.from, to: c.to, due: c.due, sea: !!c.sea });
     },
     state() { return S; },
   };

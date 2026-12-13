@@ -1,7 +1,7 @@
 import { huntingTarget, clearHuntPath , setScale as setEcologyScale } from './ecology.js';
 // Polis World (computer version): the game itself.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { B2, SHAPED, H, WL, CS, T, BLOCKS, IS_CUBE, IS_SOLID, IS_CROSS, IS_CUT, GLOW, WATER, FALLING, IS_WATER, IS_WATERY, WATER_AMT, World, buildAtlas, paintAtlas, atlasTextures, tileUV, tileSheet, shared, blockMaterial, setBlockQuality, waterMaterial, meshChunk, makeSky, setSkyQuality, waterHeight, surfaceTable, normalAtlas } from './engine.js';
+import { B2, MAXB, SHAPED, H, WL, CS, T, BLOCKS, IS_CUBE, IS_SOLID, IS_CROSS, IS_CUT, GLOW, WATER, FALLING, IS_WATER, IS_WATERY, WATER_AMT, World, buildAtlas, paintAtlas, atlasTextures, tileUV, tileSheet, shared, blockMaterial, setBlockQuality, waterMaterial, meshChunk, makeSky, setSkyQuality, waterHeight, surfaceTable, normalAtlas } from './engine.js';
 import { createGraphics, QUALITY, installRoundBoxes, boxUvs , setWorldUnit } from './graphics.js';
 import { createFarLand } from './farland.js';
 import { ITEM, SPEED, toolDamage, LOGS, RECIPES, Inventory } from './items.js';
@@ -28,7 +28,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '11 Dec 2026 · Polis World 2 (test 16)';
+const BUILD = '13 Dec 2026 · Polis World 2 (test 17)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -191,7 +191,7 @@ const money = createCommerce({
   dialogue: (name, title, text, choices) => showDialogue(name, title, text, choices), closeDialogue: (who) => closeDialogue(who),
   open: () => { if (openPanel !== 'shop') { closePanels(true); openPanel = 'shop'; if (document.pointerLockElement) document.exitPointerLock(); } renderPanel(); },
   refresh: () => { if (openPanel === 'shop') renderPanel(); }, close: () => closePanels(),
-  here: () => moneyHere, lastCity: () => moneyLast, stallChanged: (city) => { if (G.started || world) showStall(city); },
+  here: () => moneyHere, lastCity: () => moneyLast, cityPos: (id) => G.cities?.[id]?.center || null, stallChanged: (city) => { if (G.started || world) showStall(city); },
 });
 const P = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: -0.25, ground: false, water: false, step: 0, walk: 0, swing: 0 };
 
@@ -652,6 +652,15 @@ let breaking = null;
 const heldItem = () => inv.slots[selected];
 const heldTool = () => { const s = heldItem(); return s ? ITEM[s.id].tool ? ITEM[s.id] : null : null; };
 
+/// How much longer than its hardness some blocks take (December 13): ores sit in tough rock, the volcanic and
+/// metamorphic stones are dense, and clay, gravel and snow are quick.
+const MINE_SLOW = new Float32Array(MAXB);
+for (const b of BLOCKS) if (b) {
+  const n = b.name;
+  MINE_SLOW[b.id] = /Obsidian/.test(n) ? 2.5 : /Black Marble|Ancient Metal/.test(n) ? 1.8 : / Ore$/.test(n) ? 1.4
+    : /^(Granite|Basalt|Diorite|Andesite|Gneiss|Slate|Jade)/.test(n) ? 1.4 : /Marble/.test(n) ? 1.2
+    : /^(Gravel|Clay|Snow|Mud)/.test(n) ? 0.7 : /Leaves|Blossom/.test(n) ? 0.6 : 1;
+}
 function startBreak(t) {
   if (!t) return;
   const info = BLOCKS[t.b];
@@ -659,7 +668,11 @@ function startBreak(t) {
   if (info.hard < 0) { message(`${info.name} can't be broken`); return; }
   if (breaking && breaking.x === t.x && breaking.y === t.y && breaking.z === t.z) return;
   const tool = heldTool();
-  let time = info.hard;
+  let time = info.hard * (MINE_SLOW[t.b] || 1);
+  // The wrong tool (or bare hands) is slow: rock three times slower without a pickaxe, wood half as slow again
+  // without an axe, earth a little slower without a shovel.
+  if (!tool || tool.tool !== info.tool) time *= info.tool === 'pickaxe' ? 3 : info.tool === 'axe' ? 1.6 : info.tool === 'shovel' ? 1.3 : 1;
+  if (time > 12 && !G.talked.has('_hardBlock')) { G.talked.add('_hardBlock'); message(`${info.name} is hard going. A better ${info.tool || 'tool'} would be much quicker.`); }
   // A gem tool is quicker still at the job its gem suits: diamond on stone, emerald on wood,
   // amethyst on soil and sand, black opal as a blade.
   if (tool && tool.tool === info.tool) time /= SPEED[tool.tier] * (tool.best ? 1.6 : 1);
@@ -692,10 +705,15 @@ function finishBreak(j) {
   settle(j.x, j.y + 1, j.z);
   burst(j.x + 0.5, j.y + 0.5, j.z + 0.5, info.side);
   const drops = [];
-  if (j.gets && info.drop) drops.push([info.drop, 1]);
+  // A cactus is mostly water: it gives melon slices (only now and then a piece of cactus), and a melon gives several.
+  const farmed = harvestDrops(j, drops);   // (a crop from your own field)
+  if (farmed) { /* drops chosen */ }
+  else if (j.b === 13) { drops.push(['melonSlice', 1 + (Math.random() < 0.5 ? 1 : 0)]); if (Math.random() < 0.25) drops.push(['cactus', 1]); }
+  else if (j.b === B2.melon) drops.push(['melonSlice', 3 + Math.floor(Math.random() * 5)]);
+  else if (j.gets && info.drop) drops.push([info.drop, 1]);
   // A door comes away whole, whichever half you break.
   if (info.door) { const oy = info.top ? j.y - 1 : j.y + 1; if (BLOCKS[world.get(j.x, oy, j.z)].door) setBlock(j.x, oy, j.z, 0); if (info.top && j.gets) drops.push([info.item || 'door', 1]); }
-  if (j.b === 50) drops.push(['wheatSeeds', 1 + (Math.random() < 0.5 ? 1 : 0)]);
+  if (j.b === 50 && !farmed) drops.push(['wheatSeeds', 1 + (Math.random() < 0.5 ? 1 : 0)]);
   if (j.b === 30 && Math.random() < 0.3) drops.push(['wheatSeeds', 1]);
   if (j.b >= 67 && j.b <= 69 && Math.random() < 0.4) drops.push(['murex', 1]);   // sea snails live on the reef
   // Digging the earth of China now and then turns up an oracle bone, as farmers at Anyang did in 1899.
@@ -875,6 +893,7 @@ function useOrPlace(sx, sy) {
   if (heldItem() && ITEM[heldItem().id].oracle) { readOracleBone(); return; }
   if (t && (t.b === 37 || t.b === 38)) { sleep(); return; }
   if (t && t.b === 58) { const s = heldItem(); if (s && ITEM[s.id].cooked) { cook(s.id); return; } }
+  if (t && farmAction(t)) return;
   const s = heldItem();
   if (s && ITEM[s.id].food && !ITEM[s.id].block) { eat(); return; }
   if (t && placeBlock(t)) return;
@@ -2588,7 +2607,70 @@ function spawnTraders() {
 const TREE_LOGS = new Set(Object.keys(LOG_LEAVES).map(Number));
 // What a farmer cuts: ripe wheat, maize, rice, barley and cotton (each grows back as it was).
 const RIPE_CROP = new Set([50, 145, B2.riceCrop, B2.barleyCrop, B2.cottonPlant]);
-let GROW = [];        // things growing back: [x, y, z, 'crop' | 'tree', ready (game clock), box]
+let GROW = [];        // things growing: [x, y, z, 'crop' | 'tree' | 'plant', ready (game clock), box or what it grows into]
+// ---------- farming (December 13) ----------
+// Till grass or earth with a hoe (or a digging stick, or a plough) and it becomes farmland. Plant seeds in it: a
+// sprout comes up, grows twice, and becomes the crop. Water within 4 blocks makes it grow nearly twice as fast.
+// Harvesting it gives the crop and seeds back (more than you planted), and the farmland stays for the next sowing.
+const SOW = {
+  wheatSeeds: 50, maizeSeeds: 145, rice: B2.riceCrop, barley: B2.barleyCrop, rawCotton: B2.cottonPlant,
+  melonSeeds: B2.melon, pineapple: B2.pineapplePlant,
+};
+const SEED_OF = {};   // what each crop is grown from, the other way round
+for (const [k, v] of Object.entries(SOW)) SEED_OF[v] = k;
+const TILLABLE = new Set([1, 2, 26, B2.coarseDirt, B2.packedEarth, B2.mud].filter((b) => b !== undefined));
+const isHoe = (s) => s && (ITEM[s.id].tool === 'hoe' || s.id === 'hoe');
+const STAGE_TIME = () => 45 + Math.random() * 30;   // game seconds per stage (a game hour is a minute)
+function wetNear(x, y, z) {
+  for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) for (let dy = -1; dy <= 0; dy++) if (IS_WATER[world.peek(x + dx, y + dy, z + dz, 0)]) return true;
+  return false;
+}
+/// X with a hoe or seeds in hand, looking at the ground. True if it did something (or explained why not).
+function farmAction(t) {
+  const s = heldItem();
+  if (!s) return false;
+  if (isHoe(s)) {
+    if (!TILLABLE.has(t.b) && t.b !== 51) return false;
+    if (t.b === 51) { message('This is farmland already. Hold some seeds and press X to sow them.'); return true; }
+    if (world.get(t.x, t.y + 1, t.z) && !IS_CROSS[world.get(t.x, t.y + 1, t.z)]) { message("There's something on top of it."); return true; }
+    if (IS_CROSS[world.get(t.x, t.y + 1, t.z)]) setBlock(t.x, t.y + 1, t.z, 0);   // (the grass on it is turned under)
+    setBlock(t.x, t.y, t.z, 51); P.swing = 0.25; sound.play('dig', 'dirt'); scheduleSave();
+    if (!G.talked.has('_till')) { G.talked.add('_till'); message('You tilled the ground. Now hold seeds (wheat, maize, rice, barley, cotton, melon seeds or a pineapple) and press X on it.'); }
+    return true;
+  }
+  const crop = SOW[s.id];
+  if (crop === undefined) return false;
+  if (t.b !== 51) {
+    if (TILLABLE.has(t.b)) { message('Till the ground with a hoe first (a digging stick will do: two sticks).'); return true; }
+    return false;
+  }
+  if (world.get(t.x, t.y + 1, t.z) !== 0) { message("There's something growing here already."); return true; }
+  if (crop === B2.riceCrop && !wetNear(t.x, t.y, t.z)) { message('Rice needs water close by. Dig a little channel next to the field.'); return true; }
+  setBlock(t.x, t.y + 1, t.z, 47);
+  GROW.push([t.x, t.y + 1, t.z, 'plant', G.clock + STAGE_TIME() * (wetNear(t.x, t.y, t.z) ? 0.55 : 1), crop]);
+  inv.remove(s.id, 1); refreshHotbar(); P.swing = 0.25; sound.play('place'); scheduleSave();
+  if (!G.talked.has('_sow')) { G.talked.add('_sow'); message(`Sown! It grows in a few minutes, faster with water close by. ${wetNear(t.x, t.y, t.z) ? 'This field has water.' : ''}`); }
+  return true;
+}
+/// Harvest a crop you grew: the crop, seeds back, and a bit extra. The farmland under it stays.
+function harvestDrops(j, drops) {
+  if (world.get(j.x, j.y - 1, j.z) !== 51) return false;
+  const seed = SEED_OF[j.b];
+  if (j.b >= 47 && j.b <= 49) {   // pulled up before it was ready: you get your seed back
+    const i = GROW.findIndex((g) => g[0] === j.x && g[1] === j.y && g[2] === j.z && g[3] === 'plant');
+    if (i < 0) return false;
+    drops.push([SEED_OF[GROW[i][5]] || 'wheatSeeds', 1]); GROW.splice(i, 1);
+    return true;
+  }
+  if (!seed) return false;
+  const info = BLOCKS[j.b];
+  if (j.b === B2.melon) drops.push(['melonSlice', 4 + Math.floor(Math.random() * 4)]);
+  else if (j.b === B2.pineapplePlant) drops.push(['pineapple', 2]);
+  else { drops.push([info.drop, 2 + (Math.random() < 0.5 ? 1 : 0)]); if (seed !== info.drop) drops.push([seed, 1 + (Math.random() < 0.6 ? 1 : 0)]); else drops.push([seed, 1]); }
+  G.harvests = (G.harvests || 0) + 1;
+  if (!G.talked.has('_harvest')) { G.talked.add('_harvest'); addStars(1, 'Your first harvest!'); message('Your first harvest! Sow the seeds again — the farmland is ready.'); }
+  return true;
+}
 let growT = 0, workScans = 0;
 function updateGrowth(dt) {
   workScans = 1;      // one search for work per frame, so the busiest street never stutters
@@ -2600,7 +2682,10 @@ function updateGrowth(dt) {
     if (G.clock < g[4]) continue;
     const [x, y, z, kind] = g, b = world.peek(x, y, z, -1);
     if (b === -1) continue;                     // (not in memory just now: it waits)
-    if (kind === 'crop') {
+    if (kind === 'plant') {   // a crop you sowed: sprout, young, growing, then the crop itself
+      if (b >= 47 && b < 49) { setBlock(x, y, z, b + 1); g[4] = G.clock + STAGE_TIME() * (wetNear(x, y - 1, z) ? 0.55 : 1); continue; }
+      if (b === 49) setBlock(x, y, z, g[5]);
+    } else if (kind === 'crop') {
       if (b >= 47 && b < 49) { setBlock(x, y, z, b + 1); g[4] = G.clock + 40 + Math.random() * 40; continue; }
       if (b === 49) regrow(x, y, z, x, y, z);   // ripe again, just as it was
     } else if (kind === 'tree' && b === 164) {
@@ -4972,7 +5057,12 @@ function closePanels(keepUnlocked) {
   if (!keepUnlocked && was && input.mode === 'desk' && G.started) requestLock();
   refreshPaused();
 }
-let craftCat = 'All', picked = null;
+let craftCat = 'All', picked = null, craftPick = null;
+// The inventory's search box (December 13): it greys out the things that don't match and narrows the recipes to those
+// that make or use them. Typing in it never moves you or opens anything.
+const invQuery = () => ($('invSearch')?.value || '').trim().toLowerCase();
+const nameHit = (id, q) => !q || (ITEM[id]?.name || id).toLowerCase().includes(q);
+const recipeHit = (r, q) => !q || nameHit(r.out, q) || r.inputs.some(([ids]) => ids.some((i) => nameHit(i, q)));
 function openFurnace() { stationFilter = null; craftCat = 'Smelting'; if (openPanel !== 'inventory') togglePanel('inventory'); else renderPanel(); }
 // ---------- putting clothes on and taking them off ----------
 /// Wear the clothing in inventory slot `i`. Whatever was on that part of you goes back in your bag.
@@ -5046,7 +5136,8 @@ function renderPanel() {
     const order = [...Array(27).keys()].map((i) => i + 9).concat([...Array(9).keys()]);
     order.forEach((i, k) => {
       const s = inv.slots[i], el = document.createElement('button');
-      el.className = 'slot' + (picked === i ? ' sel' : '') + (k === 27 ? ' gap' : '');
+      const q = invQuery();
+      el.className = 'slot' + (picked === i ? ' sel' : '') + (k === 27 ? ' gap' : '') + (q ? (s && nameHit(s.id, q) ? ' hit' : ' dim') : '');
       el.setAttribute('aria-label', s ? `${ITEM[s.id].name}, ${s.n}` : 'Empty slot');
       el.innerHTML = s ? iconImg(s.id) + (s.n > 1 ? `<span class="n">${s.n}</span>` : '') : '';
       el.title = s ? ITEM[s.id].name : '';
@@ -5078,16 +5169,33 @@ function renderPanel() {
     for (const c of cats) { const b = document.createElement('button'); b.className = 'chip' + (c === craftCat ? ' on' : ''); b.textContent = c; b.addEventListener('click', () => { craftCat = c; renderPanel(); }); chips.appendChild(b); }
     const list = RECIPES.filter((r) => (craftCat === 'All' || r.cat === craftCat) && (!stationFilter || STATION[r.out] === stationFilter));
     if (stationFilter) { const b = document.createElement('button'); b.className = 'chip on'; b.textContent = `Made at ${STATION_NAME[stationFilter]} ✕`; b.addEventListener('click', () => { stationFilter = null; renderPanel(); }); chips.prepend(b); }
-    const sorted = list.filter((r) => inv.canMake(r)).concat(list.filter((r) => !inv.canMake(r)));
+    const q = invQuery(), shown = list.filter((r) => recipeHit(r, q));
+    const sorted = shown.filter((r) => inv.canMake(r)).concat(shown.filter((r) => !inv.canMake(r)));
     const furnace = nearFurnace();
     const box = $('recipes'); box.innerHTML = '';
+    if (!sorted.length) box.innerHTML = `<div class="recipes-none">${q ? `No recipes make or use “${q.replace(/[<>&"]/g, '')}”.` : 'No recipes here.'}</div>`;
+    if (craftPick && !sorted.includes(craftPick)) craftPick = null;
+    // The recipes as a grid of small tiles (green: you can make it now). Pick one to see what it needs, and make it.
     for (const r of sorted) {
+      const at = STATION[r.out], atOk = !at || nearStation(at);
+      const can = inv.canMake(r) && (!r.furnace || furnace) && atOk;
+      const tile = document.createElement('button');
+      tile.className = 'rtile' + (can ? ' can' : ' no') + (craftPick === r ? ' on' : '');
+      tile.title = ITEM[r.out].name;
+      tile.setAttribute('aria-label', `${ITEM[r.out].name}${can ? ', can make' : ''}`);
+      tile.innerHTML = iconImg(r.out, 32) + (r.n > 1 ? `<span class="n">${r.n}</span>` : '');
+      tile.addEventListener('click', () => { craftPick = craftPick === r ? null : r; renderPanel(); });
+      box.appendChild(tile);
+    }
+    const info = $('recipeInfo'); info.innerHTML = '';
+    const r = craftPick || (q && sorted.length === 1 ? sorted[0] : null);
+    if (r) {
       const at = STATION[r.out], atOk = !at || nearStation(at);
       const can = inv.canMake(r) && (!r.furnace || furnace) && atOk;
       const row = document.createElement('div'); row.className = 'recipe';
       row.innerHTML = `<div class="ri">${iconImg(r.out, 32)}${r.n > 1 ? `<span class="n">${r.n}</span>` : ''}</div>
         <div class="rt"><b>${ITEM[r.out].name}</b>${r.furnace && !furnace ? '<em>Stand next to a furnace</em>' : ''}${!atOk ? `<em>Stand next to ${STATION_NAME[at]}</em>` : ''}${r.note ? `<small>${r.note}</small>` : ''}
-        <div class="needs">${r.inputs.map(([ids, c]) => { const have = inv.countAny(ids); return `<span class="${have >= c ? 'ok' : 'no'}">${iconImg(ids[0], 16)}${have}/${c}</span>`; }).join('')}</div></div>`;
+        <div class="needs">${r.inputs.map(([ids, c]) => { const have = inv.countAny(ids); return `<span class="${have >= c ? 'ok' : 'no'}" title="${ITEM[ids[0]].name}">${iconImg(ids[0], 16)}${ITEM[ids[0]].name} ${have}/${c}</span>`; }).join('')}</div></div>`;
       const btn = document.createElement('button');
       btn.className = 'make'; btn.disabled = !can; btn.textContent = r.furnace ? 'Smelt' : 'Craft';
       btn.addEventListener('click', () => {
@@ -5097,8 +5205,8 @@ function renderPanel() {
         sound.play('craft');
         renderPanel();
       });
-      row.appendChild(btn); box.appendChild(row);
-    }
+      row.appendChild(btn); info.appendChild(row);
+    } else if (sorted.length) info.innerHTML = '<div class="rhint">Pick a recipe to see what it needs. Green ones you can make right now.</div>';
   } else if (openPanel === 'map') {
     $('map').hidden = false;
     drawMap();
@@ -5443,6 +5551,8 @@ $('nameSave').addEventListener('click', () => {
   togglePanel('designs');
 });
 $('nameCancel').addEventListener('click', () => { D.pending = null; $('nameBox').hidden = true; openPanel = null; closePanels(); });
+$('invSearch').addEventListener('input', () => { craftPick = null; if (openPanel === 'inventory') renderPanel(); });
+$('invSearch').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { if (e.target.value) { e.target.value = ''; renderPanel(); } else { e.target.blur(); closePanels(); } } });
 $('designName').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('nameSave').click(); e.stopPropagation(); });
 
 // ---------- saving (in this browser) ----------
@@ -6551,5 +6661,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
 boot();
