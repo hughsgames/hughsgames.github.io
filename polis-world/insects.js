@@ -132,6 +132,8 @@ export function createInsects({ scene, world, WL, groundY, grassy, fires }) {
   const bodyMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const solidWing = (tex) => new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, alphaTest: 0.5 });
   const glassMat = (tex) => new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true, depthWrite: false, alphaTest: 0.03 });
+  // Butterflies and moths are drawn larger than life (December 13), so their painted wings can be seen and enjoyed.
+  const BIG = 1.9, BIG_MOTH = 1.6;
   // What lives here: [kind, how many, wing picture, wing size (m), body].
   const KINDS = [
     ['monarch', 4], ['swallowtail', 3], ['morpho', 2], ['cabbageWhite', 4], ['redAdmiral', 2], ['peacock', 3],
@@ -142,13 +144,13 @@ export function createInsects({ scene, world, WL, groundY, grassy, fires }) {
   let bi = 0;
   for (const [kind, n] of KINDS) {
     const wing = mk(plane, solidWing(texOf(SPECIES[kind]())), n * 2);
-    for (let i = 0; i < n; i++) bugs.push({ type: 'butterfly', kind, body: bBody, bodyI: bi++, wing, wingI: i * 2, size: kind === 'morpho' ? 0.13 : kind === 'cabbageWhite' ? 0.085 : 0.105, set: false, ph: Math.random() * 6.3 });
+    for (let i = 0; i < n; i++) bugs.push({ type: 'butterfly', kind, body: bBody, bodyI: bi++, wing, wingI: i * 2, size: BIG * (kind === 'morpho' ? 0.13 : kind === 'cabbageWhite' ? 0.085 : 0.105), big: BIG, set: false, ph: Math.random() * 6.3 });
   }
   // Moths, at night round the lights: luna moths and plain brown ones.
   const mBody = mk(BODIES.moth(), bodyMat, 12); let mi = 0;
   for (const [kind, n] of [['luna', 3], ['moth', 9]]) {
     const wing = mk(plane, solidWing(texOf(SPECIES[kind]())), n * 2);
-    for (let i = 0; i < n; i++) bugs.push({ type: 'moth', kind, body: mBody, bodyI: mi++, wing, wingI: i * 2, size: kind === 'luna' ? 0.11 : 0.07, set: false, ph: Math.random() * 6.3 });
+    for (let i = 0; i < n; i++) bugs.push({ type: 'moth', kind, body: mBody, bodyI: mi++, wing, wingI: i * 2, size: BIG_MOTH * (kind === 'luna' ? 0.11 : 0.07), big: BIG_MOTH, set: false, ph: Math.random() * 6.3 });
   }
   // Bees and dragonflies, with see-through wings.
   const beeBody = mk(BODIES.bee(), bodyMat, 8), beeWing = mk(plane, glassMat(texOf(glassWing(false))), 16);
@@ -188,10 +190,12 @@ export function createInsects({ scene, world, WL, groundY, grassy, fires }) {
   function wing(b, k, side, lift, sweep, size, dz = 0) {
     e.set(b.pitch || 0, b.yaw, b.roll || 0); q.setFromEuler(e);
     M.compose(v.set(b.x, b.y, b.z), q, sc.set(1, 1, 1));
-    W.makeTranslation(side * 0.006, 0.006, dz).multiply(new THREE.Matrix4().makeRotationY(side * sweep)).multiply(new THREE.Matrix4().makeRotationZ(side * lift)).multiply(new THREE.Matrix4().makeScale(side * size, 1, size));
+    const g = b.big || 1;
+    W.makeTranslation(side * 0.006 * g, 0.006 * g, dz * g).multiply(new THREE.Matrix4().makeRotationY(side * sweep)).multiply(new THREE.Matrix4().makeRotationZ(side * lift)).multiply(new THREE.Matrix4().makeScale(side * size, 1, size));
     b.wing.setMatrixAt(b.wingI + k, M.multiply(W));
   }
-  function body(b, s = 1) { e.set(b.pitch || 0, b.yaw, b.roll || 0); q.setFromEuler(e); M.compose(v.set(b.x, b.y, b.z), q, sc.set(s, s, s)); b.body.setMatrixAt(b.bodyI, M); }
+  function body(b, s = 1) {
+    s *= b.big || 1; e.set(b.pitch || 0, b.yaw, b.roll || 0); q.setFromEuler(e); M.compose(v.set(b.x, b.y, b.z), q, sc.set(s, s, s)); b.body.setMatrixAt(b.bodyI, M); }
   const turnTo = (b, a, rate, dt) => { const d = Math.atan2(Math.sin(a - b.yaw), Math.cos(a - b.yaw)); b.yaw += Math.max(-rate * dt, Math.min(rate * dt, d)); };
 
   let t = 0;
