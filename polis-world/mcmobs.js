@@ -163,11 +163,11 @@ function assemble(kind, spec) {
 }
 
 /// A ready-to-use animal: the same shape animals.js's buildWild gives back.
-export function buildMC(kind) {
-  const fn = MODELS[kind];
+export function buildMC(kind, vr = null) {
+  const v = vr && VARIANTS[kind]?.[vr], fn = v ? v.model : MODELS[kind], key = v ? kind + '.' + vr : kind;
   if (!fn) return null;
-  if (!made.has(kind)) made.set(kind, assemble(kind, fn()));
-  const { tex, geos, piv, S, legH } = made.get(kind);
+  if (!made.has(key)) made.set(key, assemble(key, fn()));
+  const { tex, geos, piv, S, legH } = made.get(key);
   const mat = new THREE.MeshLambertMaterial({ map: tex });
   const g = new THREE.Group();
   const mesh = (p) => { const m = new THREE.Mesh(geos[p], mat); m.castShadow = true; return m; };
@@ -523,3 +523,86 @@ const MODELS = {
     wing: [1, 6, 10], wingTip: 0x2a2a2a, tail: [5, 2, 3] }),
 };
 // (Ducks' and chickens' young, foals and lambs are the same models made smaller by the game.)
+
+// ---------- kinds within a kind (December 13) ----------
+// Many animals come in more than one sort: a parrot may be a scarlet macaw, a military macaw, a hyacinth macaw or a
+// sulphur-crested cockatoo; a wolf grey, white or black; a jaguar spotted or black. Each sort has its own name and
+// model, and lives where it really lives (`lands`, as in animals.js; none: anywhere the animal lives). `w` is how
+// common it is. A herd mostly keeps to one sort; young take after their parents; the sort is kept in the save (`vr`).
+const parrot = (o) => () => bird({ body: [4, 6, 5], legH: 2, legC: 0x3a3a3a, head: [3, 3, 3], headLow: -1, eyeY: 1, beakY: 0, wing: [1, 5, 4], tailDrop: 4, scale: 1.1, ...o });
+const AM = ['america'], AS = ['seasia', 'india', 'china'];
+export const VARIANTS = {
+  parrot: {
+    scarlet: { name: 'scarlet macaw', lands: AM, w: 3, model: parrot({ col: 0xd8282a, beak: [1, 2, 2, 0xf2ece0], beakTip: 0x2a2a2a, wingC: 0xf2c230, wingTip: 0x2a5fc8, tail: [2, 1, 7, 0xd8282a] }),
+      fact: 'Scarlet macaws live in the rainforests of Mexico and Central America. The Maya kept them, and their red feathers were worth a fortune.' },
+    military: { name: 'military macaw', lands: AM, w: 2, model: parrot({ col: 0x4a9a3a, headC: 0x5aaa44, crest: [1, 0xd82a2a], beak: [1, 2, 2, 0x2a2a2a], wingC: 0x4a9a3a, wingTip: 0x2a5fc8, tail: [2, 1, 7, 0xa8402a] }),
+      fact: 'The military macaw is green like an old soldier\'s uniform, with a red patch on its forehead. It lives in the dry forests of Mexico.' },
+    hyacinth: { name: 'hyacinth macaw', lands: AM, w: 1, model: parrot({ col: 0x2a3a9a, beak: [1, 2, 2, 0x1a1a1a], beakTip: 0xf2c230, wingC: 0x2a3a9a, wingTip: 0x1a2470, tail: [2, 1, 8, 0x22307e], scale: 1.3 }),
+      fact: 'The hyacinth macaw is the biggest parrot in the world, deep blue with a yellow ring round each eye. Its beak can crack a coconut.' },
+    blueGold: { name: 'blue-and-gold macaw', lands: AM, w: 2, model: parrot({ col: 0x2a6ad8, belly: 0xf2c230, beak: [1, 2, 2, 0x1a1a1a], wingC: 0x2a6ad8, wingTip: 0x1e4aa8, tail: [2, 1, 7, 0x2a6ad8] }),
+      fact: 'Blue-and-gold macaws fly in pairs and stay together for life. They eat clay from river banks to settle their stomachs.' },
+    greenWinged: { name: 'green-winged macaw', lands: AM, w: 1, model: parrot({ col: 0xb8202a, beak: [1, 2, 2, 0xf2ece0], beakTip: 0x2a2a2a, wingC: 0x3a9a5a, wingTip: 0x2a5fc8, tail: [2, 1, 7, 0xb8202a], scale: 1.2 }),
+      fact: 'The green-winged macaw looks like a scarlet macaw, but its wings have a green band instead of a yellow one.' },
+    cockatoo: { name: 'sulphur-crested cockatoo', lands: AS, w: 2, model: parrot({ col: 0xf4f2ea, crest: [4, 0xf2d040], beak: [1, 2, 2, 0x2a2a2a], wingC: 0xf0eee4, wingTip: 0xf2e8a0, tail: [2, 1, 5, 0xf4f2ea] }),
+      fact: 'The sulphur-crested cockatoo raises its yellow crest when it is excited. Cockatoos can live for more than 80 years.' },
+    roseRinged: { name: 'rose-ringed parakeet', lands: AS, w: 2, model: parrot({ col: 0x6ac84a, beak: [1, 2, 2, 0xc82a2a], wingC: 0x5ab83a, wingTip: 0x3a8a2a, tail: [1, 1, 10, 0x5ab83a], scale: 0.85 }),
+      fact: 'Rose-ringed parakeets came to Rome from India. Rich Romans taught them to say "Hail, Caesar!"' },
+    eclectus: { name: 'eclectus parrot', lands: ['seasia'], w: 1, model: parrot({ col: 0xc8202a, belly: 0x5a2a9a, beak: [1, 2, 2, 0x1a1a1a], wingC: 0xb81a24, wingTip: 0x3a3ab8, tail: [2, 1, 5, 0xc8202a] }),
+      fact: 'Eclectus parrots are strange: the males are bright green and the females red and purple, so for years people thought they were two different birds.' },
+    lorikeet: { name: 'rainbow lorikeet', lands: ['seasia'], w: 1, model: parrot({ col: 0x3a9a3a, belly: 0xf27a20, headC: 0x2a3ab8, beak: [1, 2, 2, 0xe82a20], wingC: 0x3a9a3a, wingTip: 0x2a7a2a, tail: [2, 1, 6, 0x3a9a3a], scale: 0.85 }),
+      fact: 'The rainbow lorikeet has a brush on the end of its tongue for lapping up nectar from flowers.' },
+    africanGrey: { name: 'African grey parrot', lands: ['africa', 'egypt'], w: 1, model: parrot({ col: 0x9a9a9a, headC: 0xa8a8a8, beak: [1, 2, 2, 0x1a1a1a], wingC: 0x8a8a8a, wingTip: 0x6a6a6a, tail: [2, 1, 5, 0xc82a2a] }),
+      fact: 'African grey parrots are among the cleverest birds there are. Some learn hundreds of words.' },
+  },
+  toucan: {
+    toco: { name: 'toco toucan', w: 2, model: MODELS.toucan },
+    keelBilled: { name: 'keel-billed toucan', w: 2, model: () => bird({ body: [4, 6, 5], legH: 2, col: 0x1a1a1a, belly: 0xf2d040, legC: 0x3a6ab8, head: [3, 3, 3], headLow: -1, eyeY: 1, beak: [2, 2, 5, 0x6ac84a], beakY: 0, beakTip: 0xf27a20, wing: [1, 5, 4], tail: [2, 1, 5, 0x1a1a1a], tailDrop: 4, scale: 1.15 }),
+      fact: 'The keel-billed toucan\'s beak is green, blue, orange and red, like a rainbow. It is light, because it is mostly hollow.' },
+  },
+  wolf: {
+    grey: { name: 'grey wolf', w: 4, model: MODELS.wolf },
+    white: { name: 'white wolf', lands: ['china', 'steppe'], w: 1, model: () => dog({ w: 6, h: 6, len: 12, legH: 8, col: 0xf0eee8, back: 0xdcd8d0, belly: 0xf8f6f2, ruff: 0xf4f2ec, muzzle: 0xf0ece4, tailLen: 8, scale: 1.3 }),
+      fact: 'Wolves in snowy country can be almost white all over, so they are hard to see in winter.' },
+    black: { name: 'black wolf', w: 1, model: () => dog({ w: 6, h: 6, len: 12, legH: 8, col: 0x2e2c2a, back: 0x1e1c1a, belly: 0x4a4644, ruff: 0x34322e, muzzle: 0x3a3634, tailLen: 8, scale: 1.3 }),
+      fact: 'A few wolves are born black. A black wolf can be the leader of a grey pack.' },
+    red: { name: 'red wolf', lands: ['india', 'persia', 'mesopotamia', 'levant', 'egypt'], w: 2, model: () => dog({ w: 6, h: 6, len: 12, legH: 8, col: 0xc89a62, back: 0x8a6a48, belly: 0xece0c8, ruff: 0xd0a470, muzzle: 0xe0c49a, tailLen: 8, scale: 1.25 }),
+      fact: 'The wolves of the warm lands, from Arabia to India, are smaller and sandier than wolves of the north.' },
+  },
+  fox: {
+    red: { name: 'red fox', w: 4, model: MODELS.fox },
+    fennec: { name: 'fennec fox', lands: ['egypt', 'africa'], w: 3, model: () => quad({ body: [5, 5, 9], legH: 4, legW: 2, col: 0xead2a0, belly: 0xf8f0e0, n: 0.06,
+      head: [6, 5, 5], headY: 6, face: { ey: 2, ex: 1, eye: 0x1a1a1a, cheek: 0xf8f0e0 }, snout: [3, 2, 2, 0xf8f0e0], snoutY: 0, snoutFace: { nose: 0x1a1a1a, ny: 0, nw: 2 },
+      ears: [2, 5, 1, 0xead2a0], earTip: 0xe8b8a8, tail: [3, 3, 7, 0xead2a0], tailY: 7, tailTip: 0x2a2018, tipN: 2, scale: 1 }),
+      fact: 'The fennec fox of the Sahara has huge ears. They let out heat, and it can hear beetles walking under the sand.' },
+    corsac: { name: 'corsac fox', lands: ['steppe', 'china', 'persia'], w: 2, model: () => quad({ body: [6, 6, 11], legH: 5, legW: 2, col: 0xb8a890, belly: 0xf0ece0, n: 0.08,
+      head: [8, 6, 6], headY: 7, face: { ey: 2, ex: 2, eye: 0x1a1a1a, cheek: 0xf0ece0 }, snout: [4, 2, 3, 0xf0ece0], snoutY: 0, snoutFace: { nose: 0x1a1a1a, ny: 0, nw: 2 },
+      ears: [2, 3, 1, 0xb8a890], tail: [4, 4, 9, 0xa89878], tailY: 9, tailTip: 0x2a2018, tipN: 2, scale: 1.1 }),
+      fact: 'The corsac fox of the steppes is grey, to match the dry grass. It lives in burrows dug by other animals.' },
+  },
+  jaguar: {
+    spotted: { name: 'jaguar', w: 5, model: MODELS.jaguar },
+    black: { name: 'black jaguar', w: 1, model: () => cat({ w: 8, h: 8, len: 19, legH: 9, legW: 3, col: 0x24221e, mark: 'rosettes', c2: 0x121110, c3: 0x1a1816, hw: 7, eye: 0xd8b030, tailLen: 12, tailTip: 0x121110 }),
+      fact: 'A black jaguar still has its spots: look closely in the sun and you can see them, black on black.' },
+  },
+  leopard: {
+    spotted: { name: 'leopard', w: 5, model: MODELS.leopard },
+    black: { name: 'black panther', lands: ['india', 'seasia'], w: 2, model: () => cat({ w: 8, h: 8, len: 19, legH: 10, legW: 3, col: 0x22201e, mark: 'rosettes', c2: 0x121110, c3: 0x1a1816, hw: 6, eye: 0xd8b030, tailLen: 14, tailTip: 0x121110 }),
+      fact: 'A black panther is a leopard (or a jaguar) born black. They are most common in the thick, dark forests of Asia.' },
+  },
+  tiger: {
+    orange: { name: 'tiger', w: 8, model: MODELS.tiger },
+    white: { name: 'white tiger', lands: ['india'], w: 1, model: () => cat({ w: 9, h: 9, len: 22, legH: 10, legW: 4, col: 0xf2eee6, mark: 'stripes', c2: 0x2a2622, hw: 7, eye: 0x6a9ab8, tailLen: 14, tailTip: 0x2a2622, earC: 0x2a2622, legMark: true }),
+      fact: 'White tigers are Bengal tigers born with pale fur and blue eyes. Only about one in ten thousand is white.' },
+  },
+};
+/// Pick a sort of `kind` for an animal in `land` (or null if the kind has only one sort).
+export function pickVariant(kind, land, rnd = Math.random) {
+  const V = VARIANTS[kind];
+  if (!V) return null;
+  const ok = Object.entries(V).filter(([, v]) => !v.lands || !land || v.lands.includes(land));
+  const list = ok.length ? ok : Object.entries(V);
+  let t = rnd() * list.reduce((a, [, v]) => a + (v.w || 1), 0);
+  for (const [k, v] of list) { t -= v.w || 1; if (t <= 0) return k; }
+  return list[0][0];
+}
+

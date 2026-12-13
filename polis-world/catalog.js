@@ -212,6 +212,10 @@ tile('bromeliad', (t, k) => k.each(t, (x, y, r) => { const u = x - 4.5, v = 9 - 
 tile('pineapplePlant', (t, k) => k.each(t, (x, y, r) => { const fx = (x - 4.5) / 1.8, fy = (y - 4) / 2.2; if (fx * fx + fy * fy < 1) return [k.shade(k.hex((x + y) % 2 ? 0xc89a30 : 0xa87a28), 0.9 + r * 0.2)]; if (y < 2 && Math.abs(x - 4.5) < 1.5) return [k.hex(0x4a7a3a)]; const u = x - 4.5, v = 9 - y; return v >= 0 && v < 4 && Math.abs(u) > v * 0.5 && Math.abs(u) < v * 1.6 + 0.5 ? [k.shade(k.hex(0x6a8a5a), 0.85 + r * 0.3)] : k.clear; }));
 tile('melonSide', (t, k) => k.each(t, (x, y, r) => [k.shade(k.hex(x % 3 === 0 ? 0x3a7a2a : 0x6aa83a), 0.88 + r * 0.24)]));
 tile('melonTop', (t, k) => k.each(t, (x, y, r) => { const d = Math.hypot(x - 4.5, y - 4.5); return [k.shade(k.hex(d < 1 ? 0x8a6a3a : Math.floor(d * 1.4) % 2 ? 0x3a7a2a : 0x6aa83a), 0.88 + r * 0.24)]; }));
+// December 13 (2): the burnt village: charred boards, a burnt beam, and ash.
+tile('charredPlanks', (t, k) => k.each(t, (x, y, r) => { const seam = y % 3 === 2, ember = r > 0.96 && !seam; return [ember ? k.shade(k.hex(0xd8582a), 0.9 + r * 0.2) : k.shade(k.hex(0x2a221c), (seam ? 0.55 : (x + (y >> 2) * 3) % 5 === 0 ? 0.75 : 1) * (0.8 + r * 0.45))]; }));
+tile('charredLog', (t, k) => k.each(t, (x, y, r) => { const crack = (x * 3 + y) % 7 === 0 || (x % 4 === 1 && y % 3 === 0); return [crack ? k.shade(k.hex(0xb8481e), 0.8 + r * 0.4) : k.shade(k.hex(0x1e1a16), (x % 3 === 0 ? 0.75 : 1.05) * (0.85 + r * 0.3))]; }));
+tile('ashes', speck(0x8a8682, 0.16, [0x5a5652, 0.25]));
 tile('redAlgae', (t, k) => k.each(t, (x, y, r) => { const stalk = Math.abs(x - 2 - Math.sin(y * 0.9)) < 0.8 || Math.abs(x - 7 + Math.sin(y * 0.8)) < 0.8 || (y > 3 && Math.abs(x - 4.5 - Math.sin(y)) < 0.7); return stalk ? [k.shade(k.hex(0xb8283a), 0.8 + r * 0.4)] : k.clear; }));
 tile('greenAlgae', (t, k) => k.each(t, (x, y, r) => { const stalk = Math.abs(x - 3 - Math.sin(y * 0.8) * 1.2) < 0.9 || Math.abs(x - 6.5 + Math.sin(y * 0.7)) < 0.9; return stalk && y > 1 ? [k.shade(k.hex(0x3a9a3a), 0.8 + r * 0.4)] : k.clear; }));
 
@@ -377,6 +381,10 @@ export function addBlocks(def, T, BLOCKS) {
   // December 13: bromeliads (they grow on branches), pineapple plants and melons.
   plant('bromeliad', 'Bromeliad', 'bromeliad'); plant('pineapplePlant', 'Pineapple Plant', 'pineapplePlant', 'pineapple');
   add('melon', 'Melon', [T.melonTop, T.melonSide, T.melonTop], 1, 'axe', 0, 'melonSlice');
+  // December 13 (2): what is left of your village after the soldiers came.
+  add('charredPlanks', 'Charred Planks', T.charredPlanks, 1.2, 'axe', 0, 'charcoal');
+  add('charredLog', 'Burnt Beam', T.charredLog, 1.6, 'axe', 0, 'charcoal');
+  add('ashes', 'Ashes', T.ashes, 0.3, 'shovel', 0, null);
   return id;
 }
 
@@ -510,6 +518,7 @@ export function addItems(it, r, ITEM) {
   thing('melonSlice', 'Melon Slice', ['melonSlice', 0xe0403a], { food: 2 }); thing('melonSeeds', 'Melon Seeds', ['seeds', 0x2a2420]);
   thing('pineapple', 'Pineapple', ['pineapple', 0xd8a830], { food: 4 });
   it('diggingStick', 'Digging Stick', { tool: 'hoe', tier: 1, art: ['hoe', 0x8a5a2a] });   // the first farmers' hoe: X on grass or earth to till it
+  thing('royalPardon', "Ruler's Pardon", ['scroll', 0xf0e4c8]);   // the story: shown to the captain, it frees your people
   if (ITEM.greenAlgae) Object.assign(ITEM.greenAlgae, { food: 1 });
   wear('scuteArmour', 'Armadillo Scute Armour', 'body', { shirt: 0xb88a7a, sleeves: 0x8a6a5a, pants: 0x5a4a3e, belt: 0x6b4a2b }, ['armour', 0xb88a7a, 0x8a6a5a]);
   wear('pangolinArmour', 'Pangolin Scale Armour', 'body', { shirt: 0x9a7448, sleeves: 0x7a5a34, pants: 0x4a3a2a, belt: 0xe0b84a }, ['armour', 0x9a7448, 0xe0b84a]);

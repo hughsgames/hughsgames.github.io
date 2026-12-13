@@ -254,6 +254,21 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   branches; orchids and bromeliads grow on jungle and fig branches only; pineapples, bananas and bamboo grow on the
   ground. No ironwood trees grow any more (blocks 157/158 stay for saves). Mining: the wrong tool is slower (rock ×3,
   wood ×1.6) and `MINE_SLOW` makes ores, granite, obsidian slower and gravel, clay and leaves quicker.
+- Test 19 (13 Dec): **the story** (`story.js` for the words, "the story" in `game.js` for the rest). A new world starts
+  by choosing where your village was (`pickHome({ story: true })`); the nearest city in `EMPIRES` burned it. `G.story`
+  (saved as `story`) holds the village, the empire, the survivor, the captives, the steps (`STEPS`: ruins → survivor →
+  camp → free → rebuild → done) and where everything is. The ruins (`buildRuins`: charred planks, burnt beams and ashes,
+  blocks 560–562) and the soldiers' camp (`buildSoldierCamp`) are built with `setBlock` once their chunks are in memory,
+  so they are kept like the player's own edits. A world from before test 19 gets the story too: the village stood
+  80–125 m from camp. Captives go free for a ransom (`RANSOM` obols each), the ruler's pardon (`royalPardon`, from
+  `kingTalk` once you have their favour) or at night while the guards sleep. The goal shows in `#goalPill`; J (or a
+  click) shows the story so far. Story compass marks (`G.aim.story`) stay until their step is done.
+  **People of the roads** (`updateWanderers`, kind `'wanderer'`): a traveller (news, points you to a city), a pedlar
+  (the market window), a hunter (trades, tips), a refugee (feed them and they join your village) and a barbarian (pay,
+  feed, or fight: `hitBarbarian`, he hits back with `hurt`). **Famous people** (`FAMOUS`, kind `'famous'`, blue diamond)
+  stand near each ruler; meeting each is a star and some give a gift. **Animal sorts** (`VARIANTS` and `pickVariant` in
+  `mcmobs.js`; `m.vr`, saved with tame animals, inherited by young; `mobName(m)` for messages): ten parrots, two toucans,
+  four wolves, three foxes, black jaguars, black panthers, white tigers. When you faint you choose where to wake up.
 
 ## The other two versions
 

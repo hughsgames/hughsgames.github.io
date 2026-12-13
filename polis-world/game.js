@@ -11,7 +11,7 @@ import { ROLES, REFUGEE_NAMES, WHY, LOOKS as REFUGEE_LOOKS } from './village.js'
 import { createScenery } from './scenery.js';
 import { createShips, SHIP_TYPES } from './ships.js';
 import { WILD, buildWild, GROUP, LAND, wildHere, HABIT } from './animals.js';
-import { buildMC } from './mcmobs.js';
+import { buildMC, VARIANTS, pickVariant } from './mcmobs.js';
 import { createEvents, ARMIES, FLEETS_OF } from './events.js';
 import { PARTS as BODY, JOINTS, isUpper, dress, JOBS, pose, boxModel, toolGeometry, useToolModels, LOADS, PROPS, PROP_DIST } from './people.js';
 import { paintItem, extrude, toolInHand, PEOPLE_TOOL, TOOL_ITEMS, GRIP as ICON_GRIP, pixelSize, isLongTool } from './icons.js';
@@ -22,13 +22,14 @@ import { createMegajungle, JUNGLE } from './megajungle.js';
 import { createNet, readCode, cleanName, MAX_GUESTS } from './net.js';
 import { ChunkWorld } from './world2.js';
 import { pickHome, citiesOf, mapPicture, CITY_NAME, declutter, fitMap } from './v2.js';
-import { MAPS, KM, SIZE as MAP_SIZE, planQ, HPB, PARTS, landAt, landView } from './geo.js';
+import { MAPS, KM, SIZE as MAP_SIZE, planQ, HPB, PARTS, landAt, landView, sample } from './geo.js';
+import { EMPIRES, VILLAGE_NAMES, NEIGHBOURS, STEPS, goalText, REBUILD_BLOCKS, REBUILD_PEOPLE, RANSOM, WANDERER_KINDS, WANDERER_NAMES, BARBARIANS, RUMOURS, HUNTER_TRADES, HUNTER_TIPS, FAMOUS } from './story.js';
 import { createFarLand2 } from './farland2.js';
 import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isFree } from './commerce.js';
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '13 Dec 2026 · Polis World 2 (test 18)';
+const BUILD = '13 Dec 2026 · Polis World 2 (test 19)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -455,6 +456,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyH') togglePanel('help');
   if (e.code === 'KeyP') togglePanel('friends');
   if (e.code === 'KeyG') { if (openPanel === 'shop') closePanels(); else money.open('purse'); }
+  if (e.code === 'KeyJ' && !openPanel && !dialogueOpen) showStory();
   if (e.code === 'KeyB') { if (D.mode) endDesign(); togglePanel('designs'); }
   if (e.code === 'KeyR' && D.mode === 'place') { D.rot = (D.rot + 1) % 4; buildGhost(); }
   // T makes a twin of the animal you're looking at, if it's one of yours.
@@ -595,6 +597,7 @@ $('btnInv').addEventListener('click', () => togglePanel('inventory'));
 $('btnMap').addEventListener('click', () => togglePanel('map'));
 $('btnMoney').addEventListener('click', () => { if (openPanel === 'shop') closePanels(); else money.open('purse'); });
 $('moneyPill').addEventListener('click', () => { if (G.started) money.open('purse'); });
+$('goalPill').addEventListener('click', () => { if (G.started) showStory(); });
 $('btnDesign').addEventListener('click', () => { if (D.mode) endDesign(); togglePanel('designs'); });
 $('btnView').addEventListener('click', () => { G.firstPerson = !G.firstPerson; });
 $('btnEat').addEventListener('click', () => eat());
@@ -763,6 +766,9 @@ function placeBlock(t) {
   inv.remove(s.id, 1);
   P.swing = 0.25;
   settle(x, y, z);
+  // The story: every block you build near your camp (or the old village) helps rebuild it.
+  const sty = G.story;
+  if (sty && STEPS[sty.step] === 'rebuild' && (Math.hypot(x - G.camp.spawn[0], z - G.camp.spawn[1]) < 70 || Math.hypot(x - sty.at[0], z - sty.at[1]) < 50)) { sty.built = (sty.built || 0) + 1; refreshGoal(); }
   if (b === 72) soakUp(x, y, z);
   if (b === 59) message('Furnace built! Click it to smelt ore into metal. It burns coal or charcoal.');
   refreshHotbar();
@@ -859,24 +865,24 @@ function useOrPlace(sx, sy) {
   // Make friends with an animal that can't be ridden but can be a pet (a wolf, a parrot, a wild sheep…): hold out
   // something it likes to eat. (Only the rideable ones could be tamed before, which was a mistake.)
   if (a.who && SPECIES[a.who.kind] && mobs.includes(a.who) && !a.who.dead && !a.who.tame && PET[a.who.kind] && !RIDE[a.who.kind]) {
-    if (Math.hypot(a.who.x - P.x, a.who.z - P.z) >= 6.5) { message(`Walk right up to the ${SPECIES[a.who.kind].name} first, then press X.`); return; }
+    if (Math.hypot(a.who.x - P.x, a.who.z - P.z) >= 6.5) { message(`Walk right up to the ${mobName(a.who)} first, then press X.`); return; }
     const food = heldItem();
-    if (a.who.angry > 0 || (a.who.flee > 0 && !(food && treatFor(a.who.kind, food.id)))) { message(`The ${SPECIES[a.who.kind].name} shies away. Come back when it has calmed down.`); return; }
+    if (a.who.angry > 0 || (a.who.flee > 0 && !(food && treatFor(a.who.kind, food.id)))) { message(`The ${mobName(a.who)} shies away. Come back when it has calmed down.`); return; }
     offerTreat(a.who); return;
   }
   // Swing up onto a horse or a camel you're looking at — or one you're standing right beside.
   if (a.who && (RIDE[a.who.kind] || NO_RIDE[a.who.kind]) && !a.who.dead && !a.who.mount && mobs.includes(a.who)) {
     const far = Math.hypot(a.who.x - P.x, a.who.z - P.z);
     if (far < 6.5) { mount(a.who); return; }
-    message(`Walk right up to the ${SPECIES[a.who.kind].name} first, then press X.`);
+    message(`Walk right up to the ${mobName(a.who)} first, then press X.`);
     return;
   }
   // Shears: clip a sheep (or a llama) for its wool, once a day each.
   if (heldItem()?.id === 'shears') {
     const sh = mobs.find((m) => ['sheep', 'llama', 'mouflon', 'guanaco'].includes(m.kind) && !m.dead && Math.hypot(m.x - P.x, m.z - P.z) < 3 * U);
     if (sh) {
-      if (sh.shorn === today()) message(`This ${SPECIES[sh.kind].name} was sheared today. Its wool grows back by tomorrow.`);
-      else { sh.shorn = today(); give('wool', 2 + Math.floor(Math.random() * 2)); sound.play('craft'); message(`Snip snip! You sheared the ${SPECIES[sh.kind].name}.`); }
+      if (sh.shorn === today()) message(`This ${mobName(sh)} was sheared today. Its wool grows back by tomorrow.`);
+      else { sh.shorn = today(); give('wool', 2 + Math.floor(Math.random() * 2)); sound.play('craft'); message(`Snip snip! You sheared the ${mobName(sh)}.`); }
       return;
     }
   }
@@ -900,7 +906,7 @@ function useOrPlace(sx, sy) {
   const nearRide = mobs.filter((m) => RIDE[m.kind] && !m.dead && !m.mount && Math.hypot(m.x - P.x, m.z - P.z) < 14)
     .sort((m, n) => Math.hypot(m.x - P.x, m.z - P.z) - Math.hypot(n.x - P.x, n.z - P.z))[0];
   if (nearRide) {
-    const name = SPECIES[nearRide.kind].name;
+    const name = mobName(nearRide);
     message(nearRide.tame
       ? `Walk right up to the ${name} and press X to climb on.`
       : `Walk right up to the ${name}, hold an apple, some wheat or a loaf of bread, and press X to make friends with it.`);
@@ -1329,12 +1335,16 @@ const TAMED_FIRST = {
 // blocks with two dots for eyes.)
 // December 2026: animals are built the Minecraft way (mcmobs.js): plain boxes wearing pixel pictures. The old
 // vertex-coloured models in animals.js are kept for anything without one.
-function makeAnimal(kind) { const a = buildMC(kind) || buildWild(kind); a.g.scale.setScalar(U); return a; }
-function addMob(kind, x, z, young = false) {
-  const { g, legs, wings, head, body, tail, autoHead, legH } = makeAnimal(kind);
+function makeAnimal(kind, vr) { const a = buildMC(kind, vr) || buildWild(kind); a.g.scale.setScalar(U); return a; }
+/// An animal's name, with its sort if it has one: "scarlet macaw", "black jaguar", "fennec fox".
+const mobName = (m) => VARIANTS[m.kind]?.[m.vr]?.name || mobName(m) || m.kind;
+function addMob(kind, x, z, young = false, vr) {
+  if (vr === undefined) vr = pickVariant(kind, world.landAt?.(Math.floor(x), Math.floor(z)));
+  if (vr && !VARIANTS[kind]?.[vr]) vr = null;
+  const { g, legs, wings, head, body, tail, autoHead, legH } = makeAnimal(kind, vr);
   const y = world.groundY(Math.floor(x), Math.floor(z));
   const hd = Math.random() * Math.PI * 2;
-  const m = { kind, x, z, y, home: [x, z], tx: x, tz: z, wait: Math.random() * 3, hp: SPECIES[kind].hp, g, legs, wings, head, body, tail, autoHead, legH: legH || 0.4, hd, v: 0, spd: 0, phase: Math.random() * 6, flee: 0, dead: false, young, age: 0, bred: -999, seed: Math.random() * 100 };
+  const m = { kind, vr, x, z, y, home: [x, z], tx: x, tz: z, wait: Math.random() * 3, hp: SPECIES[kind].hp, g, legs, wings, head, body, tail, autoHead, legH: legH || 0.4, hd, v: 0, spd: 0, phase: Math.random() * 6, flee: 0, dead: false, young, age: 0, bred: -999, seed: Math.random() * 100 };
   g.rotation.y = hd;
   if (young) g.scale.setScalar(0.55 * U);
   g.userData.entity = m;
@@ -1387,7 +1397,9 @@ function updateHerds(dt) {
   else if (wild.length && Math.random() < 0.7) kind = wild[Math.floor(Math.random() * wild.length)];
   if (G.camp && Math.hypot(x - G.camp.spawn[0], z - G.camp.spawn[1]) < 45 && WILD[kind]?.temper === 'fight') kind = 'deer';   // nothing fierce right by your camp
   const count = GROUP[kind] ?? 3;
-  for (let k = 0; k < count; k++) { const [mx, mz] = world.nearestLand(x + (k * 2 - 2) * U, z + (k % 2) * 2 * U); addMob(kind, mx + 0.5, mz + 0.5); }
+  // (a herd or flock is mostly one sort: a pack of grey wolves, a pair of scarlet macaws, now and then one of another sort)
+  const vr0 = pickVariant(kind, world.landAt?.(x, z));
+  for (let k = 0; k < count; k++) { const [mx, mz] = world.nearestLand(x + (k * 2 - 2) * U, z + (k % 2) * 2 * U); addMob(kind, mx + 0.5, mz + 0.5, false, k && Math.random() < 0.25 ? undefined : vr0); }
 }
 // ---------- riding ----------
 // The same riding as the iPhone game. Each animal has its own pace, the ground it is fastest on, how high you
@@ -1434,15 +1446,15 @@ const treatFor = (kind, id) => (eatsMeat(kind) ? MEATS.includes(id) : TREATS.inc
 function offerTreat(m) {
   const s = heldItem();
   if (!s || !treatFor(m.kind, s.id)) {
-    message(`The ${SPECIES[m.kind].name} won't let you near. Hold out ${eatsMeat(m.kind) ? 'some meat' : m.kind === 'turtle' ? 'some seagrass or kelp' : m.kind === 'ostrich' ? 'some seed corn or a handful of grass' : 'an apple or some wheat'} and try again.`);
+    message(`The ${mobName(m)} won't let you near. Hold out ${eatsMeat(m.kind) ? 'some meat' : m.kind === 'turtle' ? 'some seagrass or kelp' : m.kind === 'ostrich' ? 'some seed corn or a handful of grass' : 'an apple or some wheat'} and try again.`);
     return;
   }
   inv.remove(s.id, 1); refreshHotbar(); scheduleSave();
   m.tame = true; m.flee = 0; m.angry = 0; m.wait = 1; m.hunting = false; m.prey = null; m.sated = 999;
   sound.play('tame');
-  message(`The ${SPECIES[m.kind].name} eats the ${ITEM[s.id].name.toLowerCase()} and lets you stroke it. ${PET[m.kind] ? PET_SAY[PET[m.kind]] : 'Press X again to ride.'}`);
+  message(`The ${mobName(m)} eats the ${ITEM[s.id].name.toLowerCase()} and lets you stroke it. ${PET[m.kind] ? PET_SAY[PET[m.kind]] : 'Press X again to ride.'}`);
   if (!G.talked.has('_tame')) { G.talked.add('_tame'); addStars(1, 'You tamed an animal!'); }
-  if (TAMED_FIRST[m.kind] && !G.talked.has('tamed:' + m.kind)) { G.talked.add('tamed:' + m.kind); setTimeout(() => showCard(`You tamed ${/^[aeiou]/.test(SPECIES[m.kind].name) ? 'an' : 'a'} ${SPECIES[m.kind].name}!`, 'How farm animals began', TAMED_FIRST[m.kind]), 1200); }
+  if (TAMED_FIRST[m.kind] && !G.talked.has('tamed:' + m.kind)) { G.talked.add('tamed:' + m.kind); setTimeout(() => showCard(`You tamed ${/^[aeiou]/.test(mobName(m)) ? 'an' : 'a'} ${mobName(m)}!`, 'How farm animals began', TAMED_FIRST[m.kind]), 1200); }
 }
 const seatY = (m) => (RIDE[m.kind]?.seat ?? 1.22) * (m.young ? 0.6 : 1);
 /// A saddle blanket, so you can see at a glance which animal is yours to ride.
@@ -1474,7 +1486,7 @@ function mount(m) {
   // A frightened animal won't be caught — unless you're holding out something it wants to eat.
   const food = heldItem();
   const coaxing = !!(food && TREATS.includes(food.id));
-  if (m.angry > 0 || (m.flee > 0 && !coaxing)) { message(`The ${SPECIES[m.kind].name} shies away. Come back when it has calmed down.`); return; }
+  if (m.angry > 0 || (m.flee > 0 && !coaxing)) { message(`The ${mobName(m)} shies away. Come back when it has calmed down.`); return; }
   if (!m.tame) { offerTreat(m); return; }
   // Hitching a chariot to a tame horse (or camel, or elephant): ride faster from then on.
   if (heldItem()?.id === 'chariot' && ['horse', 'camel', 'wildCamel', 'elephant'].includes(m.kind) && !m.chariot) {
@@ -1484,17 +1496,17 @@ function mount(m) {
     for (const sx of [-0.56, 0.56]) g.add(boxMesh(0.08, 0.9, 0.9, 0x6a4a2a, sx, 0.45, -1.5));
     g.add(boxMesh(0.08, 0.08, 1.2, 0x6a4a2a, 0, 0.8, -0.75));
     m.g.add(g); m.cart = g;
-    message(`You hitched the chariot to your ${SPECIES[m.kind].name}! Press X to climb in. It's much faster on open ground.`);
+    message(`You hitched the chariot to your ${mobName(m)}! Press X to climb in. It's much faster on open ground.`);
     scheduleSave();
     return;
   }
   P.ride = m; m.ridden = true; m.wait = 0; m.toSea = null;
   saddle(m, true);
-  message(`You climbed onto the ${SPECIES[m.kind].name}! W A S D to ride, Shift to go faster, X to get down.`);
+  message(`You climbed onto the ${mobName(m)}! W A S D to ride, Shift to go faster, X to get down.`);
   if (!G.talked.has('_ride')) { G.talked.add('_ride'); addStars(1, 'Your first ride!'); }
   // The first time you ride each kind, it has something to tell you.
   const key = 'ride:' + m.kind;
-  if (!G.talked.has(key)) { G.talked.add(key); showCard(`Riding ${SPECIES[m.kind].name === 'elephant' ? 'an' : 'a'} ${SPECIES[m.kind].name}`, 'Riding animals', RIDE[m.kind].fact); }
+  if (!G.talked.has(key)) { G.talked.add(key); showCard(`Riding ${mobName(m) === 'elephant' ? 'an' : 'a'} ${mobName(m)}`, 'Riding animals', RIDE[m.kind].fact); }
 }
 function dismount() {
   const m = P.ride;
@@ -1508,7 +1520,7 @@ function dismount() {
     if (g <= m.y + 1.2 && g > m.y - 4 && !world.solid(Math.floor(x), Math.floor(g), Math.floor(z)) && !world.solid(Math.floor(x), Math.floor(g) + 1, Math.floor(z))) { P.x = x; P.z = z; P.y = g; break; }
   }
   P.vy = 0; P.ground = true;
-  message(`You got down off the ${SPECIES[m.kind].name}.`);
+  message(`You got down off the ${mobName(m)}.`);
 }
 /// You steer with the same keys as walking; the animal turns and runs where you point it.
 function updateRide(dt, fwd, side) {
@@ -1561,6 +1573,16 @@ function updateRide(dt, fwd, side) {
   b.arms[0].rotation.x = -0.75; b.arms[1].rotation.x = -0.75;
 }
 
+/// The first time you get close to a new sort of an animal (a hyacinth macaw, a white wolf…), you learn about it. Every
+/// five new sorts is a star.
+function spottedSort(m) {
+  const key = 'sort:' + m.kind + '.' + m.vr, v = VARIANTS[m.kind]?.[m.vr];
+  if (!v || G.talked.has(key)) return;
+  G.talked.add(key);
+  const n = [...G.talked].filter((k) => k.startsWith('sort:')).length;
+  message(`${/^[aeiou]/i.test(v.name) ? 'An' : 'A'} ${v.name}! ${v.fact || ''}`);
+  if (n % 5 === 0) addStars(1, `You've seen ${n} different sorts of animals!`);
+}
 // ---------- Hugh's megajungle ----------
 // The creatures and traps are in megajungle.js. Here: finding it, and a star for each new creature you spot.
 function jungleSpotted(kind, info) {
@@ -1684,6 +1706,7 @@ function updateMobs(dt) {
     if (m.guard) { guardFly(m, dt); continue; }   // Atlantis's griffons fly their own rounds
     if (m.hdSync || m.fly) { m.hd = m.g.rotation.y; m.hdSync = false; }
     const sp0 = SPECIES[m.kind], dP = Math.hypot(m.x - P.x, m.z - P.z);
+    if (m.vr && dP < 9 * U && scanHunts) spottedSort(m);
     // Decide four times a second; movement and obstacle checks still run every frame.
     m.sated = Math.max(0, (m.sated || 0) - dt);
     m.huntCooldown = Math.max(0, (m.huntCooldown || 0) - dt);
@@ -1705,7 +1728,7 @@ function updateMobs(dt) {
             prey.dead = true;
             entityGroup.remove(prey.g);
             m.sated = 80; m.hunting = false; m.prey = null;
-            if (dP < 30 * U) message(`A ${sp0.name} caught a ${SPECIES[prey.kind].name}.`);
+            if (dP < 30 * U) message(`A ${sp0.name} caught a ${mobName(prey)}.`);
           }
         }
       }
@@ -1721,7 +1744,7 @@ function updateMobs(dt) {
     // The first time you come near something you could ride, say so — otherwise you'd never know.
     if (RIDE[m.kind] && !m.tame && !P.ride && dP < 7 * U && !G.talked.has('_ridehint')) {
       G.talked.add('_ridehint');
-      message(`You could ride that ${SPECIES[m.kind].name}! Hold an apple, some wheat or a loaf of bread and press X to make friends with it.`);
+      message(`You could ride that ${mobName(m)}! Hold an apple, some wheat or a loaf of bread and press X to make friends with it.`);
     }
     // How each animal reacts to you. A frightened turtle heads for the sea, and a parrot takes off if you come close.
     if (sp0.temper === 'sea' && !m.inSea && !m.toSea && dP < 5 * U && !m.tame && !coaxing) goToSea(m);
@@ -2094,7 +2117,7 @@ function breed() {
     if (!mate) continue;
     if (mobs.filter((o) => o.kind === m.kind && Math.hypot(o.x - m.x, o.z - m.z) < 12).length >= 10) continue;
     m.bred = mate.bred = now;
-    const baby = addMob(m.kind, (m.x + mate.x) / 2, (m.z + mate.z) / 2, true);
+    const baby = addMob(m.kind, (m.x + mate.x) / 2, (m.z + mate.z) / 2, true, Math.random() < 0.5 ? m.vr : mate.vr);
     baby.home = [...m.home]; if (m.tame && mate.tame) baby.tame = true;   // born to your tame animals: tame from the start
     if (Math.hypot(m.x - P.x, m.z - P.z) < 30) toast(`A baby ${YOUNG[m.kind] || m.kind} was born!`);
     if (isKept(baby)) scheduleSave();
@@ -2109,7 +2132,7 @@ const today = () => Math.floor(G.clock / 1440);
 /// Has this animal got a twin left in it today?
 const canTwin = (m) => !!m.tame && !m.dead && !m.young && (m.cloneDay !== today() || (m.clones || 0) < CLONES_A_DAY);
 function cloneAnimal(m) {
-  const name = SPECIES[m.kind].name;
+  const name = mobName(m);
   if (!m.tame) { message(`The ${name} is wild. Only animals you have tamed will stand still for this — hold out some food and press X first.`); return; }
   if (m.dead || m.young) { message(`Wait until the ${name} has grown up.`); return; }
   if (m.cloneDay !== today()) { m.cloneDay = today(); m.clones = 0; }
@@ -2129,7 +2152,7 @@ function cloneAnimal(m) {
   }
   if (!spot) { message(`There is no room beside the ${name} for another one.`); return; }
   m.clones++;
-  const twin = addMob(m.kind, spot[0], spot[1]);
+  const twin = addMob(m.kind, spot[0], spot[1], false, m.vr);
   twin.tame = true; twin.home = [...m.home]; twin.flee = 0; twin.angry = 0;
   // A twin has used up its own day the moment it arrives, so pressing T over and over doesn't
   // turn one horse into a field of them in twenty seconds. Tomorrow it can make three of its own.
@@ -2167,7 +2190,7 @@ function hitMob(m) {
   m.hp -= dmg; P.swing = 0.25;
   // Each animal answers in its own way: some fight back, some run, a parrot flies off, a turtle heads for the sea.
   const temper = SPECIES[m.kind].temper || 'flee';
-  if (temper === 'fight' && m.hp > 0) { if (!(m.angry > 0)) { m.angry = 12; m.bites = 0; m.biteT = 0.6; if (!G.talked.has('wild:' + m.kind)) { G.talked.add('wild:' + m.kind); showCard(`The ${SPECIES[m.kind].name} is fighting back!`, 'Wild animals', SPECIES[m.kind].fact + '\n\nRun, or keep hitting it with a sword or spear. It bites twice at most, then gives up.'); } else message(`The ${SPECIES[m.kind].name} is fighting back! Run, or fight it with a sword.`); } }
+  if (temper === 'fight' && m.hp > 0) { if (!(m.angry > 0)) { m.angry = 12; m.bites = 0; m.biteT = 0.6; if (!G.talked.has('wild:' + m.kind)) { G.talked.add('wild:' + m.kind); showCard(`The ${mobName(m)} is fighting back!`, 'Wild animals', SPECIES[m.kind].fact + '\n\nRun, or keep hitting it with a sword or spear. It bites twice at most, then gives up.'); } else message(`The ${mobName(m)} is fighting back! Run, or fight it with a sword.`); } }
   else if (temper === 'fly') takeOff(m);
   else if (temper === 'sea') goToSea(m);
   else m.flee = 2.5;
@@ -2518,6 +2541,10 @@ function addNpc(kind, name, title, x, z, look, extra = {}) {
   if (kind === 'guide') {
     const mark = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshBasicMaterial({ color: 0xffcc33 }));
     mark.position.y = 2.55; body.g.add(mark); n.mark = mark;
+  } else if (kind === 'famous' || (kind === 'story' && extra.role === 'survivor')) {
+    // Someone worth talking to: a famous person (a blue diamond), or the one who escaped your village (gold).
+    const mark = new THREE.Mesh(new THREE.OctahedronGeometry(0.2), new THREE.MeshBasicMaterial({ color: kind === 'famous' ? 0x66ccff : 0xffcc33 }));
+    mark.position.y = 2.5; body.g.add(mark); n.mark = mark;
   } else if (kind === 'merchant' || kind === 'clerk') {
     // The market trader has a gold coin over their head; the ruler's clerk, a little purple-and-gold crown.
     const g = new THREE.Group();
@@ -3324,7 +3351,7 @@ function updateNpcs(dt) {
       if (n.wait > 0) n.wait -= dt;
       else if (dist < 0.2) { n.wait = 2 + Math.random() * 5; const a = Math.random() * Math.PI * 2, r = 1 + Math.random() * n.roam; n.tx = n.home[0] + Math.cos(a) * r; n.tz = n.home[1] + Math.sin(a) * r; }
       else {
-        const spd = n.seek ? 2.4 : n.v?.order === 'follow' || n.v?.order === 'guard' ? (Math.hypot(n.x - P.x, n.z - P.z) > 8 ? 4.5 : 2.6) : 1.2, nx = n.x + dx / dist * Math.min(spd * dt, dist), nz = n.z + dz / dist * Math.min(spd * dt, dist);
+        const spd = n.chase ? 3.6 : n.seek ? 2.4 : n.v?.order === 'follow' || n.v?.order === 'guard' ? (Math.hypot(n.x - P.x, n.z - P.z) > 8 ? 4.5 : 2.6) : 1.2, nx = n.x + dx / dist * Math.min(spd * dt, dist), nz = n.z + dz / dist * Math.min(spd * dt, dist);
         const g = world.groundY(Math.floor(nx), Math.floor(nz), Math.floor(n.y + 1.05));
         if (g <= n.y + 1.05 && g > n.y - 2.5 && roomFor(nx, nz, g, 0.34, 2) && !(world.hasWater(Math.floor(nx), Math.floor(nz)) && g < WL)) {
           n.x = nx; n.z = nz; moving = true;
@@ -3347,6 +3374,7 @@ function interact(who) {
   if (SPECIES[who.kind]) { hitMob(who); return; }
   if (FISH[who.kind]) { touchSwimmer(who); return; }
   if (who.kind === 'relic') { takeRelic(who); return; }
+  if (who.kind === 'wanderer' && who.type === 'barbarian' && who.chase) { if (Math.hypot(who.x - P.x, who.z - P.z) < 4) hitBarbarian(who); return; }
   if (Math.hypot(who.x - P.x, who.z - P.z) > 5) { message(`Walk closer to talk to ${who.name}`); return; }
   who.talking = true;
   talkPage(who, 'start');
@@ -3400,6 +3428,9 @@ function leoTalk(who, page) {
 function talkPage(who, page) {
   if (who.kind === 'refugee' || who.kind === 'villager') { villageTalk(who, page); return; }
   if (who.kind === 'king') { kingTalk(who, page); return; }
+  if (who.kind === 'story') { storyTalk(who, page); return; }
+  if (who.kind === 'wanderer') { wandererTalk(who, page); return; }
+  if (who.kind === 'famous') { famousTalk(who, page); return; }
   if (who.kind === 'guard') { showDialogue(who.name, who.title, ['Stand back from the throne, please.', 'The ruler is right here. Speak to them, if you dare.', 'All quiet today. Just how I like it.'][Math.floor(Math.random() * 3)], [['Goodbye', () => closeDialogue(who)]]); return; }
   if (who.kind === 'merchant') { money.merchantTalk(who, page); return; }
   if (who.kind === 'clerk') { money.clerkTalk(who, page); return; }
@@ -3557,7 +3588,7 @@ function travellerTalk(who, page) {
 }
 
 function villageSpot(prop) {
-  const c = G.camp, [hx, hz] = c.house, [px0, pz0, px1, pz1] = c.pen;
+  const c = G.camp, [hx, hz] = c.house || [c.spawn[0] - 2, c.spawn[1] - 2], [px0, pz0, px1, pz1] = c.pen;   // (Polis World 2 camps have no house of their own)
   const busy = (x, z) => (x >= hx - 1 && x <= hx + 5 && z >= hz - 1 && z <= hz + 6) || (x >= px0 - 1 && x <= px1 + 1 && z >= pz0 - 1 && z <= pz1 + 1)
     || G.villagers.some((v) => v.spot && Math.abs(v.spot[0] - x - 0.5) + Math.abs(v.spot[1] - z - 0.5) < 3.5);
   const dist = PROP_DIST[prop] ?? 0.85;
@@ -3658,7 +3689,7 @@ function villageTalk(who, page) {
     // You decide what work each newcomer does: they set up their workplace beside your camp straight away.
     if (page === 'jobs') { showDialogue(v.name, 'Refugee', `Thank you… thank you! I'll work hard. You choose: what job should I do in your village?`, [...jobs, ['Let me think about it', () => closeDialogue(who)]]); return; }
     if (page === 'later') { showDialogue(v.name, 'Refugee', 'I understand. I\'ll wait by your camp. Come and find me if you change your mind.', [bye]); return; }
-    showDialogue(v.name, 'Refugee', `Please… help me. ${WHY[v.why ?? 0]} I've walked for days. I'm ${v.name}. May I find refuge here with you?`, [["Yes, you're safe here", go('jobs')], ["I can't help right now", go('later')]]);
+    showDialogue(v.name, 'Refugee', `Please… help me. ${v.whyText || WHY[v.why ?? 0]} I've walked for days. I'm ${v.name}. May I find refuge here with you?`, [["Yes, you're safe here", go('jobs')], ["I can't help right now", go('later')]]);
     return;
   }
   const r = ROLES[v.role];
@@ -3674,6 +3705,451 @@ function villageTalk(who, page) {
   if (page === 'orders') { showDialogue(v.name, r.title, 'Yes, my king? What are your orders?', [...Object.entries(MY_ORDERS).filter(([k]) => k !== 'work' || v.order).map(([k, t]) => [t, go('order:' + k)]), ['Nothing for now', () => closeDialogue(who)]]); return; }
   const doing = v.order ? ` Right now: ${MY_ORDERS[v.order].toLowerCase()}.` : '';
   showDialogue(v.name, r.title, `Hello! ${r.say} Every morning I bring you ${r.gift.map(([id, k]) => `${k} ${ITEM[id].name.toLowerCase()}`).join(' and ')}.${doing}`, [['I have orders for you', go('orders')], ['Could you do a different job?', go('change')], bye]);
+}
+
+// ---------- the story (December 13) ----------
+// Your village was burned by the soldiers of the nearest empire, and its people taken (story.js has the words). This
+// builds the ruins and the soldiers' camp in the world with setBlock (so they are kept like anything you build), puts
+// the survivor, the captain, his soldiers and the captives there, and moves the story on a step at a time.
+const LEAVES = new Set(Object.values(LOG_LEAVES));
+const isTree = (b) => !!LOG_LEAVES[b] || LEAVES.has(b);
+/// The top of the soil at (x, z): the first air above it, ignoring trees and plants.
+function soilY(x, z) {
+  for (let y = Math.min(H - 2, Math.floor(world.groundY(x, z)) + 1); y > 1; y--) {
+    const b = world.get(x, y - 1, z);
+    if (IS_SOLID[b] && !isTree(b)) return y;
+  }
+  return 0;
+}
+const storyGoal = () => G.story ? goalText(G.story) : '';
+function refreshGoal() {
+  const el = $('goalPill'), st = G.story;
+  if (!el) return;
+  el.hidden = !st || guestWorld || st.step >= STEPS.indexOf('done') && G.talked.has('_storyDoneSeen');
+  if (st) el.innerHTML = `<span class="label">${st.step >= STEPS.indexOf('done') ? 'The end' : 'Your story'}</span>${storyGoal()}`;
+}
+/// Point the compass somewhere without the usual message.
+function storyAim(name, x, z) { G.aim = { name, x: Math.round(x), z: Math.round(z), story: true }; compassLast = ''; }
+/// A good flat, dry, treeless spot near (x, z) for something w × d: [x, z, y] or null.
+function clearSpot(x0, z0, w, d, tries = 30, spread = 20) {
+  for (let t = 0; t < tries; t++) {
+    const a = t * 2.4, r = t === 0 ? 0 : 3 + (t / tries) * spread;
+    const x = Math.floor(x0 + Math.cos(a) * r), z = Math.floor(z0 + Math.sin(a) * r);
+    const y = soilY(x, z);
+    if (y <= WL || world.hasWater(x, z)) continue;
+    let ok = true;
+    for (let dz = -1; dz <= d && ok; dz++) for (let dx = -1; dx <= w && ok; dx++) {
+      const yy = soilY(x + dx, z + dz);
+      if (Math.abs(yy - y) > 1 || world.hasWater(x + dx, z + dz)) ok = false;
+      for (let k = 0; k < 6 && ok; k++) { const b = world.get(x + dx, yy + k, z + dz); if (b && (isTree(b) || (IS_SOLID[b] && !IS_CROSS[b]))) ok = false; }
+      if (G.edits.has(world.idx(x + dx, yy, z + dz)) || G.edits.has(world.idx(x + dx, yy - 1, z + dz))) ok = false;
+    }
+    if (ok) return [x, z, y];
+  }
+  return null;
+}
+/// Every chunk within r blocks of (x, z) is in memory (so building there is cheap and lands on the real ground).
+function chunksReady(x, z, r) {
+  for (let cz = Math.floor((z - r) / CS); cz <= Math.floor((z + r) / CS); cz++) for (let cx = Math.floor((x - r) / CS); cx <= Math.floor((x + r) / CS); cx++) if (!world.has(cx, cz)) return false;
+  return true;
+}
+/// Your burned village: the shells of five houses in charred planks and burnt beams on stone footings, floors of ash,
+/// embers still glowing, and in the middle, stuck in the ground, the banner the soldiers left behind.
+function buildRuins(st) {
+  const [cx, cz] = st.at;
+  let made = 0;
+  const houses = [];
+  for (let k = 0; k < 10 && made < 5; k++) {
+    const a = (k / 10) * Math.PI * 2 + 0.3, r = 12 + (k % 3) * 4;
+    if (st.fresh && Math.cos(a) > 0.7) continue;   // (leave the side your pen is on)
+    const sp = clearSpot(cx + Math.cos(a) * r, cz + Math.sin(a) * r, 5, 4, 12, 6);
+    if (!sp) continue;
+    const [hx, hz, y] = sp;
+    if (Math.hypot(hx + 2 - cx, hz + 2 - cz) < 7) continue;
+    made++;
+    houses.push([hx, hz, y]);
+    for (let dz = 0; dz < 4; dz++) for (let dx = 0; dx < 5; dx++) {
+      const x = hx + dx, z = hz + dz, edge = dx === 0 || dx === 4 || dz === 0 || dz === 3;
+      if (IS_CROSS[world.get(x, y, z)]) setBlock(x, y, z, 0);
+      if (!edge) { setBlock(x, y - 1, z, B2.ashes); continue; }
+      const corner = (dx === 0 || dx === 4) && (dz === 0 || dz === 3);
+      setBlock(x, y - 1, z, 22);   // the stone footing survives the fire
+      const h = corner ? 2 + (((x * 7 + z * 3) & 3) === 0 ? 1 : 0) : (((x * 13 + z * 5 + k) % 5) < 2 ? 0 : ((x + z) % 3 === 0 ? 2 : 1));
+      if (dz === 0 && dx === 2) continue;   // the doorway
+      for (let yy = 0; yy < h; yy++) setBlock(x, y + yy, z, corner ? B2.charredLog : B2.charredPlanks);
+    }
+    setBlock(hx + 2, y, hz + 2, 58);   // embers, still smouldering
+    if (made % 2) { setBlock(hx + 1, y, hz + 1, B2.charredLog); setBlock(hx + 3, y, hz + 1, B2.charredLog); }   // a fallen roof beam
+  }
+  // The banner they left: a post with the empire's cloth, by the door of the farthest house (where the clue is).
+  const far = houses.sort((a, b) => Math.hypot(b[0] - cx, b[1] - cz) - Math.hypot(a[0] - cx, a[1] - cz))[0];
+  const [bx, bz] = far ? [far[0] + 1, far[1] - 1] : world.nearestLand(Math.floor(cx + 9), Math.floor(cz - 9)), by = soilY(bx, bz);
+  setBlock(bx, by, bz, 34); setBlock(bx, by + 1, bz, 34); setBlock(bx, by + 2, bz, EMPIRE_CLOTH[st.empire] || 98);
+  st.banner = [bx, bz];
+  st.ruinsBuilt = true;
+}
+const EMPIRE_CLOTH = { persepolis: 105, babylon: 99, forbiddenCity: 105, wei: 99, shu: 99, angkor: 105 };
+/// The soldiers' camp: three tents, a fire, a fenced pen for the captives, and the empire's banner.
+function buildSoldierCamp(st) {
+  const sp = clearSpot(st.camp[0], st.camp[1], 12, 10, 40, 40) || [Math.floor(st.camp[0]), Math.floor(st.camp[1]), soilY(Math.floor(st.camp[0]), Math.floor(st.camp[1]))];
+  const [x0, z0, y] = sp;
+  st.camp = [x0 + 6, z0 + 5];
+  const put = (x, z, dy, b) => { const yy = soilY(x, z) + dy; if (IS_CROSS[world.get(x, yy, z)]) setBlock(x, yy, z, 0); setBlock(x, yy, z, b); };
+  for (const [tx, tz] of [[0, 0], [4, 0], [8, 0]]) {   // the tents: wool over a ridge, open at the ends
+    for (let dz = 0; dz < 3; dz++) { put(x0 + tx, z0 + tz + dz, 0, B2.whiteWool); put(x0 + tx + 2, z0 + tz + dz, 0, B2.whiteWool); put(x0 + tx + 1, z0 + tz + dz, 1, B2.whiteWool); }
+  }
+  put(x0 + 5, z0 + 5, 0, 58);   // the fire
+  // The pen: a ring of fence, 5 × 5.
+  const px = x0 + 2, pz = z0 + 6;
+  for (let dz = 0; dz < 5; dz++) for (let dx = 0; dx < 5; dx++) if (dx === 0 || dx === 4 || dz === 0 || dz === 4) put(px + dx, pz + dz, 0, 34);
+  st.pen = [px + 2.5, pz + 2.5];
+  put(x0 + 10, z0 + 6, 0, 34); put(x0 + 10, z0 + 6, 1, 34); put(x0 + 10, z0 + 6, 2, EMPIRE_CLOTH[st.empire] || 98);
+  st.campBuilt = true;
+}
+/// Begin the story: in a new world your village is right where you start; in a world you've already been playing,
+/// it stood over the hills, a little way from your camp.
+function startStory(fresh) {
+  if (G.story || guestWorld || !G.camp) return;
+  const [hx, hz] = G.camp.spawn;
+  let at = [hx, hz];
+  if (!fresh) {
+    let best = null;
+    for (let k = 0; k < 16 && !best; k++) {
+      const a = k * 2.39, r = 80 + (k % 4) * 15, x = Math.floor(hx + Math.cos(a) * r), z = Math.floor(hz + Math.sin(a) * r);
+      const c = sampleAt(x, z);
+      if (c.sea || c.city || c.e < 1 || c.e > 200 || world.hasWater(x, z)) continue;
+      best = [x, z];
+    }
+    at = best || [hx + 90, hz];
+  }
+  // Who came: the soldiers of the nearest empire.
+  let emp = null, ed = Infinity;
+  for (const id of Object.keys(EMPIRES)) { const c = G.cities[id]; if (!c) continue; const d = Math.hypot(c.center[0] - at[0], c.center[1] - at[1]); if (d < ed) { ed = d; emp = id; } }
+  if (!emp) return;
+  const [empireName, soldiers, sign, captain, why] = EMPIRES[emp];
+  const land = landAt(at[0] / KM, at[1] / KM) || 'mediterranean', names = VILLAGE_NAMES[land] || VILLAGE_NAMES.mediterranean;
+  const village = names[Math.floor(Math.random() * names.length)];
+  const folk = [...NEIGHBOURS].sort(() => Math.random() - 0.5).slice(0, 4);
+  // The survivor hides a little way off; the camp is on the road towards the empire's city.
+  const sa = Math.random() * Math.PI * 2, sx = at[0] + Math.cos(sa) * 55, sz = at[1] + Math.sin(sa) * 55;
+  const c = G.cities[emp], dx = c.center[0] - at[0], dz = c.center[1] - at[1], dl = Math.hypot(dx, dz) || 1;
+  const cd = Math.max(140, Math.min(320, dl - c.R - 80, dl * 0.4));
+  G.story = { step: 0, fresh: !!fresh, village, empire: emp, empireName, soldiers, sign, captain, why, at, survivor: folk[0], survivorAt: [sx, sz],
+    captives: folk.slice(1), freed: 0, camp: [at[0] + dx / dl * cd, at[1] + dz / dl * cd], built: 0, people: G.villagers.length, began: G.clock };
+  const st = G.story;
+  if (chunksReady(at[0], at[1], 28) || fresh) buildRuins(st);
+  storyAim(`The ruins of ${village}`, at[0], at[1]);
+  setTimeout(() => showCard(fresh ? `The night the soldiers came` : `News from ${village}`, `${village} · the story begins`,
+    fresh ? `For a hundred years your family lived in ${village}, a little village of farmers and herders. Last night the ${soldiers} came. They burned the houses, took the animals, and marched the people away. You hid in the woods until morning.\n\nNow the village is ashes. Search the ruins. Maybe someone else escaped.\n\nYour story is always shown on the left (click it, or press J, to read it again). Press H any time to see the controls.`
+      : `A traveller brings terrible news: ${village}, the village where you were born, just over the hills, has been burned by the ${soldiers}. Its people were marched away.\n\nGo and search the ruins (follow the gold marker on your compass). Maybe someone escaped.`), fresh ? 700 : 4000);
+  refreshGoal(); scheduleSave();
+}
+const sampleAt = (x, z) => sample(MAPS.world, x / KM, z / KM);
+function nextStep(name) { G.story.step = STEPS.indexOf(name); if (G.aim?.story) G.aim = null; compassLast = ''; refreshGoal(); scheduleSave(); }
+const storyFolk = [];   // the survivor, the captain, his soldiers and the captives, while you're near
+let storyT = 0;
+function updateStory(dt) {
+  const st = G.story;
+  if (!st || guestWorld || (storyT -= dt) > 0) return;
+  storyT = 1;
+  const step = STEPS[st.step], dHome = Math.hypot(P.x - st.at[0], P.z - st.at[1]);
+  if (!st.ruinsBuilt && dHome < 140 && chunksReady(st.at[0], st.at[1], 28)) buildRuins(st);
+  if (step === 'ruins' && st.ruinsBuilt && G.aim?.x !== Math.round(st.banner[0])) storyAim(`The ruins of ${st.village}`, st.banner[0], st.banner[1]);
+  if (step === 'ruins' && st.ruinsBuilt && Math.hypot(P.x - st.banner[0] - 0.5, P.z - st.banner[1] - 0.5) < 4) {
+    nextStep('survivor');
+    addStars(1, `You searched the ruins of ${st.village}`);
+    showCard('A clue in the ashes', st.village, `Among the ashes you find ${st.sign}. It was the ${st.soldiers} of ${st.empireName}!\n\nAnd in the mud by the well: small footprints, running away. Somebody escaped! Follow them.`);
+    storyAim('Footprints', st.survivorAt[0], st.survivorAt[1]);
+  }
+  // The survivor, hiding.
+  const sv = storyFolk.find((n) => n.role === 'survivor');
+  if (step === 'survivor' && !sv && Math.hypot(P.x - st.survivorAt[0], P.z - st.survivorAt[1]) < 110) {
+    const [x, z] = world.nearestLand(Math.floor(st.survivorAt[0]), Math.floor(st.survivorAt[1]));
+    const n = addNpc('story', st.survivor, `From ${st.village}`, x + 0.5, z + 0.5, REFUGEE_LOOKS[st.survivor.length % REFUGEE_LOOKS.length], { role: 'survivor', roam: 1, hair: 0x3a2716 });
+    n.body.g.add(boxMesh(0.42, 0.42, 0.3, 0xa8946a, 0, 1.2, -0.3));
+    storyFolk.push(n);
+  }
+  if (sv && step !== 'survivor') { removeNpc(sv); storyFolk.splice(storyFolk.indexOf(sv), 1); }
+  // The soldiers' camp, built and peopled as you come near.
+  const dCamp = Math.hypot(P.x - st.camp[0], P.z - st.camp[1]);
+  if (st.step >= STEPS.indexOf('camp') && !st.campBuilt && dCamp < 150 && chunksReady(st.camp[0], st.camp[1], 30)) buildSoldierCamp(st);
+  const atCamp = storyFolk.some((n) => n.role === 'captain');
+  if (st.campBuilt && st.step <= STEPS.indexOf('free') && dCamp < 130 && !atCamp) spawnCampFolk(st);
+  if (atCamp && (dCamp > 200 || st.step > STEPS.indexOf('free'))) for (const n of storyFolk.filter((q) => q.role !== 'survivor')) { removeNpc(n); storyFolk.splice(storyFolk.indexOf(n), 1); }
+  if (step === 'camp' && st.campBuilt && dCamp < 28) {
+    nextStep('free');
+    showCard(`The camp of ${st.empireName}`, `${andList(st.captives)} are here!`, `There they are, in a pen by the tents: ${andList(st.captives)}. ${st.captain} and his soldiers guard them.\n\nHow will you free them?\n· Talk to ${st.captain}: he might take a ransom.\n· Ask the ruler of ${G.cities[st.empire]?.name || st.empireName} for a pardon.\n· Or come back at night, when the guards are asleep…`);
+  }
+  // Soldiers sleep at night: they lie down by the fire.
+  const night = nightNow();
+  for (const n of storyFolk) if (n.role === 'soldier' || n.role === 'captain') { n.asleep = night; n.wait = night ? Infinity : Math.min(n.wait, 3); if (n.zzz) n.zzz.visible = night; }
+  if (step === 'rebuild') {
+    st.people = G.villagers.length;
+    if ((st.built || 0) >= REBUILD_BLOCKS && st.people >= REBUILD_PEOPLE) {
+      nextStep('done');
+      addStars(5, `${st.village} lives again!`);
+      showCard(`${st.village} lives again!`, 'The end of the story… and a new beginning', `New houses stand where the ashes were, and ${st.people} people live in ${st.village} again. ${st.survivor} lights the first fire in the new village square, and everyone sings.\n\nYou are the founder of the new ${st.village}. The world is still out there, with all its wonders to find.`);
+    } else refreshGoal();
+  }
+}
+const nightNow = () => { const h = (G.clock % 1440) / 60; return h >= 21 || h < 5; };
+function spawnCampFolk(st) {
+  const style = CITY_INFO[CITY_ALIAS[st.empire] || st.empire]?.style || 'roman', looks = LOOKS[style] || LOOKS.roman;
+  const at = (ox, oz) => { const [x, z] = world.nearestLand(Math.floor(st.camp[0] + ox), Math.floor(st.camp[1] + oz)); return [x + 0.5, z + 0.5]; };
+  const [cx, cz] = at(-1, -2);
+  storyFolk.push(addNpc('story', st.captain, `Captain of ${st.empireName}`, cx, cz, [looks[0][0], 0xa82a2a, 0x6b4a2b], { role: 'captain', roam: 2, hat: CROWN_HELMET, beard: true }));
+  for (const o of [[3, -3], [-4, 1]]) { const [x, z] = at(...o); storyFolk.push(addNpc('story', 'Soldier', `Soldier of ${st.empireName}`, x, z, [looks[1 % looks.length][0], 0xa82a2a, 0x6b4a2b], { role: 'soldier', roam: 3, hat: HELMET })); }
+  const left = st.captives.slice(st.freed || 0);
+  left.forEach((name, k) => {
+    const x = (st.pen?.[0] ?? st.camp[0]) - 0.8 + k * 0.8, z = st.pen?.[1] ?? st.camp[1] + 3;
+    const n = addNpc('story', name, `Captive from ${st.village}`, x, z, REFUGEE_LOOKS[(k + 1) % REFUGEE_LOOKS.length], { role: 'captive', roam: 0.6, hair: [0x241a12, 0x5a4632, 0x8a8a86][k % 3] });
+    storyFolk.push(n);
+  });
+}
+const CROWN_HELMET = [['hat1', [0.56, 0.22, 0.56], [0, 0.48, 0], 0xd8b040], ['hat2', [0.08, 0.3, 0.5], [0, 0.7, 0], 0xd82a2a]];
+/// A captive goes free: they run to your camp and join your village.
+function freeCaptive(name) {
+  const st = G.story, n = storyFolk.find((q) => q.role === 'captive' && q.name === name);
+  if (n) { removeNpc(n); storyFolk.splice(storyFolk.indexOf(n), 1); }
+  st.freed = (st.freed || 0) + 1;
+  const [cx, cz] = G.camp.spawn;
+  const v = { name, role: null, look: name.length + st.freed, home: [cx + (Math.random() - 0.5) * 6, cz + 2 + Math.random() * 2], why: 1, whyText: `The ${st.soldiers} burned ${st.village}. You set me free!`, spot: null };
+  G.villagers.push(v); addVillager(v);
+  if (st.freed >= st.captives.length) {
+    nextStep('rebuild');
+    addStars(3, `You freed the people of ${st.village}!`);
+    setTimeout(() => showCard('Free!', `The people of ${st.village} are going home`, `${andList(st.captives)} are free, and on their way to your camp. Give each of them a job there.\n\nNow rebuild ${st.village}: build ${REBUILD_BLOCKS} blocks of new houses near your camp, and gather ${REBUILD_PEOPLE} people to live in the village (refugees on the road need a home too).`), 600);
+  } else refreshGoal();
+  scheduleSave();
+}
+function storyTalk(who, page) {
+  const st = G.story, go = (p) => () => storyTalk(who, p), bye = ['Goodbye', () => closeDialogue(who)];
+  const say = (text, choices) => showDialogue(who.name, who.title, text, choices);
+  if (!st) { say('…', [bye]); return; }
+  if (who.role === 'survivor') {
+    if (page === 'what') { say(`It was the ${st.soldiers}. They came in the night with torches. They took ${andList(st.captives)} and marched them off ${dirWord(st.camp[0] - who.x, st.camp[1] - who.z)}, ${st.why}. I heard the captain say they would camp on the road for a few days.`, [['We will get them back', go('join')]]); return; }
+    if (page === 'join') {
+      removeNpc(who); storyFolk.splice(storyFolk.indexOf(who), 1);
+      const [cx, cz] = G.camp.spawn;
+      const v = { name: st.survivor, role: null, look: st.survivor.length, home: [cx + 1, cz + 3], why: 1, whyText: `I hid when the ${st.soldiers} burned ${st.village}.`, spot: null };
+      G.villagers.push(v); const n = addVillager(v); n.x = who.x; n.z = who.z;
+      closeDialogue(who);
+      nextStep('camp'); addStars(1, `${st.survivor} is safe!`);
+      storyAim(`Soldiers' camp`, st.camp[0], st.camp[1]);
+      message(`${st.survivor} will wait at your camp (give them a job there). Follow the gold marker on your compass to the soldiers' camp.`);
+      return;
+    }
+    say(`You! You're alive! I'm ${st.survivor} — I hid in the reeds all night. Our ${st.village}… it's all gone.`, [['What happened?', go('what')]]);
+    return;
+  }
+  const cur = moneyOf(st.empire), m = cur && MONEY[cur], price = m ? Math.max(1, Math.round(RANSOM / m.v)) : 0, left = st.captives.length - (st.freed || 0);
+  if (who.role === 'soldier') { say(who.asleep ? 'Zzz… zzz… (The soldier is fast asleep.)' : ['Keep moving, peasant.', `Orders from ${st.captain}. Nobody goes near the prisoners.`, 'Long march tomorrow. My feet hurt.'][Math.floor(Math.random() * 3)], [bye]); return; }
+  if (who.role === 'captain') {
+    if (who.asleep) { say(`Zzz… (${st.captain} snores by the fire. The guards are all asleep…)`, [bye]); return; }
+    if (page === 'pay') {
+      if (!money.take(cur, price)) { say(`You don't have ${fmtMoney(cur, price)}. No coins, no prisoner. (Sell things in any city, or change money at the World Bank.)`, [bye]); return; }
+      const name = st.captives[st.freed || 0]; closeDialogue(who); sound.play('coin');
+      message(`${st.captain} takes the coins and opens the pen. ${name} runs to your camp!`); freeCaptive(name); return;
+    }
+    if (page === 'pardon') {
+      inv.remove('royalPardon', 1); refreshHotbar(); closeDialogue(who);
+      message(`${st.captain} reads the pardon, bows, and opens the pen. Everyone is free!`);
+      for (const name of st.captives.slice(st.freed || 0)) freeCaptive(name);
+      return;
+    }
+    const opts = [];
+    if (m) opts.push([`Pay ${fmtMoney(cur, price)} to free one`, go('pay')]);
+    if (inv.count('royalPardon')) opts.push([`Show him the ruler's pardon`, go('pardon')]);
+    say(`Halt! I am ${st.captain}, of ${st.empireName}. These ${left} prisoners are going ${st.why}. Unless… someone pays their ransom: ${m ? fmtMoney(cur, price) : 'gold'} each. Or brings me a pardon from the ruler of ${G.cities[st.empire]?.name || st.empireName}.`, [...opts, bye]);
+    return;
+  }
+  if (who.role === 'captive') {
+    if (page === 'run') { closeDialogue(who); message(`${who.name} slips out between the fence rails while the guards sleep, and runs for your camp!`); freeCaptive(who.name); return; }
+    if (nightNow()) { say(`Psst! You came! The guards are asleep. Quick, help me over the fence!`, [['Run! Go to my camp!', go('run')]]); return; }
+    say(`It's you! Get us out of here! The captain wants money for each of us… or a pardon from the ruler. Or come back at night: the guards sleep then.`, [bye]);
+  }
+}
+const andList = (a) => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+const dirWord = (dx, dz) => ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west'][(Math.round(Math.atan2(dx, dz) / (Math.PI / 4)) + 8) % 8];
+/// The journal: the story so far.
+function showStory() {
+  const st = G.story;
+  if (!st) return;
+  if (st.step >= STEPS.indexOf('done')) G.talked.add('_storyDoneSeen');
+  const lines = [`Your village: ${st.village}. Burned by the ${st.soldiers} of ${st.empireName}.`];
+  if (st.step > 0) lines.push(`✓ You searched the ruins and found ${st.sign}.`);
+  if (st.step > 1) lines.push(`✓ You found ${st.survivor}, who escaped.`);
+  if (st.step > 2) lines.push(`✓ You found the soldiers' camp of ${st.captain}.`);
+  if (st.step > 3) lines.push(`✓ You freed ${andList(st.captives)}.`);
+  if (st.step > 4) lines.push(`✓ You rebuilt ${st.village}.`);
+  lines.push('', st.step >= STEPS.indexOf('done') ? 'The story is over, but the world goes on!' : `Now: ${storyGoal()}.`);
+  showCard('Your story', st.village, lines.join('\n'));
+  refreshGoal();
+}
+
+// ---------- people on the roads (December 13) ----------
+// A traveller with news, a pedlar, a hunter, a refugee looking for a home, and now and then a barbarian raider: they
+// walk the open country between the cities, a few at a time, and go on their way.
+const wanderers = [];
+let wanderT = 40;
+function nearestCityTo(x, z) { let best = null, bd = Infinity; for (const [id, c] of Object.entries(G.cities)) { const d = Math.hypot(c.center[0] - x, c.center[1] - z) - c.R; if (d < bd) { bd = d; best = id; } } return [best, bd]; }
+function updateWanderers(dt) {
+  if (guestWorld) return;
+  for (const n of [...wanderers]) {
+    const d = Math.hypot(n.x - P.x, n.z - P.z);
+    if (d > 170 || n.gone) { removeNpc(n); wanderers.splice(wanderers.indexOf(n), 1); continue; }
+    if (n.talking) continue;
+    if (n.chase) { barbarianChase(n, dt, d); continue; }
+    // Walking on: the spot they wander round moves slowly along the road.
+    n.home[0] += n.dir[0] * dt * 0.7; n.home[1] += n.dir[1] * dt * 0.7;
+    if (n.leaving) { n.tx = n.home[0]; n.tz = n.home[1]; n.wait = 0; }
+  }
+  if ((wanderT -= dt) > 0) return;
+  wanderT = 45 + Math.random() * 60;
+  if (wanderers.length >= 2 || !G.camp) return;
+  const a = Math.random() * Math.PI * 2, r = 40 + Math.random() * 25;
+  const [x, z] = world.nearestLand(Math.floor(P.x + Math.cos(a) * r), Math.floor(P.z + Math.sin(a) * r));
+  const [city, cd] = nearestCityTo(x, z);
+  if (cd < 60 || Math.hypot(x - P.x, z - P.z) < 25 || world.hasWater(x, z)) return;
+  const dCamp = Math.hypot(x - G.camp.spawn[0], z - G.camp.spawn[1]);
+  let kinds = Object.entries(WANDERER_KINDS);
+  if (dCamp < 120 || G.clock < 600) kinds = kinds.filter(([k]) => k !== 'barbarian');   // no raiders right by your camp, or on your first day
+  let t = Math.random() * kinds.reduce((s, [, w]) => s + w, 0), kind = kinds[0][0];
+  for (const [k, w] of kinds) { t -= w; if (t <= 0) { kind = k; break; } }
+  spawnWanderer(kind, x + 0.5, z + 0.5, city);
+}
+const WANDER_LOOK = {
+  traveller: { look: [0xc69772, 0x6a5a3a, 0x4a3a2a], hat: [['hat1', [0.7, 0.06, 0.7], [0, 0.44, 0], 0x5a4632], ['hat2', [0.4, 0.2, 0.4], [0, 0.55, 0], 0x5a4632]], beard: true, hair: 0x9a9a96 },
+  trader: { look: [0xbd8a5c, 0x8a3a2a, 0x3a3a5a], hat: [['hat1', [0.56, 0.18, 0.56], [0, 0.5, 0], 0xe8e0c8]], beard: true, hair: 0x2a1a10 },
+  hunter: { look: [0xb48262, 0x5a6a3a, 0x4c3c2a], hat: [['hat1', [0.56, 0.2, 0.56], [0, 0.5, 0], 0x6a5038]], beard: false, hair: 0x5a3820 },
+  refugee: { look: [0xa87850, 0x8a7a5a, 0x5a4632], beard: false, hair: 0x3a2716 },
+  barbarian: { look: [0xe0b894, 0x6a5038, 0x3a3020], hat: [['hat1', [0.6, 0.24, 0.6], [0, 0.5, 0], 0x8a7058], ['hat2', [0.08, 0.28, 0.08], [0.32, 0.72, 0], 0xece4d0], ['hat3', [0.08, 0.28, 0.08], [-0.32, 0.72, 0], 0xece4d0]], beard: true, hair: 0xc85a20 },
+};
+function spawnWanderer(kind, x, z, city) {
+  const L = WANDER_LOOK[kind], land = world.landAt?.(Math.floor(x), Math.floor(z));
+  const names = kind === 'barbarian' ? (BARBARIANS[land] || BARBARIANS.medit)[2] : WANDERER_NAMES[kind], name = names[Math.floor(Math.random() * names.length)];
+  const title = kind === 'barbarian' ? cap((BARBARIANS[land] || BARBARIANS.medit)[0].replace(/^an? /, '')) : { traveller: 'Wandering traveller', trader: 'Pedlar', hunter: 'Hunter', refugee: 'Refugee' }[kind];
+  const n = addNpc('wanderer', name, title, x, z, L.look, { type: kind, roam: 4, hat: L.hat, beard: L.beard, hair: L.hair, land, city: moneyOf(city) || 'rome' });
+  const a = Math.random() * Math.PI * 2; n.dir = [Math.cos(a), Math.sin(a)];
+  if (kind === 'trader' || kind === 'refugee' || kind === 'traveller') n.body.g.add(boxMesh(0.44, 0.48, 0.3, kind === 'trader' ? 0x8a5a2e : 0xa8946a, 0, 1.2, -0.3));   // a pack
+  if (kind === 'hunter' || kind === 'barbarian') { const tool = kind === 'hunter' ? 'ironSpear' : 'ironAxe'; if (ICON_CANVAS.has(tool)) n.body.arms[1].add(new THREE.Mesh(itemModel(tool, 'hand'), MODEL_MAT)); }
+  if (kind === 'barbarian') n.hp = 8;
+  wanderers.push(n);
+  if (!G.talked.has('wander:' + kind)) message(kind === 'barbarian' ? `Look out: ${title.toLowerCase().replace(/^/, 'a ')} is on the road nearby!` : `Someone is coming along the road: ${name}, ${title.toLowerCase()}.`);
+}
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+function wandererTalk(who, page) {
+  const go = (p) => () => wandererTalk(who, p), bye = ['Goodbye', () => { closeDialogue(who); }];
+  const say = (text, choices) => showDialogue(who.name, who.title, text, choices);
+  const first = !G.talked.has('wander:' + who.type);
+  if (first && page === 'start') { G.talked.add('wander:' + who.type); addStars(1, `You met ${{ traveller: 'a wandering traveller', trader: 'a pedlar', hunter: 'a hunter', refugee: 'a refugee', barbarian: 'a barbarian' }[who.type]}!`); }
+  const st = G.story;
+  if (who.type === 'traveller') {
+    if (page === 'rumour') { say(RUMOURS[Math.floor(Math.random() * RUMOURS.length)], [['Any other news?', go('rumour')], ['Where should I explore?', go('where')], bye]); return; }
+    if (page === 'where') {
+      let best = null, bd = Infinity;
+      for (const [id, c] of Object.entries(G.cities)) { if (G.found.has(id)) continue; const d = Math.hypot(c.center[0] - P.x, c.center[1] - P.z); if (d < bd) { bd = d; best = [CITY_NAME[id] || id, c.center]; } }
+      if (!best) { say("You've been everywhere I know of! Perhaps you should be the one telling me stories.", [bye]); return; }
+      say(`Have you been to ${best[0]}? It lies ${Math.round(bd / 1000) || 'less than 1'} km ${dirWord(best[1][0] - P.x, best[1][1] - P.z)} of here. I'll mark it on your compass.`, [['Thank you!', () => { closeDialogue(who); aimFor(best[0], best[1][0], best[1][1]); }]]);
+      return;
+    }
+    const hint = st && STEPS[st.step] === 'camp' ? ` I passed soldiers of ${st.empireName} camped on the road, ${dirWord(st.camp[0] - who.x, st.camp[1] - who.z)} of here, with prisoners in a pen.` : '';
+    say(`Greetings! I'm ${who.name}. I walk from city to city and write down everything I see.${hint}`, [['Any news?', go('rumour')], ['Where should I explore?', go('where')], bye]);
+    return;
+  }
+  if (who.type === 'trader') {
+    if (page === 'trade') { closeDialogue(who); money.open('trade', { name: who.name, city: who.city, kind: 'merchant', title: 'Pedlar on the road', shop: who.shop }); return; }
+    say(`Pots, cloth, spices! Everything a traveller needs, and fair prices in ${MONEY[who.city]?.units || 'any coin'}. Or we can swap.`, [['Show me your goods', go('trade')], bye]);
+    return;
+  }
+  if (who.type === 'hunter') {
+    if (page.startsWith('t:')) {
+      const [[g, gn], [t, n]] = HUNTER_TRADES[Number(page.slice(2))];
+      if (inv.count(g) < gn) { say(`You need ${itemName(g, gn)} for that.`, [['Back', go('trades')], bye]); return; }
+      inv.remove(g, gn); give(t, n); refreshHotbar(); scheduleSave();
+      say(`A good trade. Here's ${itemName(t, n).toLowerCase()}.`, [['More trades', go('trades')], bye]); return;
+    }
+    if (page === 'trades') { say('What have you got?', [...HUNTER_TRADES.map(([[g, gn], [t, n]], k) => [`${itemName(t, n)} for ${itemName(g, gn)}${inv.count(g) >= gn ? '' : ' (you need more)'}`, go('t:' + k)]), ['Back', go('start')]]); return; }
+    if (page === 'tip') {
+      const sorts = [...G.talked].filter((k) => k.startsWith('sort:')).length;
+      say(`${HUNTER_TIPS[Math.floor(Math.random() * HUNTER_TIPS.length)]}${sorts ? ` You've seen ${sorts} different sorts of animals so far. Not bad!` : ''}`, [['Another tip', go('tip')], ['Let\'s trade', go('trades')], bye]); return;
+    }
+    say(`Quiet… there's game about. I'm ${who.name}. I trade hides and meat, and I know every animal of these lands.`, [['Let\'s trade', go('trades')], ['Any tips?', go('tip')], bye]);
+    return;
+  }
+  if (who.type === 'refugee') {
+    const foods = [...new Set(inv.slots.filter(Boolean).map((s) => s.id))].filter((id) => ITEM[id].food && !ITEM[id].block);
+    if (page.startsWith('give:')) {
+      const id = page.slice(5); inv.remove(id, 1); refreshHotbar();
+      if (G.villagers.length < (G.royal ? 16 : 8) && G.camp) {
+        const [cx, cz] = G.camp.spawn;
+        const v = { name: who.name, role: null, look: Math.floor(Math.random() * 20), home: [cx + (Math.random() - 0.5) * 6, cz + 2 + Math.random() * 2], why: Math.floor(Math.random() * WHY.length), spot: null };
+        G.villagers.push(v); addVillager(v); who.gone = true; closeDialogue(who); scheduleSave();
+        message(`${who.name} eats gratefully, and sets off for your camp. Give them a job when you get back.`);
+        if (G.story && STEPS[G.story.step] === 'rebuild') refreshGoal();
+      } else { who.leaving = true; say('Thank you, you are kind. I will walk on and find somewhere to live.', [bye]); }
+      return;
+    }
+    say(`Please… I haven't eaten in two days. ${WHY[(who.name.length) % WHY.length]} Is there a place for me in your village?`, [...foods.slice(0, 3).map((id) => [`Give ${ITEM[id].name.toLowerCase()} and invite them home`, go('give:' + id)]), ...(foods.length ? [] : [['(You have no food to give)', () => closeDialogue(who)]]), bye]);
+    return;
+  }
+  if (who.type === 'barbarian') {
+    const [what, fact] = BARBARIANS[who.land] || BARBARIANS.medit;
+    const cur = moneyHere || moneyLast || who.city, toll = cur && MONEY[cur] ? Math.max(1, Math.round(15 / MONEY[cur].v)) : 0;
+    const foods = [...new Set(inv.slots.filter(Boolean).map((s) => s.id))].filter((id) => ITEM[id].food && !ITEM[id].block && inv.count(id) >= 2);
+    if (page === 'pay') { if (money.take(cur, toll)) { who.leaving = true; who.dir = [-(P.x - who.x), -(P.z - who.z)].map((v) => v / (Math.hypot(P.x - who.x, P.z - who.z) || 1)); say('Ha! A sensible one. Go on your way.', [bye]); } else say("You haven't got that much! Then hand over some food, or fight!", [['Fight!', go('fight')], bye]); return; }
+    if (page.startsWith('food:')) { inv.remove(page.slice(5), 2); refreshHotbar(); who.leaving = true; say('Mmm. Good. You may pass.', [bye]); return; }
+    if (page === 'who') { say(`${fact}`, [['Back', go('start')]]); return; }
+    if (page === 'fight') { closeDialogue(who); who.chase = true; who.hitT = 1; message(`${who.name} charges at you! Hit (click) to drive them off — or run!`); return; }
+    if (who.beaten) { say('You beat me fair. I go now.', [bye]); return; }
+    say(`HALT! I am ${who.name}, ${what}! This road is mine. Pay me ${toll ? fmtMoney(cur, toll) : 'something'}, or hand over food… or fight!`,
+      [...(toll ? [[`Pay ${fmtMoney(cur, toll)}`, go('pay')]] : []), ...foods.slice(0, 1).map((id) => [`Give 2 ${ITEM[id].name.toLowerCase()}`, go('food:' + id)]), ['Who are your people?', go('who')], ['I will not! (fight)', go('fight')]]);
+  }
+}
+function barbarianChase(n, dt, d) {
+  if (d > 28) { n.chase = false; n.leaving = true; message(`${n.name} gives up the chase.`); return; }
+  n.tx = P.x; n.tz = P.z; n.wait = 0; n.home = [P.x, P.z];
+  n.hitT = (n.hitT || 0) - dt;
+  if (d < 1.7 && n.hitT <= 0) { n.hitT = 1.4; hurt(1, n, `${n.name} the barbarian knocked you down.`); }
+}
+function hitBarbarian(n) {
+  sound.play('hit'); P.swing = 0.25;
+  n.hp -= toolDamage(heldTool());
+  n.chase = true;
+  if (n.hp <= 0) {
+    n.chase = false; n.beaten = true; n.leaving = true; n.dir = [n.x - P.x, n.z - P.z].map((v) => v / (Math.hypot(n.x - P.x, n.z - P.z) || 1));
+    dropItem('leather', 2, n.x, n.y + 1, n.z); if (Math.random() < 0.5) dropItem('ironIngot', 1, n.x, n.y + 1, n.z);
+    if (!G.talked.has('_barbarianBeaten')) { G.talked.add('_barbarianBeaten'); addStars(1, 'You drove off a barbarian!'); }
+    message(`${n.name} drops everything and runs off!`);
+  }
+}
+
+// ---------- famous people in the cities (December 13) ----------
+function famousTalk(who, page) {
+  const go = (p) => () => famousTalk(who, p), bye = ['Goodbye', () => closeDialogue(who)];
+  const [name, title, hello, tell, gift] = who.famous, key = 'famous:' + name;
+  if (page === 'tell') {
+    let extra = '';
+    if (!G.talked.has(key)) {
+      G.talked.add(key); addStars(1, `You met ${name}!`);
+      if (gift && ITEM[gift[0]]) { give(gift[0], gift[1]); refreshHotbar(); extra = `\n\n(${name} gives you ${itemName(gift[0], gift[1]).toLowerCase()}.)`; }
+      scheduleSave();
+    }
+    showDialogue(name, title, tell + extra, [bye]);
+    return;
+  }
+  showDialogue(name, title, `${hello} I am ${name}, ${title.toLowerCase()}.`, [['Tell me about your work', go('tell')], bye]);
+}
+
+/// Waking up after you faint: at your camp, or (once you know them) in the nearest city you've found, or back by your
+/// burned village.
+function chooseWakePlace(why, from) {
+  const places = [['At my camp', G.camp.spawn]];
+  let best = null, bd = Infinity;
+  for (const [id, c] of Object.entries(G.cities)) { if (!G.found.has(id)) continue; const d = Math.hypot(c.center[0] - P.x, c.center[1] - P.z); if (d < bd) { bd = d; best = [`In ${CITY_NAME[id] || id}`, [c.center[0] + c.R + 20, c.center[1]]]; } }
+  if (best) places.push(best);
+  for (const [k, h] of Object.entries(G.otherHomes || {})) if (h && places.length < 4) places.push([`At my old home (${MAPS[k]?.name || k})`, h]);
+  return places;
 }
 
 // ---------- Polis World 2: kings, your orders, pets and workshops ----------
@@ -3731,6 +4207,12 @@ function updateCourts(dt) {
       if (away[0]) folk.push(addNpc('merchant', m.merchant[0], m.merchant[1], away[0][0][0], away[0][0][1], looks[0], { city: cur, roam: 2, y: away[0][1] }));
       if (away[3]) folk.push(addNpc('clerk', m.clerk[0], m.clerk[1], away[3][0][0], away[3][0][1], [looks[1][0], 0x6a2a8a, 0x3a2a4a], { city: cur, roam: 2, y: away[3][1], beard: true }));
     }
+    // The city's famous people, not far off (story.js FAMOUS).
+    const away2 = spots.filter(([q]) => Math.hypot(q[0] - kx, q[1] - kz) > 6 * U);
+    (FAMOUS[id] || []).forEach((f, k) => {
+      const sp = away2[6 + k * 3] || away2[2 + k];
+      if (sp) folk.push(addNpc('famous', f[0], f[1], sp[0][0], sp[0][1], [looks[k % looks.length][0], [0x2a4a8a, 0x6a4a2a, 0x2a6a4a][k % 3], 0xe8e0cc], { city: id, roam: 2, y: sp[1], famous: f, beard: !/Hippocrates|Atalanta|Hatshepsut|Ix /.test(f[0]) && k === 0, hair: 0x4a3a2a }));
+    });
     courts.set(id, folk);
   }
 }
@@ -3777,9 +4259,18 @@ function kingTalk(who, page) {
     showDialogue(name, title, `The Pythia breathes in the sweet smoke, and speaks: "${P2[k]}"`, [['Ask again', go('prophecy')], bye]);
     return;
   }
+  // The story: the ruler whose soldiers burned your village can pardon its people, if you have served them.
+  const sty = G.story, plea = sty && STEPS[sty.step] === 'free' && sty.empire === id;
+  if (page === 'pardon' && plea) {
+    if (inv.count('royalPardon')) { showDialogue(name, title, 'You already have my pardon. Show it to my captain.', [bye]); return; }
+    if (fav < 1) { showDialogue(name, title, `My soldiers did that? Hmm. I do not free prisoners for strangers. Serve ${place} first: do a task for me, and then ask again.`, [['Do you have a task for me?', go('task')], bye]); return; }
+    give('royalPardon', 1); refreshHotbar(); scheduleSave();
+    showDialogue(name, title, `You have served me well, so I will be merciful. Take this pardon, sealed with my seal. Show it to ${sty.captain}, and the people of ${sty.village} will be set free.`, [['Thank you, Your Majesty!', () => closeDialogue(who)]]);
+    return;
+  }
   const hello = fav >= 3 ? `Welcome, my fellow ruler!` : fav ? `Welcome back, my friend.` : `Who comes before the ${/Pharaoh/.test(title) ? 'Pharaoh' : /Emperor|Son of Heaven/.test(title) ? 'Emperor' : 'throne'}?`;
   if (id === 'delphi') { showDialogue(name, title, `${fav ? 'You return to Apollo\'s temple.' : 'Who comes to the oracle of Apollo?'} I am the Pythia. Ask, and the god will answer through me.`, [['What does the future hold?', go('prophecy')], ['Do you have a task for me?', go('task')], [`Tell me about ${place}`, go('about')], bye]); return; }
-  showDialogue(name, title, `${hello} I am ${name}, ${title}.`, [['Do you have a task for me?', go('task')], [`Tell me about ${place}`, go('about')], bye]);
+  showDialogue(name, title, `${hello} I am ${name}, ${title}.`, [...(plea ? [[`Your soldiers took the people of ${sty.village}! Free them!`, go('pardon')]] : []), ['Do you have a task for me?', go('task')], [`Tell me about ${place}`, go('about')], bye]);
 }
 
 // Your villagers' orders. Each villager keeps theirs (it's saved), until you give another.
@@ -3835,7 +4326,7 @@ function fightFoe(n, foe, dt) {
   n.hitT = (n.hitT || 0) - dt;
   if (Math.hypot(n.x - foe.x, n.z - foe.z) < 1.8 * U && n.hitT <= 0) {
     n.hitT = 0.9; foe.hp -= n.bite || 3; foe.flee = 3; foe.angry = 0; foe.hunting = false; sound.play('hit');
-    if (foe.hp <= 0) { mobDies(foe); if (Math.hypot(n.x - P.x, n.z - P.z) < 30) message(`${n.name || 'Your ' + SPECIES[n.kind]?.name} saw off the ${SPECIES[foe.kind].name}!`); }
+    if (foe.hp <= 0) { mobDies(foe); if (Math.hypot(n.x - P.x, n.z - P.z) < 30) message(`${n.name || 'Your ' + mobName(n)} saw off the ${mobName(foe)}!`); }
   }
 }
 
@@ -3876,13 +4367,13 @@ function updatePets(dt) {
   for (const m of tame) {
     const perk = PET[m.kind];
     if (Math.hypot(m.x - P.x, m.z - P.z) > 30 * U) continue;
-    if (perk === 'hunt' && Math.random() < 0.12) { dropItem('rawMeat', 1, m.x, m.y + 0.6, m.z, 1); message(`Your ${SPECIES[m.kind].name} brought you some meat!`); }
+    if (perk === 'hunt' && Math.random() < 0.12) { dropItem('rawBeef', 1, m.x, m.y + 0.6, m.z, 1); message(`Your ${mobName(m)} brought you some meat!`); }
     if (perk === 'scout' && Math.random() < 0.3) {
       let best = null, bd = 1e9;
       for (const [cid, c] of Object.entries(G.cities)) { if (G.found.has(cid) || !c.center) continue; const dd = Math.hypot(c.center[0] - P.x, c.center[1] - P.z); if (dd < bd) { bd = dd; best = c; } }
       if (best) {
         const a = Math.atan2(best.center[0] - P.x, -(best.center[1] - P.z)), dirs = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
-        message(`Squawk! Your ${SPECIES[m.kind].name} spotted something ${dirs[(Math.round(a / (Math.PI / 4)) + 8) % 8]} — ${bd > 2000 ? Math.round(bd / 1000) + ' km' : Math.round(bd / 10) * 10 + ' m'} away.`);
+        message(`Squawk! Your ${mobName(m)} spotted something ${dirs[(Math.round(a / (Math.PI / 4)) + 8) % 8]} — ${bd > 2000 ? Math.round(bd / 1000) + ' km' : Math.round(bd / 10) * 10 + ' m'} away.`);
       }
     }
   }
@@ -4710,14 +5201,25 @@ function faint(from, why) {
   // Fainting in the megajungle, you wake at the foot of its stair instead of all the way back at camp.
   const wild = jungle && G.mj && G.mj.stairs && Math.hypot(P.x - G.mj.cx, P.z - G.mj.cz) < G.mj.R + 20;
   setTimeout(() => {
-    if (wild) { [P.x, P.z] = G.mj.stairs; } else [P.x, P.z] = G.camp.spawn;
-    P.y = world.groundY(Math.floor(P.x), Math.floor(P.z)); P.vx = P.vy = P.vz = 0; P.pushT = 0;
-    G.health = 10; G.hunger = Math.max(G.hunger, 5);
+    for (const n of wanderers) if (n.chase) { n.chase = false; n.leaving = true; }
+    const wake = (xz, where) => {
+      [P.x, P.z] = xz;
+      P.y = world.groundY(Math.floor(P.x), Math.floor(P.z)); P.vx = P.vy = P.vz = 0; P.pushT = 0;
+      G.health = 10; G.hunger = Math.max(G.hunger, 5);
+      for (const m of mobs) if (m.angry > 0) { m.angry = 0; m.flee = 3; }
+      $('fade').classList.remove('on'); refreshHud();
+      if (why) { showCard('You fainted!', where, `${why} You woke up safe, with everything you were carrying.`); return; }
+      if (wild) { showCard('You fainted!', 'At the foot of the megajungle', `${from && from.name ? `The ${from.name} was too much for you. ` : 'The megajungle was too much for you. '}You woke up at the bottom of the stair, with everything you were carrying. Rest until your hearts come back, then try again!`); return; }
+      showCard('You fainted!', where, `${from ? `The ${from.name ?? mobName(from) ?? 'animal'} was too strong. ` : ''}You woke up safe, with everything you were carrying. Wild animals only fight back if you attack them, so be careful who you pick a fight with!`);
+    };
+    if (wild) { wake(G.mj.stairs, 'At the foot of the megajungle'); return; }
+    // You choose where to wake up: your camp, or the nearest city you have found (December 13).
+    const places = chooseWakePlace();
+    if (places.length < 2) { wake(G.camp.spawn, 'Back at camp'); return; }
+    G.health = 10; refreshHud();
     for (const m of mobs) if (m.angry > 0) { m.angry = 0; m.flee = 3; }
-    $('fade').classList.remove('on'); refreshHud();
-    if (why) { showCard('You fainted!', 'Back at camp', `${why} You woke up safe at your camp, with everything you were carrying.`); return; }
-    if (wild) { showCard('You fainted!', 'At the foot of the megajungle', `${from && from.name ? `The ${from.name} was too much for you. ` : 'The megajungle was too much for you. '}You woke up at the bottom of the stair, with everything you were carrying. Rest until your hearts come back, then try again — and watch out for purple glows!`); return; }
-    showCard('You fainted!', 'Back at camp', `${from ? `The ${from.name ?? SPECIES[from.kind]?.name ?? 'animal'} was too strong. ` : ''}You woke up safe at your camp, with everything you were carrying. Wild animals only fight back if you attack them, so be careful who you pick a fight with!`);
+    $('fade').classList.remove('on');
+    showDialogue('You fainted…', 'Where do you wake up?', 'Everything goes dark. When you open your eyes, where are you?', places.map(([label, xz]) => [label, () => { closeDialogue(); wake(xz, label); }]));
   }, 900);
 }
 // ---------- falling and drowning (Polis World 2) ----------
@@ -4939,7 +5441,7 @@ function updateCompass() {
   if (G.aim) {
     const d = place(compassMarks.aim, G.aim.x, G.aim.z, G.aim.name);
     $('compassRead').textContent = `${G.aim.name} · ${Math.round(d)} blocks`;
-    if (d < 24) { message(`You made it to ${G.aim.name}!`); G.aim = null; compassMarks.aim.hidden = true; scheduleSave(); }
+    if (d < 24 && !G.aim.story) { message(`You made it to ${G.aim.name}!`); G.aim = null; compassMarks.aim.hidden = true; scheduleSave(); }   // (the story's marks stay until that step is done)
   } else { compassMarks.aim.hidden = true; $('compassRead').textContent = Math.round(h) + '°'; }
 }
 /// Pick a place on the map to head for: a gold marker appears on the compass.
@@ -5282,7 +5784,7 @@ function drawMap() {
   for (const m of mobs) {
     if (!m.tame || m.dead) continue;
     const t = document.createElement('div');
-    t.className = 'pin tamed'; t.title = `Your ${SPECIES[m.kind].name}`;
+    t.className = 'pin tamed'; t.title = `Your ${mobName(m)}`;
     t.style.left = `${L(m.x)}%`; t.style.top = `${T(m.z)}%`;
     pins.appendChild(t);
   }
@@ -5565,12 +6067,12 @@ function save() {
     for (const [i, b] of world.allEdits()) edits.push(i, b);
     const bag = new Inventory(); bag.slots = inv.slots.map((s) => s && { ...s });
     for (const d of drops) bag.add(d.id, d.n);
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
       animals: keptAnimals(), money: money.state() }));
   } catch (_) { /* storage may be off (private window): the game still plays */ }
 }
 /// Your own animals (in the pens, and any you've tamed), as they're saved.
-function keptAnimals() { return mobs.filter((m) => !m.dead && !m.mount && !m.follow && (isKept(m) || m.tame)).map((m) => ({ kind: m.kind, x: m.x, z: m.z, home: m.home, young: m.young, age: m.age, bred: m.bred, tame: !!m.tame, clones: m.clones || 0, cloneDay: m.cloneDay ?? -1 })); }
+function keptAnimals() { return mobs.filter((m) => !m.dead && !m.mount && !m.follow && (isKept(m) || m.tame)).map((m) => ({ kind: m.kind, vr: m.vr || undefined, x: m.x, z: m.z, home: m.home, young: m.young, age: m.age, bred: m.bred, tame: !!m.tame, clones: m.clones || 0, cloneDay: m.cloneDay ?? -1 })); }
 function load() {
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return s && s.v === 1 ? s : null; } catch (_) { return null; }
 }
@@ -6201,7 +6703,7 @@ function launch() { $('launch').hidden = true; launchGo(); }
 async function chooseAndLaunch() {
   if (readSave(SAVE_KEY)) { launch(); return; }
   $('launch').hidden = true;
-  const pick = await pickHome();
+  const pick = await pickHome({ story: true });
   if (!pick) { $('launch').hidden = false; return; }
   launchChoice = pick;
   launch();
@@ -6469,6 +6971,7 @@ function start() {
   world.startWorkers(Math.min(3, Math.max(2, (navigator.hardwareConcurrency || 4) >> 1)));
   G.placed = {}; G.cities = citiesOf(choice.map); G.camp = makeCamp(choice.home); G.otherHomes = (s0 && s0.otherHomes) || {};
   GROW = (s0 && Array.isArray(s0.grow)) ? s0.grow : []; G.built = (s0 && s0.built) || 0;
+  G.story = (s0 && s0.story && EMPIRES[s0.story.empire]) ? s0.story : null;
   // Townspeople: each city keeps a crowd of people round you as you walk its streets, doing their jobs.
   for (const C of MAPS[choice.map].cities) {
     const city = G.cities[C.id], alias = CITY_ALIAS[C.id];
@@ -6509,7 +7012,8 @@ function start() {
   if (s && s.animals) for (const a of s.animals) {
     if (ANCESTOR[a.kind]) a.kind = ANCESTOR[a.kind];   // farm animals from older saves become their wild ancestors (still tame)
     if (!SPECIES[a.kind]) continue;
-    const m = resized ? addMob(a.kind, penMid[0] + (Math.random() - 0.5) * 3, penMid[1] + (Math.random() - 0.5) * 2, a.young) : addMob(a.kind, a.x, a.z, a.young);
+    const vr = VARIANTS[a.kind]?.[a.vr] ? a.vr : null;
+    const m = resized ? addMob(a.kind, penMid[0] + (Math.random() - 0.5) * 3, penMid[1] + (Math.random() - 0.5) * 2, a.young, vr) : addMob(a.kind, a.x, a.z, a.young, vr);
     m.home = resized ? [...penMid] : a.home; m.age = a.age || 0; m.bred = a.bred ?? -999; m.tame = !!a.tame;
     m.clones = a.clones || 0; m.cloneDay = a.cloneDay ?? -1;
   }
@@ -6532,10 +7036,12 @@ function start() {
   G.started = true;
   $('loading').hidden = true;
   refreshPaused();
+  // The story: a new world begins in the ashes of your village; a world you've been playing hears the news.
+  try { if (!guestWorld) { if (!G.story) startStory(!s); refreshGoal(); } } catch (err) { console.warn('story', err); }
   if (guestWorld) guestArrived();
   else if (resized && s.metres) showCard('Bigger blocks!', 'Polis World 2 · December 2026', 'Blocks are a metre across again, and some are smaller shapes now: steps, slabs, posts, fences and panes. Your things, stars, discoveries, villagers and animals all came with you to your home. Anything you built was made of the little blocks, so it stayed behind.');
   else if (resized) showCard('The world got bigger!', 'Polis World · October 2026', 'The map is now twice as big, and the great cities are further apart. Your things, stars, discoveries, villagers and animals all came with you to your new camp. Anything you built was on land that has moved, so it stayed behind in the old world.');
-  else if (!s) showCard('Welcome to Polis World!', 'The computer version', 'Explore the ancient world: find the wonders, from the Pyramids of Giza to Angkor Wat, and talk to their guides. Chop trees, dig into caves, smelt bronze in a furnace and build anything you like.\n\nYour camp is right here, with your house and your sheep. Darius the trader and Tarkan the hunter are camped nearby, and before long someone will come asking for a new home. Press H any time to see the controls.');
+  else if (!s && !G.story) showCard('Welcome to Polis World!', 'The computer version', 'Explore the ancient world: find the wonders, from the Pyramids of Giza to Angkor Wat, and talk to their guides. Chop trees, dig into caves, smelt bronze in a furnace and build anything you like.\n\nYour camp is right here, with your house and your sheep. Darius the trader and Tarkan the hunter are camped nearby, and before long someone will come asking for a new home. Press H any time to see the controls.');
   last = performance.now();
   requestAnimationFrame(loop);
 }
@@ -6638,7 +7144,7 @@ function frame(now) {
     }
     updateBreaking(dt);
     updateFx(dt); updateDrops(dt); updateParticles(dt); updateFurnaces(dt);
-    updateMobs(dt); guardNests(dt); guardAtlantis(dt); updateTravellers(dt); updateNpcs(dt); updateHerds(dt); updateCities(dt); updateDiscovery(dt); updateVillage(dt); updateMoney(dt);
+    updateMobs(dt); guardNests(dt); guardAtlantis(dt); updateTravellers(dt); updateNpcs(dt); updateHerds(dt); updateCities(dt); updateDiscovery(dt); updateVillage(dt); updateMoney(dt); updateStory(dt); updateWanderers(dt);
     updateFlow(dt); updateSwimmers(dt); updateRelics(dt); updateDesign(dt); updateSpray(dt);
     updateSurvival(dt); updateDaylight(dt); updateCityVisits(dt); updateGrowth(dt); updateCourts(dt); updatePets(dt); updateHeldThings(dt); updateArrows(dt); updateAutomatons(dt);
     updateSound(dt); sound.tick();
@@ -6661,5 +7167,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
 boot();

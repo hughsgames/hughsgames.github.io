@@ -76,14 +76,14 @@ const LAND_LABEL = Object.fromEntries(PARTS.map(([id]) => [id, MAPS[id].name]));
 /// The world map, then a close-up of one land to put your home on (or, with `travel`, to pick where to go). Resolves
 /// with { map, home: [x, z] } in blocks, or null if the player backs out. `home` is marked; `marks` are other places to
 /// show ({ egypt: [x, z], here: [x, z] }: old homes from before the lands were joined, and where you are now).
-export function pickHome({ home = null, marks = {}, title = null, travel = false } = {}) {
+export function pickHome({ home = null, marks = {}, title = null, travel = false, story = false } = {}) {
   const mapId = 'world', W = MAPS.world;
   const box = document.getElementById('worldPick');
   const cards = document.getElementById('wpMaps'), big = document.getElementById('wpBig');
   const canvas = document.getElementById('wpCanvas'), pins = document.getElementById('wpPins'), note = document.getElementById('wpNote');
   const go = document.getElementById('wpGo'), back = document.getElementById('wpBack');
   box.hidden = false; cards.hidden = true; big.hidden = false;
-  go.textContent = travel ? 'Go there' : 'Make my home here';
+  go.textContent = travel ? 'Go there' : story ? 'My village was here' : 'Make my home here';
   return new Promise((resolve) => {
     let view = WORLD_VIEW, land = null, spot = home;
     const finish = (v) => { box.hidden = true; go.onclick = back.onclick = canvas.onclick = null; resolve(v); };
@@ -107,8 +107,8 @@ export function pickHome({ home = null, marks = {}, title = null, travel = false
     };
     const showWorld = () => {
       view = WORLD_VIEW; land = null;
-      document.getElementById('wpTitle').textContent = title || 'Choose where to live';
-      document.getElementById('wpSub').textContent = 'The whole ancient world is one big land you can walk across. Tap a land to look closer.';
+      document.getElementById('wpTitle').textContent = title || (story ? 'Where was your village?' : 'Choose where to live');
+      document.getElementById('wpSub').textContent = story ? 'Your story begins in a little village somewhere in the ancient world. You choose where. Tap a land to look closer.' : 'The whole ancient world is one big land you can walk across. Tap a land to look closer.';
       note.textContent = spot ? (travel ? '' : 'Your home is marked. Tap a land to choose somewhere else.') : 'Yucatán is across the ocean to the west; Asia lies east of the Mediterranean, and Egypt south of it.';
       back.textContent = 'Back'; back.onclick = () => finish(null);
       go.disabled = !spot; go.hidden = false; go.onclick = () => spot && finish({ map: mapId, home: spot });
@@ -117,7 +117,7 @@ export function pickHome({ home = null, marks = {}, title = null, travel = false
     const showLand = (id) => {
       land = id; view = landView(id);
       document.getElementById('wpTitle').textContent = MAPS[id].name;
-      document.getElementById('wpSub').textContent = travel ? 'Tap the map where you want to go.' : 'Tap the map where you want your home. That is where you start, and where you come back to. You can move it later.';
+      document.getElementById('wpSub').textContent = travel ? 'Tap the map where you want to go.' : story ? 'Tap the map where your village stood. That is where you start. Near a great city, its soldiers will be the ones who came for your village.' : 'Tap the map where you want your home. That is where you start, and where you come back to. You can move it later.';
       note.textContent = '40 km across. The red dots are the great cities.';
       back.textContent = 'Whole world'; back.onclick = showWorld;
       draw();
@@ -132,7 +132,7 @@ export function pickHome({ home = null, marks = {}, title = null, travel = false
       spot = [bx, bz];
       let near = null, nd = 1e9;
       for (const c of W.cities) { const d = Math.hypot(c.x - kx, c.z - kz); if (d < nd) { nd = d; near = c; } }
-      note.textContent = (travel ? 'Going ' : 'Home: ') + (near ? `${nd < 0.1 ? 'right by' : nd.toFixed(1) + ' km from'} ${CITY_NAME[near.id] || near.id}.` : 'here.');
+      note.textContent = (travel ? 'Going ' : story ? 'Your village: ' : 'Home: ') + (near ? `${nd < 0.1 ? 'right by' : nd.toFixed(1) + ' km from'} ${CITY_NAME[near.id] || near.id}.` : 'here.');
       go.disabled = false;
       draw();
     };

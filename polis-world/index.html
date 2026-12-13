@@ -340,6 +340,8 @@ body.playing, body.playing canvas, body.playing #hud { cursor: none; }
 /* Money: your purse, trading, the World Bank and your market stall */
 #moneyPill { display: flex; gap: 6px; align-items: center; pointer-events: auto; border: 0; color: var(--ink); cursor: pointer; font: inherit; font-weight: 900; font-size: 15px; }
 #moneyPill b { color: var(--gold); }
+#goalPill { pointer-events: auto; border: 0; color: var(--ink); cursor: pointer; font: inherit; font-weight: 800; font-size: 13px; max-width: 240px; text-align: left; line-height: 1.25; border-left: 3px solid var(--gold); }
+#goalPill .label { display: block; color: var(--gold); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; }
 #moneyPill .label { text-transform: none; letter-spacing: 0; }
 img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
 .shopbox { width: min(820px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 10px; touch-action: pan-y; overscroll-behavior: contain; }
@@ -418,6 +420,7 @@ img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
     <div class="pill" id="breathPill" hidden><div class="label">Breath</div><div id="breathWrap"><div id="breath"></div></div></div>
     <div class="pill" id="netPill" hidden></div>
     <button class="pill" id="moneyPill" type="button" hidden title="Your purse (G)"></button>
+    <button class="pill" id="goalPill" type="button" hidden title="Your story so far (J)"></button>
   </div>
 </div>
 <!-- The compass: which way you're facing, the way home, and the place you picked on the map. -->
@@ -534,6 +537,7 @@ img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
       <kbd>E</kbd><span>Inventory and crafting</span>
       <kbd>M</kbd><span>Map (travel to wonders you've found)</span>
       <kbd>G</kbd><span>Your purse: the money of every city you've earned. Talk to anyone in a city to trade; the World Bank changes one money for another</span>
+      <kbd>J</kbd><span>Your story so far: what happened to your village, and what to do next</span>
       <kbd>F</kbd><span>Eat what you're holding</span>
       <kbd>B</kbd><span>Your designs: design a building, then build copies (R turns it)</span>
       <kbd>X on a machine</kbd><span>Climb into one of Leonardo da Vinci's machines in Florence: fly, glide, drive, paddle or shoot</span>
