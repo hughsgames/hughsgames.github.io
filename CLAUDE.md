@@ -233,7 +233,7 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   kind has a trick of its own (`TRICKS` and `POSE` in `game.js`: a horse rears, a wolf howls at night, an armadillo or a
   pangolin rolls up and sheds a scute, a monkey snatches your food…). Griffons circle over Atlantis and dive at you
   (`guardAtlantis`, `guardFly`); Delphi is a city (the Pythia gives prophecies in `kingTalk`).
-- Insects live in `insects.js` (made by `scenery.js`): butterflies of six kinds and moths with painted 32 × 32 pixel
+- Insects live in `insects.js` (made by `scenery.js`): butterflies of six kinds (drawn 1.9× life size, moths 1.6×: `BIG`) and moths with painted 32 × 32 pixel
   wings, bees and dragonflies with see-through veined wings, ladybirds, scarabs and grasshoppers. Each kind is one or
   two instanced meshes; they only show near you, by day (moths and fireflies by night), out of the rain. Up to 36 wild
   animals are kept round you (`updateHerds`, a group every 1.5 s).
