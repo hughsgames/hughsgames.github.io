@@ -29,7 +29,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '13 Dec 2026 · Polis World 2 (test 20)';
+const BUILD = '13 Dec 2026 · Polis World 2 (test 21)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -2546,7 +2546,7 @@ function addNpc(kind, name, title, x, z, look, extra = {}) {
   const lk = { skin: look[0], shirt: look[1], sleeves: look[1], pants: look[2], hair: extra.hair ?? 0x8a8a86, robe: true, beard: extra.beard ?? kind === 'guide', longHair: true, necklace: true, hat: extra.hat };
   const body = person(lk);
   const y = extra.y ?? world.groundY(Math.floor(x), Math.floor(z));
-  const n = { kind, name, title, x, z, y, home: [x, z], tx: x, tz: z, wait: Math.random() * 3, roam: extra.roam ?? 8, body, phase: 0, ...extra };
+  const n = { kind, name, title, x, z, y, home: [x, z], tx: x, tz: z, wait: Math.random() * 3, roam: extra.roam ?? 8, body, phase: 0, ...extra, y };
   body.g.userData.entity = n;
   body.g.position.set(x, y, z);
   if (kind === 'guide') {
@@ -3880,6 +3880,19 @@ function soilY(x, z) {
   }
   return 0;
 }
+/// Somewhere a person can stand on the real ground near (x, z): on the soil, not on top of a tree's leaves (the
+/// ordinary nearestLand counts a tree's crown as ground, which put the survivor up in the treetops), with room for
+/// their head. [x, z, y] or null.
+function groundSpot(x0, z0, reach = 12) {
+  for (let r = 0; r <= reach; r++) for (let k = 0; k < Math.max(1, r * 8); k++) {
+    const a = (k / Math.max(1, r * 8)) * Math.PI * 2, x = Math.floor(x0 + Math.cos(a) * r), z = Math.floor(z0 + Math.sin(a) * r);
+    const y = soilY(x, z);
+    if (y <= WL || world.hasWater(x, z)) continue;
+    const free = (b) => b === 0 || (IS_CROSS[b] && !COLUMN.has(b));
+    if (free(world.get(x, y, z)) && free(world.get(x, y + 1, z)) && !isTree(world.get(x, y, z))) return [x + 0.5, z + 0.5, y];
+  }
+  return null;
+}
 const storyGoal = () => G.story ? goalText(G.story) : '';
 function refreshGoal() {
   const el = $('goalPill'), st = G.story;
@@ -4024,12 +4037,20 @@ function updateStory(dt) {
   // The survivor, hiding.
   const sv = storyFolk.find((n) => n.role === 'survivor');
   if (step === 'survivor' && !sv && Math.hypot(P.x - st.survivorAt[0], P.z - st.survivorAt[1]) < 110) {
-    const [x, z] = world.nearestLand(Math.floor(st.survivorAt[0]), Math.floor(st.survivorAt[1]));
-    const n = addNpc('story', st.survivor, `From ${st.village}`, x + 0.5, z + 0.5, REFUGEE_LOOKS[st.survivor.length % REFUGEE_LOOKS.length], { role: 'survivor', roam: 1, hair: 0x3a2716 });
+    const sp = groundSpot(st.survivorAt[0], st.survivorAt[1]) || [...world.nearestLand(Math.floor(st.survivorAt[0]), Math.floor(st.survivorAt[1])).map((v) => v + 0.5), undefined];
+    st.survivorAt = [sp[0], sp[1]];   // (so the footprints end right at their feet)
+    if (prints) { scene.remove(prints); prints.geometry.dispose(); prints = null; }
+    const n = addNpc('story', st.survivor, `From ${st.village}`, sp[0], sp[1], REFUGEE_LOOKS[st.survivor.length % REFUGEE_LOOKS.length], { role: 'survivor', roam: 1, hair: 0x3a2716, y: sp[2] });
     n.body.g.add(boxMesh(0.42, 0.42, 0.3, 0xa8946a, 0, 1.2, -0.3));
     storyFolk.push(n);
   }
   if (sv && step !== 'survivor') { removeNpc(sv); storyFolk.splice(storyFolk.indexOf(sv), 1); }
+  // When you come close, they call out and come running to you.
+  if (sv && step === 'survivor' && !sv.talking) {
+    const d = Math.hypot(P.x - sv.x, P.z - sv.z);
+    if (d < 22 && !sv.called) { sv.called = true; message(`${st.survivor}: "Over here! It's me, ${st.survivor}!"`); sound.play('call', [700, 900, 0.25, 'triangle']); }
+    if (sv.called && d > 2.5) { sv.tx = P.x + (sv.x - P.x) / d * 1.8; sv.tz = P.z + (sv.z - P.z) / d * 1.8; sv.home = [sv.tx, sv.tz]; sv.wait = 0; }
+  }
   // The soldiers' camp, built and peopled as you come near.
   const dCamp = Math.hypot(P.x - st.camp[0], P.z - st.camp[1]);
   if (st.step >= STEPS.indexOf('camp') && !st.campBuilt && dCamp < 150 && chunksReady(st.camp[0], st.camp[1], 30)) buildSoldierCamp(st);
@@ -4084,10 +4105,10 @@ function updateFootprints() {
 const nightNow = () => { const h = (G.clock % 1440) / 60; return h >= 21 || h < 5; };
 function spawnCampFolk(st) {
   const style = CITY_INFO[CITY_ALIAS[st.empire] || st.empire]?.style || 'roman', looks = LOOKS[style] || LOOKS.roman;
-  const at = (ox, oz) => { const [x, z] = world.nearestLand(Math.floor(st.camp[0] + ox), Math.floor(st.camp[1] + oz)); return [x + 0.5, z + 0.5]; };
-  const [cx, cz] = at(-1, -2);
-  storyFolk.push(addNpc('story', st.captain, `Captain of ${st.empireName}`, cx, cz, [looks[0][0], 0xa82a2a, 0x6b4a2b], { role: 'captain', roam: 2, hat: CROWN_HELMET, beard: true }));
-  for (const o of [[3, -3], [-4, 1]]) { const [x, z] = at(...o); storyFolk.push(addNpc('story', 'Soldier', `Soldier of ${st.empireName}`, x, z, [looks[1 % looks.length][0], 0xa82a2a, 0x6b4a2b], { role: 'soldier', roam: 3, hat: HELMET })); }
+  const at = (ox, oz) => groundSpot(st.camp[0] + ox, st.camp[1] + oz) || [...world.nearestLand(Math.floor(st.camp[0] + ox), Math.floor(st.camp[1] + oz)).map((v) => v + 0.5), undefined];
+  const [cx, cz, cy] = at(-1, -2);
+  storyFolk.push(addNpc('story', st.captain, `Captain of ${st.empireName}`, cx, cz, [looks[0][0], 0xa82a2a, 0x6b4a2b], { role: 'captain', roam: 2, hat: CROWN_HELMET, beard: true, y: cy }));
+  for (const o of [[3, -3], [-4, 1]]) { const [x, z, y] = at(...o); storyFolk.push(addNpc('story', 'Soldier', `Soldier of ${st.empireName}`, x, z, [looks[1 % looks.length][0], 0xa82a2a, 0x6b4a2b], { role: 'soldier', roam: 3, hat: HELMET, y })); }
   const left = st.captives.slice(st.freed || 0);
   left.forEach((name, k) => {
     const x = (st.pen?.[0] ?? st.camp[0]) - 0.8 + k * 0.8, z = st.pen?.[1] ?? st.camp[1] + 3;
@@ -4199,7 +4220,9 @@ function updateWanderers(dt) {
   wanderT = 45 + Math.random() * 60;
   if (wanderers.length >= 2 || !G.camp) return;
   const a = Math.random() * Math.PI * 2, r = 40 + Math.random() * 25;
-  const [x, z] = world.nearestLand(Math.floor(P.x + Math.cos(a) * r), Math.floor(P.z + Math.sin(a) * r));
+  const sp = groundSpot(P.x + Math.cos(a) * r, P.z + Math.sin(a) * r, 6);
+  if (!sp) return;
+  const [x, z] = [Math.floor(sp[0]), Math.floor(sp[1])];
   const [city, cd] = nearestCityTo(x, z);
   if (cd < 60 || Math.hypot(x - P.x, z - P.z) < 25 || world.hasWater(x, z)) return;
   const dCamp = Math.hypot(x - G.camp.spawn[0], z - G.camp.spawn[1]);
@@ -4207,7 +4230,7 @@ function updateWanderers(dt) {
   if (dCamp < 120 || G.clock < 600) kinds = kinds.filter(([k]) => k !== 'barbarian');   // no raiders right by your camp, or on your first day
   let t = Math.random() * kinds.reduce((s, [, w]) => s + w, 0), kind = kinds[0][0];
   for (const [k, w] of kinds) { t -= w; if (t <= 0) { kind = k; break; } }
-  spawnWanderer(kind, x + 0.5, z + 0.5, city);
+  spawnWanderer(kind, x + 0.5, z + 0.5, city, sp[2]);
 }
 const WANDER_LOOK = {
   traveller: { look: [0xc69772, 0x6a5a3a, 0x4a3a2a], hat: [['hat1', [0.7, 0.06, 0.7], [0, 0.44, 0], 0x5a4632], ['hat2', [0.4, 0.2, 0.4], [0, 0.55, 0], 0x5a4632]], beard: true, hair: 0x9a9a96 },
@@ -4216,11 +4239,11 @@ const WANDER_LOOK = {
   refugee: { look: [0xa87850, 0x8a7a5a, 0x5a4632], beard: false, hair: 0x3a2716 },
   barbarian: { look: [0xe0b894, 0x6a5038, 0x3a3020], hat: [['hat1', [0.6, 0.24, 0.6], [0, 0.5, 0], 0x8a7058], ['hat2', [0.08, 0.28, 0.08], [0.32, 0.72, 0], 0xece4d0], ['hat3', [0.08, 0.28, 0.08], [-0.32, 0.72, 0], 0xece4d0]], beard: true, hair: 0xc85a20 },
 };
-function spawnWanderer(kind, x, z, city) {
+function spawnWanderer(kind, x, z, city, y) {
   const L = WANDER_LOOK[kind], land = world.landAt?.(Math.floor(x), Math.floor(z));
   const names = kind === 'barbarian' ? (BARBARIANS[land] || BARBARIANS.medit)[2] : WANDERER_NAMES[kind], name = names[Math.floor(Math.random() * names.length)];
   const title = kind === 'barbarian' ? cap((BARBARIANS[land] || BARBARIANS.medit)[0].replace(/^an? /, '')) : { traveller: 'Wandering traveller', trader: 'Pedlar', hunter: 'Hunter', refugee: 'Refugee' }[kind];
-  const n = addNpc('wanderer', name, title, x, z, L.look, { type: kind, roam: 4, hat: L.hat, beard: L.beard, hair: L.hair, land, city: moneyOf(city) || 'rome' });
+  const n = addNpc('wanderer', name, title, x, z, L.look, { type: kind, roam: 4, hat: L.hat, beard: L.beard, hair: L.hair, land, city: moneyOf(city) || 'rome', y: y ?? soilY(Math.floor(x), Math.floor(z)) });
   const a = Math.random() * Math.PI * 2; n.dir = [Math.cos(a), Math.sin(a)];
   if (kind === 'trader' || kind === 'refugee' || kind === 'traveller') n.body.g.add(boxMesh(0.44, 0.48, 0.3, kind === 'trader' ? 0x8a5a2e : 0xa8946a, 0, 1.2, -0.3));   // a pack
   if (kind === 'hunter' || kind === 'barbarian') { const tool = kind === 'hunter' ? 'ironSpear' : 'ironAxe'; if (ICON_CANVAS.has(tool)) n.body.arms[1].add(new THREE.Mesh(itemModel(tool, 'hand'), MODEL_MAT)); }
@@ -7359,5 +7382,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
 boot();

@@ -282,6 +282,9 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   weaver build a furnace, oven or loom (`STATION_FOR`) you can use; one lights the camp fire at dusk (`campFire`,
   `G.fire`). Hunters on the road hunt real animals (`hunterHunt`); travellers and refugees pick flowers as they pass.
   `mobName` had called itself (test 19): fixed.
+- Test 21: `world.nearestLand` (and `groundY`) count a tree's crown as ground, which stood the survivor on top of the
+  jungle canopy where nobody could see them. Story people and people of the roads now stand where `groundSpot` says
+  (on the soil, room for their head); the survivor calls out when you come within 22 m and runs to you.
 
 ## The other two versions
 
