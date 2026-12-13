@@ -29,7 +29,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '13 Dec 2026 · Polis World 2 (test 22)';
+const BUILD = '13 Dec 2026 · Polis World 2 (test 23)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -491,7 +491,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (input.freeLook) { drag = { x: e.clientX, y: e.clientY, moved: false }; try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* still refused */ } }
   if (D.mode) { if (e.button === 2 && D.mode === 'place') { D.rot = (D.rot + 1) % 4; buildGhost(); } else if (e.button === 0) designAction(); return; }
   if (e.button === 0 && machines && machines.riding) { machineClick = true; return; }   // in a machine, a click fires its guns or its bow
-  if (e.button === 0) { const a = aimFrom(); if (a.who) interact(a.who); else input.mining = true; }
+  if (e.button === 0) { const a = aimFrom(); if (a.who) { if (!hitPerson(a.who)) interact(a.who); } else input.mining = true; }
   if (e.button === 2) useOrPlace();
 });
 addEventListener('mouseup', (e) => { if (e.button === 0) input.mining = false; drag = null; });
@@ -3207,7 +3207,9 @@ function drawCrowd(c, time) {
       return;
     }
     const po = pose(pe.talking ? null : pe.anim, time + pe.t0, pe.moving, pe.phase);
-    _p.makeRotationY(pe.rot).setPosition(pe.x, pe.y + pe.lift * U, pe.z).multiply(_sU);   // (built in metres, drawn U blocks to the metre)
+    _p.makeRotationY(pe.rot).setPosition(pe.x, pe.y + pe.lift * U, pe.z);
+    if (pe.down > 0) _p.multiply(_t.makeTranslation(0, 0.18 * U, 0)).multiply(_r.makeRotationX(-Math.PI / 2));   // knocked out, lying flat
+    _p.multiply(_sU);   // (built in metres, drawn U blocks to the metre)
     // The upper body leans round the hips.
     _u.copy(_p).multiply(_t.makeTranslation(0, 0.75, 0)).multiply(_r.makeRotationX(po.lean)).multiply(_m.makeTranslation(0, -0.75, 0));
     for (const j in JOINTS) {
@@ -3326,6 +3328,14 @@ function updateCities(dt) {
         }
       }
       if (pe.talking) { pe.moving = false; pe.rot = angleLerp(pe.rot, Math.atan2(P.x - pe.x, P.z - pe.z), Math.min(dt * 8, 1)); continue; }
+      if (pe.down > 0) { pe.moving = false; pe.task = null; continue; }   // knocked out (updateLives wakes them)
+      if (pe.flee > 0) {   // running away from you
+        pe.flee -= dt;
+        const [fx, fz] = pe.fleeDir, nx = pe.x + fx * 3.2 * dt, nz = pe.z + fz * 3.2 * dt, g = world.groundY(Math.floor(nx), Math.floor(nz), Math.floor(pe.y + 1.05));
+        if (g <= pe.y + 1.05 && g > pe.y - 2 && roomFor(nx, nz, g, 0.3, 2)) { pe.x = nx; pe.z = nz; pe.y = g; pe.moving = true; pe.phase = (pe.phase || 0) + dt * 10; } else pe.flee = 0;
+        pe.rot = Math.atan2(fx, fz);
+        continue;
+      }
       if (Math.abs(pe.x - P.x) > 90 * U || Math.abs(pe.z - P.z) > 90 * U) continue;
       if (city.v2 && lifeStep(c, city, pe, dt)) continue;   // their own day: home, work, lunch, an evening out, bed
       // Workers stay at their workplace and get on with their job (turning back to it after a chat).
@@ -3484,6 +3494,7 @@ function updateNpcs(dt) {
   for (const n of npcs) {
     if (!n.body.g.visible) continue;
     if (Math.hypot(n.x - P.x, n.z - P.z) > 120) continue;
+    if (n.down > 0) { n.body.g.rotation.x = -Math.PI / 2; n.body.g.position.set(n.x, n.y + 0.18 * U, n.z); continue; }   // knocked out: lying on the ground
     watchPlayer(n.body, n.x, n.z, dt);
     // In the saddle: he goes wherever his horse goes, and sits there while he talks to you.
     if (n.mounted && !n.mounted.dead) {
@@ -3513,6 +3524,7 @@ function updateNpcs(dt) {
       else if (d < 2.6 && !openPanel && !dialogueOpen && !D.mode) { n.seek = false; n.talking = true; if (document.pointerLockElement) document.exitPointerLock(); villageTalk(n, 'start'); }
       else { n.tx = P.x + (n.x - P.x) / d * 1.8; n.tz = P.z + (n.z - P.z) / d * 1.8; n.wait = 0; }
     }
+    if (n.chase && !n.talking) personChase(n, dt);
     let moving = false;
     if (n.talking) { n.body.g.rotation.y = angleLerp(n.body.g.rotation.y, Math.atan2(P.x - n.x, P.z - n.z), Math.min(dt * 8, 1)); }
     else {
@@ -3520,7 +3532,7 @@ function updateNpcs(dt) {
       if (n.wait > 0) n.wait -= dt;
       else if (dist < 0.2) { n.wait = 2 + Math.random() * 5; const a = Math.random() * Math.PI * 2, r = 1 + Math.random() * n.roam; n.tx = n.home[0] + Math.cos(a) * r; n.tz = n.home[1] + Math.sin(a) * r; }
       else {
-        const spd = n.chase ? 3.6 : n.chaseMob ? 3.2 : n.seek ? 2.4 : n.v?.order === 'follow' || n.v?.order === 'guard' ? (Math.hypot(n.x - P.x, n.z - P.z) > 8 ? 4.5 : 2.6) : 1.2, nx = n.x + dx / dist * Math.min(spd * dt, dist), nz = n.z + dz / dist * Math.min(spd * dt, dist);
+        const spd = n.chase ? 3.6 : n.fleeT > 0 ? ((n.fleeT -= dt), 3.4) : n.chaseMob ? 3.2 : n.seek ? 2.4 : n.v?.order === 'follow' || n.v?.order === 'guard' ? (Math.hypot(n.x - P.x, n.z - P.z) > 8 ? 4.5 : 2.6) : 1.2, nx = n.x + dx / dist * Math.min(spd * dt, dist), nz = n.z + dz / dist * Math.min(spd * dt, dist);
         const g = world.groundY(Math.floor(nx), Math.floor(nz), Math.floor(n.y + 1.05));
         if (g <= n.y + 1.05 && g > n.y - 2.5 && roomFor(nx, nz, g, 0.34, 2) && !(world.hasWater(Math.floor(nx), Math.floor(nz)) && g < WL)) {
           n.x = nx; n.z = nz; moving = true;
@@ -3545,6 +3557,8 @@ function interact(who) {
   if (who.kind === 'relic') { takeRelic(who); return; }
   if (who.kind === 'wanderer' && who.type === 'barbarian' && who.chase) { if (Math.hypot(who.x - P.x, who.z - P.z) < 4) hitBarbarian(who); return; }
   if (Math.hypot(who.x - P.x, who.z - P.z) > 5) { message(`Walk closer to talk to ${who.name}`); return; }
+  if (who.down > 0) { message(`${personName(who)} is knocked out, and can't talk right now.`); return; }
+  if (who.chase) { message(`${personName(who)} is too angry to talk! Get away, or fight back.`); return; }
   who.talking = true;
   talkPage(who, 'start');
 }
@@ -4186,6 +4200,8 @@ function storyTalk(who, page) {
   }
   if (who.role === 'captive') {
     if (page === 'run') { closeDialogue(who); message(`${who.name} slips out between the fence rails while the guards sleep, and runs for your camp!`); freeCaptive(who.name); return; }
+    const out = storyFolk.filter((q) => q.role === 'soldier' || q.role === 'captain').every((q) => q.down > 0);
+    if (out) { showDialogue(who.name, who.title, `You knocked out the guards! Quick, before they wake up!`, [['Run! Go to my camp!', go('run')]]); return; }
     if (nightNow()) { say(`Psst! You came! The guards are asleep. Quick, help me over the fence!`, [['Run! Go to my camp!', go('run')]]); return; }
     say(`It's you! Get us out of here! The captain wants money for each of us… or a pardon from the ruler. Or come back at night: the guards sleep then.`, [bye]);
   }
@@ -4220,7 +4236,7 @@ function updateWanderers(dt) {
     const d = Math.hypot(n.x - P.x, n.z - P.z);
     if (d > 170 || n.gone) { removeNpc(n); wanderers.splice(wanderers.indexOf(n), 1); continue; }
     if (n.talking) continue;
-    if (n.chase) { barbarianChase(n, dt, d); continue; }
+    if (n.chase || n.down > 0) continue;   // (updateNpcs moves them while they chase you; knocked out, they lie still)
     if (n.type === 'hunter') { hunterHunt(n, dt); if (n.prey) continue; }
     if (n.type === 'traveller' || n.type === 'refugee') wandererPick(n, dt);
     // Walking on: the spot they wander round moves slowly along the road.
@@ -4336,7 +4352,7 @@ function barbarianChase(n, dt, d) {
   n.tx = P.x; n.tz = P.z; n.wait = 0; n.home = [P.x, P.z];
   n.hitT = (n.hitT || 0) - dt;
   if (d < 1.7 && n.hitT <= 0) { n.hitT = 1.4; hurt(1, n, `${n.name} the barbarian knocked you down.`); }
-}
+}   // (kept for older callers; people now chase with personChase)
 function hitBarbarian(n) {
   sound.play('hit'); P.swing = 0.25;
   n.hp -= toolDamage(heldTool());
@@ -4347,6 +4363,121 @@ function hitBarbarian(n) {
     if (!G.talked.has('_barbarianBeaten')) { G.talked.add('_barbarianBeaten'); addStars(1, 'You drove off a barbarian!'); }
     message(`${n.name} drops everything and runs off!`);
   }
+}
+
+
+// ---------- everyone has lives (December 13) ----------
+// Every person has hearts, like you. Hit someone (click) and they lose some: their hearts show over their head for a
+// few seconds, they cry out, and they either run from you or (guards, soldiers, captains, hunters, barbarians) come at
+// you. Hit a townsperson or a ruler and the royal guards of that city come for you too, and the ruler likes you less.
+// Nobody dies: at no hearts they are knocked out, lie on the ground for half a minute, then get up again with all their
+// hearts back. To talk to someone, press X (or right-click) instead.
+const FIGHTERS = new Set(['guard', 'soldier', 'captain', 'hunter', 'barbarian']);
+const roleOf = (w) => w.role || w.type || w.kind;
+function maxHp(w) {
+  const r = roleOf(w);
+  return { guard: 12, captain: 14, soldier: 10, barbarian: 8, hunter: 8, king: 8, trader: 8 }[r] ?? 6;
+}
+const isPerson = (w) => !!w && (w.kind === 'citizen' || (w.body && !SPECIES[w.kind] && !FISH[w.kind] && !['machine', 'jungle', 'relic'].includes(w.kind)));
+const hurtFolk = new Set();   // people whose hearts are showing (or who are getting better)
+function personName(w) { return w.name || (w.kind === 'citizen' ? 'The townsperson' : 'They'); }
+function hitPerson(w) {
+  if (!isPerson(w)) return false;
+  if (Math.hypot(w.x - P.x, w.z - P.z) > 4.2 * U) return true;
+  if (w.down > 0) { message(`${personName(w)} is knocked out. Leave them be!`); return true; }
+  if (w.type === 'barbarian') { hitBarbarian(w); w.hp = Math.max(0, w.hp); w.max = 8; showHearts(w); return true; }
+  w.max ??= maxHp(w); w.hp ??= w.max;
+  const dmg = Math.max(1, toolDamage(heldTool()));
+  w.hp = Math.max(0, w.hp - dmg); w.hitAt = G.clock; w.calmT = 0;
+  sound.play('hit'); P.swing = 0.25;
+  burst(w.x, w.y + 1.2 * U, w.z, T.redCloth);
+  if (w.talking) closeDialogue(w);
+  showHearts(w);
+  if (!G.talked.has('_hitPerson')) { G.talked.add('_hitPerson'); message('Ow! Clicking hits people. To talk to someone, press X (or right-click) instead.'); }
+  if (w.hp <= 0) { knockOut(w); return true; }
+  const r = roleOf(w);
+  if (FIGHTERS.has(r)) { w.chase = true; w.chaseT = 20; w.asleep = false; say(w, ['Hey! You asked for it!', 'Halt!', 'Now you are in trouble!'][Math.floor(Math.random() * 3)]); }
+  else { fleeFrom(w); say(w, ['Ow!', 'Ouch! Why did you do that?', 'Help! Guards!', 'Stop it!'][Math.floor(Math.random() * 4)]); }
+  // In a city, the ruler's guards come, and the ruler is not pleased.
+  const city = w.kind === 'king' ? w.city : w.kind === 'citizen' ? w.city : null;
+  if (city) {
+    for (const g of courts.get(city) || []) if (g.kind === 'guard' && !(g.down > 0) && Math.hypot(g.x - P.x, g.z - P.z) < 70) { g.chase = true; g.chaseT = 25; g.max ??= maxHp(g); g.hp ??= g.max; hurtFolk.add(g); }
+    G.favour ??= {};
+    if (KINGS[city] && (G.favour[city] || 0) > 0 && G.clock - (G.lastScold?.[city] || -1e9) > 60) { G.favour[city]--; (G.lastScold ??= {})[city] = G.clock; message(`${KINGS[city][0]} heard that you hit someone, and likes you less.`); }
+  }
+  return true;
+}
+/// Someone's words float up as a message, if you're close enough to hear.
+function say(w, text) { if (Math.hypot(w.x - P.x, w.z - P.z) < 25) message(`${personName(w)}: "${text}"`); }
+function fleeFrom(w) {
+  const ax = w.x - P.x, az = w.z - P.z, l = Math.hypot(ax, az) || 1, fx = w.x + ax / l * 9, fz = w.z + az / l * 9;
+  if (w.kind === 'citizen') { w.flee = 3; w.fleeDir = [ax / l, az / l]; w.task = null; w.path = []; }
+  else { w.tx = fx; w.tz = fz; w.wait = 0; w.fleeT = 3; }
+}
+function knockOut(w) {
+  w.down = 30; if (w.chase) endChase(w); w.flee = 0;
+  if (w.talking) closeDialogue(w);
+  say(w, '…');
+  message(`${personName(w)} is knocked out! They will wake up in a little while.`);
+  if (w.body) { w.body.g.rotation.x = -Math.PI / 2; }
+}
+/// Hearts over someone's head: a little picture, redrawn when their hearts change.
+function showHearts(w) {
+  w.max ??= maxHp(w);
+  if (!w.hearts) {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 20;
+    const tex = new THREE.CanvasTexture(c); tex.magFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+    sp.scale.set(1.2, 0.19, 1); sp.renderOrder = 5; sp.layers.enableAll(); scene.add(sp);
+    w.hearts = { sp, c, tex, last: -1 };
+  }
+  const H2 = w.hearts, n = Math.ceil(w.max / 2), hp = Math.max(0, w.hp ?? w.max);
+  if (H2.last !== hp) {
+    H2.last = hp;
+    const g = H2.c.getContext('2d'); g.clearRect(0, 0, 128, 20);
+    const step = Math.min(18, 126 / n), x0 = (128 - step * n) / 2;
+    for (let i = 0; i < n; i++) {
+      const fill = Math.max(0, Math.min(1, (hp - i * 2) / 2)), x = x0 + i * step + 1;
+      heart(g, x, 3, '#3a1414'); if (fill > 0) { g.save(); g.beginPath(); g.rect(x, 0, 16 * fill, 20); g.clip(); heart(g, x, 3, '#e8282a'); g.restore(); }
+    }
+    H2.tex.needsUpdate = true;
+  }
+  H2.shownT = 4; H2.sp.visible = true;
+  hurtFolk.add(w);
+}
+function heart(g, x, y, col) { g.fillStyle = col; g.beginPath(); g.moveTo(x + 8, y + 14); g.lineTo(x + 1, y + 6); g.arc(x + 4.5, y + 4.5, 3.6, Math.PI * 0.9, 0); g.arc(x + 11.5, y + 4.5, 3.6, Math.PI, Math.PI * 0.1); g.closePath(); g.fill(); }
+/// Each frame: hearts follow their owners and fade; knocked-out people lie still and then get up; hearts grow back.
+function updateLives(dt) {
+  for (const w of [...hurtFolk]) {
+    const H2 = w.hearts;
+    if (w.down > 0) {
+      w.down -= dt;
+      if (w.down <= 0) { w.down = 0; w.hp = w.max; if (w.body) w.body.g.rotation.x = 0; if (H2) H2.shownT = 0; say(w, 'Ooh… my head.'); }
+    }
+    if (w.hp < w.max && !(w.down > 0) && (w.calmT = (w.calmT || 0) + dt) > 8) { w.calmT = 0; w.hp = Math.min(w.max, w.hp + 1); if (H2) { H2.shownT = Math.max(H2.shownT, 1.5); showHearts(w); } }
+    if (w.chase && (w.chaseT = (w.chaseT ?? 20) - dt) <= 0) endChase(w);
+    if (H2) {
+      H2.shownT -= dt;
+      H2.sp.visible = H2.shownT > 0 && !(w.down > 0) && Math.hypot(w.x - P.x, w.z - P.z) < 40;
+      H2.sp.position.set(w.x, w.y + (w.down > 0 ? 0.6 : 2.35) * U, w.z);
+    }
+    const gone = w.body ? !npcs.includes(w) : false;
+    if (gone || (w.hp >= w.max && !(w.down > 0) && !w.chase && (!H2 || H2.shownT <= 0))) { if (H2) { scene.remove(H2.sp); H2.tex.dispose(); H2.sp.material.dispose(); w.hearts = null; } hurtFolk.delete(w); }
+  }
+}
+/// Someone coming at you: guards, soldiers, a barbarian. They give up if you get far enough away.
+function endChase(n) {
+  n.chase = false;
+  if (n.home0) { n.home = n.home0; n.tx = n.home[0]; n.tz = n.home[1]; n.home0 = null; }   // (back to their post)
+  if (n.type === 'barbarian') { n.leaving = true; message(`${n.name} gives up the chase.`); }
+}
+function personChase(n, dt) {
+  const d = Math.hypot(P.x - n.x, P.z - n.z);
+  if (d > 30) { endChase(n); return; }
+  n.home0 ??= [...n.home];
+  n.tx = P.x; n.tz = P.z; n.wait = 0; n.home = [P.x, P.z];
+  n.hitT = (n.hitT ?? 0.8) - dt;
+  if (d < 1.7 && n.hitT <= 0) { n.hitT = 1.4; hurt(roleOf(n) === 'guard' || roleOf(n) === 'captain' ? 2 : 1, n, `${n.name} knocked you down.`); }
 }
 
 // ---------- famous people in the cities (December 13) ----------
@@ -5427,6 +5558,7 @@ function faint(from, why) {
   const wild = jungle && G.mj && G.mj.stairs && Math.hypot(P.x - G.mj.cx, P.z - G.mj.cz) < G.mj.R + 20;
   setTimeout(() => {
     for (const n of wanderers) if (n.chase) { n.chase = false; n.leaving = true; }
+    for (const n of npcs) if (n.chase) endChase(n);
     const wake = (xz, where) => {
       [P.x, P.z] = xz;
       P.y = world.groundY(Math.floor(P.x), Math.floor(P.z)); P.vx = P.vy = P.vz = 0; P.pushT = 0;
@@ -7370,7 +7502,7 @@ function frame(now) {
     }
     updateBreaking(dt);
     updateFx(dt); updateDrops(dt); updateParticles(dt); updateFurnaces(dt);
-    updateMobs(dt); guardNests(dt); guardAtlantis(dt); updateTravellers(dt); updateNpcs(dt); updateHerds(dt); updateCities(dt); updateDiscovery(dt); updateVillage(dt); updateMoney(dt); updateStory(dt); updateWanderers(dt);
+    updateMobs(dt); guardNests(dt); guardAtlantis(dt); updateTravellers(dt); updateNpcs(dt); updateHerds(dt); updateCities(dt); updateDiscovery(dt); updateVillage(dt); updateMoney(dt); updateStory(dt); updateWanderers(dt); updateLives(dt);
     updateFlow(dt); updateSwimmers(dt); updateRelics(dt); updateDesign(dt); updateSpray(dt);
     updateSurvival(dt); updateDaylight(dt); updateCityVisits(dt); updateGrowth(dt); updateCourts(dt); updatePets(dt); updateHeldThings(dt); updateArrows(dt); updateAutomatons(dt);
     updateSound(dt); sound.tick();
@@ -7393,5 +7525,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
 boot();

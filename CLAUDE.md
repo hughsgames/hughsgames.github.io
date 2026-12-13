@@ -289,6 +289,15 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   releases the lock, and sets `input.letGo`, which pauses drag-free looking and shows the "Click to play" veil until
   you click). Opening a window (M for the map, E…) calls `refreshPaused` at once, so the pointer shows even where the
   browser never held the mouse (the app, Safari).
+- Test 23: **everyone has lives** ("everyone has lives" in `game.js`). A left click on a person now hits them
+  (`hitPerson`; X or right-click still talks; a tap on a touch screen still talks). `maxHp` by role (townspeople 6,
+  guards 12, soldiers 10, captains 14…); hearts show over their head for a few seconds (`showHearts`, a sprite per
+  person) and grow back one every 8 s (`updateLives`, which also counts down `down`, `chaseT` and fades the hearts).
+  Fighters (`FIGHTERS`: guards, soldiers, captains, hunters, barbarians) come at you (`personChase`, then `endChase`
+  puts them back at their post); everyone else runs (`fleeFrom`; townspeople use `pe.flee`). Hitting a townsperson or
+  a ruler brings that court's guards and costs a little of the ruler's favour (once a minute). At no hearts people are
+  knocked out (`down`, 30 s, lying flat: the crowd draw and `updateNpcs` both lay them down) and then get up whole.
+  Knock out every guard at the soldiers' camp and the captives can run (a fourth way to free them).
 
 ## The other two versions
 
