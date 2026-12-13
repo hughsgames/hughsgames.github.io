@@ -48,6 +48,18 @@ const SPECIES = {
   luna: () => butterflyWing('#b8e8a0', (g) => { g.strokeStyle = '#8a3a5a'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 6); g.lineTo(9, 2); g.lineTo(22, 0.5); g.stroke(); eye(g, 17, 9, 2.4, ['#e8c840', '#8a3a5a', '#2a2a2a']); eye(g, 13, 22, 2.2, ['#e8c840', '#8a3a5a', '#2a2a2a']); }, [LUNA_TAIL]),
   moth: () => butterflyWing('#8a7a62', (g) => { g.strokeStyle = '#5a4c3a'; g.lineWidth = 1.5; for (const y of [6, 11, 20, 25]) { g.beginPath(); for (let x = 0; x <= 32; x += 4) g.lineTo(x, y + ((x / 4) % 2 ? 1.5 : -1.5)); g.stroke(); } dots(g, '#3a3024', [[16, 8]], 2.4); }),
 };
+// The glasswing butterfly of Central America (December 13): wings as clear as glass between dark veins, with a dark
+// border (reddish-brown at the front edge) and a white band near the tip of each forewing.
+SPECIES.glasswing = () => wingCanvas((g) => {
+  both(g); g.fillStyle = 'rgba(225,238,244,0.18)'; g.fill();
+  g.save(); both(g); g.clip();
+  veins(g, 'rgba(40,28,20,0.95)');
+  g.strokeStyle = 'rgba(40,28,20,0.9)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, 15); g.lineTo(16, 16); g.moveTo(3, 10); g.lineTo(20, 9); g.moveTo(3, 22); g.lineTo(18, 24); g.stroke();
+  border(g, 'rgba(46,30,22,1)', 3.2);
+  g.strokeStyle = 'rgba(150,64,30,1)'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 6); g.lineTo(9, 2); g.lineTo(22, 0.5); g.stroke();
+  g.fillStyle = 'rgba(248,248,242,0.95)'; g.beginPath(); g.moveTo(21, 2); g.lineTo(25, 2); g.lineTo(28, 9); g.lineTo(24, 9); g.closePath(); g.fill();
+  g.restore();
+});
 // See-through wings with veins, for bees and dragonflies.
 function glassWing(long) {
   return wingCanvas((g) => {
@@ -136,14 +148,14 @@ export function createInsects({ scene, world, WL, groundY, grassy, fires }) {
   const BIG = 1.9, BIG_MOTH = 1.6;
   // What lives here: [kind, how many, wing picture, wing size (m), body].
   const KINDS = [
-    ['monarch', 4], ['swallowtail', 3], ['morpho', 2], ['cabbageWhite', 4], ['redAdmiral', 2], ['peacock', 3],
+    ['monarch', 4], ['swallowtail', 3], ['morpho', 2], ['cabbageWhite', 4], ['redAdmiral', 2], ['peacock', 3], ['glasswing', 3],
   ];
   const bugs = [];
   // Butterflies: one wing mesh per kind (two instances each: right, and left mirrored), one body mesh for them all.
   const nB = KINDS.reduce((s, k) => s + k[1], 0), bBody = mk(BODIES.butterfly(), bodyMat, nB);
   let bi = 0;
   for (const [kind, n] of KINDS) {
-    const wing = mk(plane, solidWing(texOf(SPECIES[kind]())), n * 2);
+    const wing = mk(plane, kind === 'glasswing' ? glassMat(texOf(SPECIES[kind]())) : solidWing(texOf(SPECIES[kind]())), n * 2);
     for (let i = 0; i < n; i++) bugs.push({ type: 'butterfly', kind, body: bBody, bodyI: bi++, wing, wingI: i * 2, size: BIG * (kind === 'morpho' ? 0.13 : kind === 'cabbageWhite' ? 0.085 : 0.105), big: BIG, set: false, ph: Math.random() * 6.3 });
   }
   // Moths, at night round the lights: luna moths and plain brown ones.

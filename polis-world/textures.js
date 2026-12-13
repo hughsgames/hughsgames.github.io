@@ -708,7 +708,7 @@ function painters(T) {
     return { put, ell, stem, petal, leaf, line, blend };
   };
   const STEM = hex(0x3f7f2e), LEAF = hex(0x4c9136);
-  P.fine = new Set([T.redFlower, T.yellowFlower, T.rose, T.orchid, T.goldenrod, T.heliconia, T.whiteLotus, T.pinkLotus, T.blueLotus, T.saffron, T.bromeliad, T.pineapplePlant].filter((t) => t !== undefined));
+  P.fine = new Set([T.redFlower, T.yellowFlower, T.rose, T.orchid, T.goldenrod, T.heliconia, T.whiteLotus, T.pinkLotus, T.blueLotus, T.saffron, T.bromeliad, T.pineapplePlant, T.bananaPlant, T.bambooSprig].filter((t) => t !== undefined));
   const groundStem = (c, f, topY, bend = 0) => { f.stem([[40, 79], [40 + bend * 0.5, 60], [40 + bend, topY]], 3, STEM); f.leaf(39, 66, 22, 4.5, -2.6, LEAF); f.leaf(41, 58, 20, 4, -0.5, LEAF); };
   on(T.redFlower, (c) => {   // poppy: four papery petals in a cup round a dark heart
     const f = F(c), red = hex(0xd8282a); groundStem(c, f, 34, 2);
@@ -785,8 +785,28 @@ function painters(T) {
   on(T.pineapplePlant, (c) => {   // pineapple: spiky grey-green leaves, and the fruit on top with its crown
     const f = F(c);
     for (let k = 0; k < 13; k++) { const a = -Math.PI / 2 + (k - 6) * 0.24, L = 34 - Math.abs(k - 6) * 2.2; f.leaf(40, 78, L, 3, a, mul(hex(0x6a8a5a), 0.8 + (k % 3) * 0.12)); }
-    f.ell(40, 36, 9, 13, 0, (u, v) => { const g = (Math.floor((u + v) * 5) + Math.floor((u - v) * 5)) % 2; return mul(hex(g ? 0xd8a830 : 0xb07a28), 0.75 + (1 - u) * 0.15); });
-    for (let k = 0; k < 7; k++) f.leaf(40, 24, 12, 2, -Math.PI / 2 + (k - 3) * 0.3, hex(0x4a7a3a));
+    // The fruit: diamond scales, each with a dark rim and a spiky eye, crowned with stiff leaves.
+    for (let k = 0; k < 4; k++) f.leaf(40, 25, 13, 2.2, -Math.PI / 2 + (k < 2 ? -1 : 1) * (0.55 + (k % 2) * 0.35), hex(0x3f6a48));
+    f.ell(40, 37, 9, 13, 0, (u, v) => { const A = (u * 9 + v * 13 * 0.8) / 4.2, B = (u * 9 - v * 13 * 0.8) / 4.2, fa = A - Math.floor(A) - 0.5, fb = B - Math.floor(B) - 0.5, rim = Math.max(Math.abs(fa), Math.abs(fb));
+      return mul(hex(rim > 0.38 ? 0x6a4418 : Math.hypot(fa, fb) < 0.14 ? 0x4a3010 : fb > 0.12 ? 0xa86a1c : 0xd8a830), 0.75 + (1 - u) * 0.12 - v * 0.08); });
+    for (let k = 0; k < 5; k++) f.leaf(40, 25, k === 2 ? 16 : 13, 1.8, -Math.PI / 2 + (k - 2) * 0.22, hex(0x4f8a50));
+    c.keepColours = true;
+  });
+  on(T.bananaPlant, (c) => {   // a banana plant's crown: great ragged leaves arching out, a hanging bunch, a purple flower
+    const f = F(c);
+    f.stem([[40, 79], [40, 40]], 6, hex(0x7a9a48));
+    for (const [a, len] of [[-2.7, 36], [-0.45, 36], [-2.2, 34], [-0.95, 34], [-1.57, 30]]) {
+      f.leaf(40, 42, len, 7, a, hex(0x4f9a3a));
+      for (let t = 0.3; t < 1; t += 0.14) { const x = 40 + Math.cos(a) * len * t, y = 42 + Math.sin(a) * len * t; f.line(x, y, x + Math.cos(a + 1.4) * 6, y + Math.sin(a + 1.4) * 6, hex(0x3a7a2e), 1); }   // the tears in the leaf
+    }
+    for (let k = 0; k < 6; k++) for (const d of [-1, 1]) f.ell(46 + d * 3, 50 + k * 4, 3.4, 1.6, d * 0.5, () => mul(hex(0xe8d040), 0.8 + (k % 2) * 0.12));   // the bunch: hands of bananas
+    f.ell(47, 76, 3, 4.5, 0, () => hex(0x7a2a5a));   // the flower bud at the end of the bunch
+    c.keepColours = true;
+  });
+  on(T.bambooSprig, (c) => {   // the tip of a bamboo cane: the stalk thinning out, with sprays of narrow leaves
+    const f = F(c);
+    f.stem([[40, 80], [40, 18]], 14, hex(0x7ab040)); f.line(36, 50, 44, 50, hex(0x6a8a38), 2); f.line(37, 72, 43, 72, hex(0x6a8a38), 2);
+    for (const [y, a] of [[30, -2.5], [36, -0.6], [44, -2.7], [52, -0.4], [24, -1.9], [22, -1.2]]) for (let k = -1; k <= 1; k++) f.leaf(40, y, 22, 2.6, a + k * 0.28, mul(hex(0x5aa03a), 0.85 + (k + 1) * 0.08));
     c.keepColours = true;
   });
   on(T.melonSide, (c) => { const R = c.R; c.each((x, y) => { const s = Math.sin((x / R) * Math.PI * 2 * 6 + Math.sin(y / R * Math.PI * 4) * 0.6); return mul(s > 0.35 ? hex(0x2f6a24) : hex(0x6aa83a), 0.9 + (fbm(x, y, R, 20, 3, c.s) - 0.5) * 0.3); }); c.keepColours = true; });

@@ -29,7 +29,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '13 Dec 2026 · Polis World 2 (test 19)';
+const BUILD = '13 Dec 2026 · Polis World 2 (test 20)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -702,6 +702,12 @@ function finishBreak(j) {
   sound.play(LOG_LEAVES[j.b] ? 'chop' : 'break');
   setBlock(j.x, j.y, j.z, IS_WATERY[j.b] ? WATER : 0);
   if (IS_WATERY[j.b]) for (let y = j.y + 1; world.get(j.x, y, j.z) === 65; y++) { setBlock(j.x, y, j.z, WATER); dropItem('kelp', 1, j.x + 0.5, y + 0.5, j.z + 0.5, 0.5); }
+  // Bamboo, banana plants, cacti and papyrus: cut one low down and everything above it comes down too.
+  if (COLUMN.has(j.b)) for (let y = j.y + 1; COLUMN.has(world.get(j.x, y, j.z)); y++) {
+    const b2 = world.get(j.x, y, j.z), d2 = b2 === 13 ? 'melonSlice' : BLOCKS[b2].drop;
+    setBlock(j.x, y, j.z, 0);
+    if (d2 && ITEM[d2] && j.gets !== false) dropItem(d2, 1, j.x + 0.5, y + 0.5, j.z + 0.5, 0.5);
+  }
   const above = world.get(j.x, j.y + 1, j.z);
   if (IS_CROSS[above] && !IS_WATERY[above]) { if (above === 56) dropItem('torch', 1, j.x + 0.5, j.y + 1.5, j.z + 0.5); if (above === 58) dropItem('campfire', 1, j.x + 0.5, j.y + 1.5, j.z + 0.5); setBlock(j.x, j.y + 1, j.z, 0); }
   if (LOG_LEAVES[j.b]) fellTree(j.x, j.y, j.z, j.b);
@@ -766,6 +772,11 @@ function placeBlock(t) {
   inv.remove(s.id, 1);
   P.swing = 0.25;
   settle(x, y, z);
+  // A bamboo cane or a banana trunk set in the earth takes root and grows, a block at a time.
+  if ((b === 137 || b === B2.bananaStem) && [1, 2, 26, 51, 4, B2.mud, B2.coarseDirt].includes(world.get(x, y - 1, z))) {
+    GROW.push([x, y, z, 'cane', G.clock + 40 + Math.random() * 30, b === 137 ? 'bamboo' : 'banana']);
+    if (!G.talked.has('_cane')) { G.talked.add('_cane'); message(b === 137 ? 'You planted bamboo! It grows a block at a time, up to eight metres tall. (Real bamboo can grow almost a metre in a day!)' : 'You planted a banana plant! It grows a trunk, then a crown of leaves with bananas.'); }
+  }
   // The story: every block you build near your camp (or the old village) helps rebuild it.
   const sty = G.story;
   if (sty && STEPS[sty.step] === 'rebuild' && (Math.hypot(x - G.camp.spawn[0], z - G.camp.spawn[1]) < 70 || Math.hypot(x - sty.at[0], z - sty.at[1]) < 50)) { sty.built = (sty.built || 0) + 1; refreshGoal(); }
@@ -1337,7 +1348,7 @@ const TAMED_FIRST = {
 // vertex-coloured models in animals.js are kept for anything without one.
 function makeAnimal(kind, vr) { const a = buildMC(kind, vr) || buildWild(kind); a.g.scale.setScalar(U); return a; }
 /// An animal's name, with its sort if it has one: "scarlet macaw", "black jaguar", "fennec fox".
-const mobName = (m) => VARIANTS[m.kind]?.[m.vr]?.name || mobName(m) || m.kind;
+const mobName = (m) => VARIANTS[m.kind]?.[m.vr]?.name || SPECIES[m.kind]?.name || m.kind;
 function addMob(kind, x, z, young = false, vr) {
   if (vr === undefined) vr = pickVariant(kind, world.landAt?.(Math.floor(x), Math.floor(z)));
   if (vr && !VARIANTS[kind]?.[vr]) vr = null;
@@ -2634,6 +2645,9 @@ function spawnTraders() {
 const TREE_LOGS = new Set(Object.keys(LOG_LEAVES).map(Number));
 // What a farmer cuts: ripe wheat, maize, rice, barley and cotton (each grows back as it was).
 const RIPE_CROP = new Set([50, 145, B2.riceCrop, B2.barleyCrop, B2.cottonPlant]);
+/// Plants that grow as a column, one block on another (December 13): bamboo canes with their leafy tips, banana
+/// trunks with their crowns, cacti and papyrus.
+const COLUMN = new Set([137, B2.bambooSprig, B2.bananaStem, B2.bananaPlant, 13, 138]);
 let GROW = [];        // things growing: [x, y, z, 'crop' | 'tree' | 'plant', ready (game clock), box or what it grows into]
 // ---------- farming (December 13) ----------
 // Till grass or earth with a hoe (or a digging stick, or a plough) and it becomes farmland. Plant seeds in it: a
@@ -2646,6 +2660,8 @@ const SOW = {
 const SEED_OF = {};   // what each crop is grown from, the other way round
 for (const [k, v] of Object.entries(SOW)) SEED_OF[v] = k;
 const TILLABLE = new Set([1, 2, 26, B2.coarseDirt, B2.packedEarth, B2.mud].filter((b) => b !== undefined));
+/// Earth you can till: grass and dirt of any sort (savanna grass, snowy grass, coarse dirt, packed earth, mud…).
+const canTill = (b) => TILLABLE.has(b) || (IS_CUBE[b] && /grass|dirt|earth|soil|mud/i.test(BLOCKS[b].name) && !/path|bricks?/i.test(BLOCKS[b].name));
 const isHoe = (s) => s && (ITEM[s.id].tool === 'hoe' || s.id === 'hoe');
 const STAGE_TIME = () => 45 + Math.random() * 30;   // game seconds per stage (a game hour is a minute)
 function wetNear(x, y, z) {
@@ -2657,7 +2673,7 @@ function farmAction(t) {
   const s = heldItem();
   if (!s) return false;
   if (isHoe(s)) {
-    if (!TILLABLE.has(t.b) && t.b !== 51) return false;
+    if (!canTill(t.b) && t.b !== 51) return false;
     if (t.b === 51) { message('This is farmland already. Hold some seeds and press X to sow them.'); return true; }
     if (world.get(t.x, t.y + 1, t.z) && !IS_CROSS[world.get(t.x, t.y + 1, t.z)]) { message("There's something on top of it."); return true; }
     if (IS_CROSS[world.get(t.x, t.y + 1, t.z)]) setBlock(t.x, t.y + 1, t.z, 0);   // (the grass on it is turned under)
@@ -2668,7 +2684,7 @@ function farmAction(t) {
   const crop = SOW[s.id];
   if (crop === undefined) return false;
   if (t.b !== 51) {
-    if (TILLABLE.has(t.b)) { message('Till the ground with a hoe first (a digging stick will do: two sticks).'); return true; }
+    if (canTill(t.b)) { message('Till the ground with a hoe first (a digging stick will do: two sticks).'); return true; }
     return false;
   }
   if (world.get(t.x, t.y + 1, t.z) !== 0) { message("There's something growing here already."); return true; }
@@ -2709,6 +2725,18 @@ function updateGrowth(dt) {
     if (G.clock < g[4]) continue;
     const [x, y, z, kind] = g, b = world.peek(x, y, z, -1);
     if (b === -1) continue;                     // (not in memory just now: it waits)
+    if (kind === 'revert') { if (b === 0) regrow(x, y, z, x, y, z); GROW.splice(i, 1); continue; }   // a picked flower or bush grows back
+    if (kind === 'cane') {   // a bamboo cane or a banana plant you planted, growing a block at a time
+      const bamboo = g[5] === 'bamboo', stem = bamboo ? 137 : B2.bananaStem, tip = bamboo ? B2.bambooSprig : B2.bananaPlant, max = bamboo ? 7 : 3;
+      if (b !== stem) { GROW.splice(i, 1); continue; }
+      let top = y, h = 0;
+      while (world.get(x, top, z) === stem) { top++; h++; }
+      const above = world.get(x, top, z);
+      if (above !== 0 && above !== tip && !IS_CROSS[above]) { GROW.splice(i, 1); continue; }   // (something is in the way)
+      if (h < max && world.get(x, top + 1, z) === 0) { setBlock(x, top, z, stem); setBlock(x, top + 1, z, tip); g[4] = G.clock + 40 + Math.random() * 40; continue; }
+      if (above !== tip) setBlock(x, top, z, tip);
+      GROW.splice(i, 1); continue;
+    }
     if (kind === 'plant') {   // a crop you sowed: sprout, young, growing, then the crop itself
       if (b >= 47 && b < 49) { setBlock(x, y, z, b + 1); g[4] = G.clock + STAGE_TIME() * (wetNear(x, y - 1, z) ? 0.55 : 1); continue; }
       if (b === 49) setBlock(x, y, z, g[5]);
@@ -2756,6 +2784,25 @@ function findTask(pe) {
     // Stand beside the trunk, on your own side of it.
     const ax = pe.x - tx, az = pe.z - tz, l = Math.hypot(ax, az) || 1;
     return { kind: 'fell', at: [tx, ty, tz], stand: [tx + 0.5 + (ax / l) * 1.2 * U, tz + 0.5 + (az / l) * 1.2 * U], anim: 'hammer', t: 6 };
+  }
+  // A gatherer picks flowers, herbs, berries and mushrooms (they grow back in a few hours); a quarryman cuts stone
+  // from the bare rock outside town (a few dozen blocks a city, so the hills aren't dug away).
+  if (pe.role === 'gatherer' || pe.role === 'quarryman') {
+    const gather = pe.role === 'gatherer', cityId = pe.city || '', RR = gather ? R : R * 1.5;
+    if (!gather && (G.quarried?.[cityId] || 0) >= 40) return null;
+    let best = null, bd = 1e9;
+    for (let k = 0; k < 40; k++) {
+      const x = x0 + Math.floor((Math.random() * 2 - 1) * RR), z = z0 + Math.floor((Math.random() * 2 - 1) * RR);
+      for (let dy = 3; dy >= -3; dy--) {
+        const y = y0 + dy, b = world.peek(x, y, z);
+        if (gather ? !GATHER.has(b) : !(STONE_KINDS.has(b) && world.peek(x, y + 1, z) === 0 && world.peek(x, y + 2, z) === 0)) continue;
+        const d = Math.hypot(x - x0, z - z0);
+        if (d < bd) { bd = d; best = [x, y, z]; }
+        break;
+      }
+    }
+    if (!best) return null;
+    return { kind: gather ? 'gather' : 'quarry', at: best, stand: [best[0] + 0.5 + (gather ? 0.6 : 1.2), best[2] + 0.5], anim: gather ? 'dig' : 'hammer', t: gather ? 1.6 : 4, face: [best[0], best[2]] };
   }
   if (pe.role === 'mason') {
     if ((G.built || 0) >= 40) return null;   // (enough new houses for one world)
@@ -2820,8 +2867,118 @@ function workAt(pe, dt) {
     GROW.push([x, y, z, 'crop', G.clock + 40 + Math.random() * 40]);
   }
   if (T.kind === 'fell' && TREE_LOGS.has(world.get(x, y, z))) fellTreeFor(pe, x, y, z);
+  if (T.kind === 'gather' && GATHER.has(world.get(x, y, z))) { const b = world.get(x, y, z); npcBreak(pe, x, y, z); if (pe.v) addHaul(pe.v, BLOCKS[b].drop || 'stick', 1); GROW.push([x, y, z, 'revert', G.clock + 300 + Math.random() * 300]); }
+  if (T.kind === 'quarry' && STONE_KINDS.has(world.get(x, y, z))) { const b = world.get(x, y, z); npcBreak(pe, x, y, z); if (pe.v) addHaul(pe.v, BLOCKS[b].drop || 'cobblestone', 1); G.quarried ??= {}; G.quarried[pe.city || ''] = (G.quarried[pe.city || ''] || 0) + 1; scheduleSave(); }
   pe.task = null; pe.anim = null; pe.wait = 1 + Math.random() * 2;
   return true;
+}
+// ---------- people change the world too (December 13) ----------
+// Townspeople, your villagers and the people of the roads break and place blocks the way you do: farmers till, sow
+// and harvest real fields, gatherers pick flowers and berries (they grow back), quarrymen cut stone, woodcutters fell
+// trees, masons build, your smith, baker and weaver set up a real furnace, oven or loom you can use, someone lights
+// the camp fire every evening, and hunters on the road hunt real animals. Every change goes through setBlock, so it
+// is saved and seen by friends playing with you.
+const STONE_KINDS = new Set([3, 21, 52, 61, B2.andesite, B2.diorite].filter((b) => b !== undefined));
+const GATHER = new Set([31, 32, B2.orchid, B2.rose, B2.goldenrod, B2.saffron, B2.heliconia, B2.blueberryBush, B2.mushroomPlant, B2.teaBush, B2.spicePlant].filter((b) => b !== undefined));
+/// Someone breaks a block: the pieces fly and you hear it, if you're near.
+function npcBreak(n, x, y, z) {
+  const b = world.get(x, y, z);
+  if (!b) return;
+  setBlock(x, y, z, 0);
+  const near = Math.hypot(x - P.x, z - P.z) < 40;
+  if (near) { burst(x + 0.5, y + 0.5, z + 0.5, BLOCKS[b].side); sound.play(LOG_LEAVES[b] ? 'chop' : 'break'); }
+  const above = world.get(x, y + 1, z);
+  if (IS_CROSS[above] && !COLUMN.has(above)) setBlock(x, y + 1, z, 0);
+}
+function npcPlace(n, x, y, z, b) {
+  const cur = world.get(x, y, z);
+  if (cur && !IS_CROSS[cur]) return false;
+  setBlock(x, y, z, b);
+  if (Math.hypot(x - P.x, z - P.z) < 30) sound.play('place');
+  if (n) n.swingT = 0.4;
+  return true;
+}
+/// Your villagers' own work in the world: a farmer's field beside their workplace, the smith's furnace, the baker's
+/// oven, the weaver's loom, the brick maker's clay pit.
+const STATION_FOR = { smith: 59, baker: B2.oven, weaver: B2.loom };
+function villagerWorld(n, dt) {
+  const v = n.v;
+  if (!v.role || !v.spot || Math.hypot(n.x - P.x, n.z - P.z) > 70) return;
+  if ((n.worldT = (n.worldT ?? 5 + Math.random() * 10) - dt) > 0) return;
+  n.worldT = 8 + Math.random() * 8;
+  const [sx, sz, sy, rot] = v.spot, fx = Math.round(Math.sin(rot)), fz = Math.round(Math.cos(rot)), rx = fz, rz = -fx;   // facing, and to their right
+  const X = Math.floor(sx), Z = Math.floor(sz);
+  if (STATION_FOR[v.role] && !v.station) {
+    // Set up a real workstation beside them (to their left), on firm ground.
+    const x = X - rx * 2, z = Z - rz * 2, y = Math.floor(world.groundY(x, z));
+    if (IS_SOLID[world.get(x, y - 1, z)] && npcPlace(n, x, y, z, STATION_FOR[v.role])) {
+      v.station = [x, y, z]; scheduleSave();
+      if (Math.hypot(x - P.x, z - P.z) < 40) message(`${v.name} has built ${v.role === 'smith' ? 'a furnace' : v.role === 'baker' ? 'an oven' : 'a loom'} beside their workplace. You can use it too!`);
+    } else v.station = [0, 0, 0];   // (no room: they make do)
+    return;
+  }
+  if (v.role === 'farmer') {
+    // A field of six: two rows of three, behind them.
+    for (let a = 0; a < 3; a++) for (let b2 = 1; b2 <= 2; b2++) {
+      const x = X + rx * (a - 1) - fx * (b2 + 1), z = Z + rz * (a - 1) - fz * (b2 + 1);
+      const gy = Math.floor(world.groundY(x, z)), ground = world.get(x, gy - 1, z), on = world.get(x, gy, z);
+      if (ground === 51 && on === 50) { npcBreak(n, x, gy, z); addHaul(v, 'wheat', 2); addHaul(v, 'wheatSeeds', 1); return; }   // harvest
+      if (ground === 51 && on === 0 && !GROW.some((g) => g[0] === x && g[1] === gy && g[2] === z)) {   // sow
+        npcPlace(n, x, gy, z, 47); GROW.push([x, gy, z, 'plant', G.clock + STAGE_TIME() * (wetNear(x, gy - 1, z) ? 0.55 : 1), 50]); return;
+      }
+      if (canTill(ground) && (on === 0 || (IS_CROSS[on] && !COLUMN.has(on))) && !G.edits.has(world.idx(x, gy - 1, z))) { if (on) setBlock(x, gy, z, 0); setBlock(x, gy - 1, z, 51); if (Math.hypot(x - P.x, z - P.z) < 30) sound.play('dig', 'dirt'); return; }   // till
+    }
+    return;
+  }
+  if (v.role === 'brickmaker' && (v.dug || 0) < 8) {
+    // Digging clay from a pit a few steps away.
+    const x = X + rx * 3 + (v.dug % 3) - 1, z = Z + rz * 3 + Math.floor(v.dug / 3) - 1, gy = Math.floor(world.groundY(x, z));
+    if ([1, 2, 4].includes(world.get(x, gy - 1, z)) && !G.edits.has(world.idx(x, gy - 1, z))) { npcBreak(n, x, gy - 1, z); addHaul(v, 'clay', 1); }
+    v.dug = (v.dug || 0) + 1; scheduleSave();
+  }
+}
+/// The camp fire: lit by one of your villagers every evening, put out in the morning.
+function campFire() {
+  if (!G.camp || !G.villagers.length || guestWorld) return;
+  const h = (G.clock % 1440) / 60, want = h >= 19 || h < 6, [cx, cz] = G.camp.spawn;
+  if (Math.hypot(P.x - cx, P.z - cz) > 80) return;
+  if (want && !G.fire) {
+    const [x, z] = world.nearestLand(Math.floor(cx - 3), Math.floor(cz + 3)), y = Math.floor(world.groundY(x, z));
+    if (world.get(x, y, z) === 0 && npcPlace(null, x, y, z, 58)) { G.fire = [x, y, z]; scheduleSave(); message(`${G.villagers[0].name} lights the camp fire for the night.`); }
+  } else if (!want && G.fire) {
+    const [x, y, z] = G.fire;
+    if (world.get(x, y, z) === 58) setBlock(x, y, z, 0);
+    G.fire = null; scheduleSave();
+  }
+}
+/// A hunter on the road goes after real game: deer, boar, wild goats…
+function hunterHunt(n, dt) {
+  if (n.talking) return;
+  if (!n.prey || n.prey.dead || !mobs.includes(n.prey)) {
+    n.prey = null; n.chaseMob = false;
+    if ((n.huntT = (n.huntT ?? 6) - dt) > 0) return;
+    n.huntT = 12;
+    n.prey = mobs.find((m) => !m.dead && !m.tame && !m.guard && !isKept(m) && ['flee', undefined].includes(SPECIES[m.kind]?.temper) && Math.hypot(m.x - n.x, m.z - n.z) < 25) || null;
+    return;
+  }
+  const m = n.prey, d = Math.hypot(m.x - n.x, m.z - n.z);
+  n.tx = m.x; n.tz = m.z; n.home = [m.x, m.z]; n.wait = 0; n.chaseMob = true;
+  if (d > 30) { n.prey = null; n.chaseMob = false; return; }
+  if (d < 2) {
+    mobDies(m); n.prey = null; n.chaseMob = false; n.huntT = 40;
+    if (Math.hypot(n.x - P.x, n.z - P.z) < 40) { sound.play('hit'); message(`${n.name} the hunter caught ${/^[aeiou]/.test(mobName(m)) ? 'an' : 'a'} ${mobName(m)}.`); }
+  }
+}
+/// Travellers and refugees pick a flower or some berries now and then as they walk.
+function wandererPick(n, dt) {
+  if ((n.pickT = (n.pickT ?? 15 + Math.random() * 20) - dt) > 0) return;
+  n.pickT = 20 + Math.random() * 30;
+  const x0 = Math.floor(n.x), z0 = Math.floor(n.z), y0 = Math.floor(n.y);
+  for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) for (let dy = -1; dy <= 1; dy++) {
+    if (!GATHER.has(world.get(x0 + dx, y0 + dy, z0 + dz))) continue;
+    npcBreak(n, x0 + dx, y0 + dy, z0 + dz); GROW.push([x0 + dx, y0 + dy, z0 + dz, 'revert', G.clock + 300 + Math.random() * 300]); n.swingT = 0.4;
+    return;
+  }
 }
 /// A woodcutter brings a tree down: the trunk and its own leaves go, and a sapling goes in the stump.
 function fellTreeFor(pe, x, y, z) {
@@ -3147,7 +3304,7 @@ function updateCities(dt) {
         smoke(pe.propAt[0] + (Math.random() - 0.5) * 0.2, pe.propAt[1] + (pe.prop.name === 'kiln' ? 1.4 : 1.0), pe.propAt[2] + (Math.random() - 0.5) * 0.2);
     }
     // Some of the people who aren't at a stall do work that changes things round them.
-    if (city.v2 && !c.roles) { c.roles = true; c.people.forEach((pe, k) => { if (!pe.work && pe.role === undefined) pe.role = k % 5 === 1 ? 'farmer' : k % 5 === 2 ? 'woodcutter' : k % 9 === 3 ? 'mason' : null; }); }
+    if (city.v2 && !c.roles) { c.roles = true; c.people.forEach((pe, k) => { if (!pe.work && pe.role === undefined) pe.role = k % 5 === 1 ? 'farmer' : k % 5 === 2 ? 'woodcutter' : k % 9 === 3 ? 'mason' : k % 7 === 4 ? 'gatherer' : k % 11 === 6 ? 'quarryman' : null; }); }
     for (const pe of c.people) {
       if (pe.role && !pe.talking && Math.abs(pe.x - P.x) < 90 * U && Math.abs(pe.z - P.z) < 90 * U) {
         if (pe.task && workAt(pe, dt)) continue;
@@ -3330,6 +3487,7 @@ function updateNpcs(dt) {
     // Villagers with a job stay at their workplace and get on with it.
     if (n.kind === 'villager' && n.v.order && n.v.order !== 'work' && !n.talking) { if (orderStep(n, dt)) continue; }
     else if (n.kind === 'villager' && n.v.spot && !n.talking) {
+      try { villagerWorld(n, dt); } catch (err) { console.warn('villager work', err); }
       const r = ROLES[n.v.role], po = pose(r.anim, villageClock + n.phase0, false, 0);
       n.body.g.rotation.y = angleLerp(n.body.g.rotation.y, n.v.spot[3], Math.min(dt * 4, 1));
       n.body.legs[0].rotation.x = po.legL; n.body.legs[1].rotation.x = po.legR;
@@ -3351,7 +3509,7 @@ function updateNpcs(dt) {
       if (n.wait > 0) n.wait -= dt;
       else if (dist < 0.2) { n.wait = 2 + Math.random() * 5; const a = Math.random() * Math.PI * 2, r = 1 + Math.random() * n.roam; n.tx = n.home[0] + Math.cos(a) * r; n.tz = n.home[1] + Math.sin(a) * r; }
       else {
-        const spd = n.chase ? 3.6 : n.seek ? 2.4 : n.v?.order === 'follow' || n.v?.order === 'guard' ? (Math.hypot(n.x - P.x, n.z - P.z) > 8 ? 4.5 : 2.6) : 1.2, nx = n.x + dx / dist * Math.min(spd * dt, dist), nz = n.z + dz / dist * Math.min(spd * dt, dist);
+        const spd = n.chase ? 3.6 : n.chaseMob ? 3.2 : n.seek ? 2.4 : n.v?.order === 'follow' || n.v?.order === 'guard' ? (Math.hypot(n.x - P.x, n.z - P.z) > 8 ? 4.5 : 2.6) : 1.2, nx = n.x + dx / dist * Math.min(spd * dt, dist), nz = n.z + dz / dist * Math.min(spd * dt, dist);
         const g = world.groundY(Math.floor(nx), Math.floor(nz), Math.floor(n.y + 1.05));
         if (g <= n.y + 1.05 && g > n.y - 2.5 && roomFor(nx, nz, g, 0.34, 2) && !(world.hasWater(Math.floor(nx), Math.floor(nz)) && g < WL)) {
           n.x = nx; n.z = nz; moving = true;
@@ -3517,7 +3675,7 @@ function talkPage(who, page) {
 }
 
 // ---------- refugees and your village ----------
-let villageClock = 0, refugeeT = 70;   // the first refugee comes along about a minute after you start
+let villageClock = 0, refugeeT = 70, villageFireT = 3;   // the first refugee comes along about a minute after you start
 /// A spot near camp for someone's work, with level ground in front for their workplace: [x, z, y, facing].
 // ---------- the travellers from the phone game ----------
 // Darius the trader with his llama, and Tarkan the hunter with his horse, iron spear and eagle, camp near your home.
@@ -3641,6 +3799,7 @@ function setUpWork(n) {
 function spawnVillagers() { for (const v of G.villagers) addVillager(v); }
 function updateVillage(dt) {
   if (!G.camp || openPanel || dialogueOpen) return;
+  if ((villageFireT -= dt) <= 0) { villageFireT = 5; try { campFire(); } catch (err) { console.warn('camp fire', err); } }
   // A refugee arrives every four to six minutes, while you're near camp and the village has room.
   refugeeT -= dt;
   if (refugeeT <= 0) {
@@ -3852,13 +4011,14 @@ function updateStory(dt) {
   const st = G.story;
   if (!st || guestWorld || (storyT -= dt) > 0) return;
   storyT = 1;
+  try { updateFootprints(); } catch (err) { console.warn('footprints', err); }
   const step = STEPS[st.step], dHome = Math.hypot(P.x - st.at[0], P.z - st.at[1]);
   if (!st.ruinsBuilt && dHome < 140 && chunksReady(st.at[0], st.at[1], 28)) buildRuins(st);
   if (step === 'ruins' && st.ruinsBuilt && G.aim?.x !== Math.round(st.banner[0])) storyAim(`The ruins of ${st.village}`, st.banner[0], st.banner[1]);
   if (step === 'ruins' && st.ruinsBuilt && Math.hypot(P.x - st.banner[0] - 0.5, P.z - st.banner[1] - 0.5) < 4) {
     nextStep('survivor');
     addStars(1, `You searched the ruins of ${st.village}`);
-    showCard('A clue in the ashes', st.village, `Among the ashes you find ${st.sign}. It was the ${st.soldiers} of ${st.empireName}!\n\nAnd in the mud by the well: small footprints, running away. Somebody escaped! Follow them.`);
+    showCard('A clue in the ashes', st.village, `Among the ashes you find ${st.sign}. It was the ${st.soldiers}, from ${G.cities[st.empire]?.name || st.empireName}!\n\nAnd in the mud by the well: small footprints, running away. Somebody escaped! Follow them.`);
     storyAim('Footprints', st.survivorAt[0], st.survivorAt[1]);
   }
   // The survivor, hiding.
@@ -3891,6 +4051,35 @@ function updateStory(dt) {
       showCard(`${st.village} lives again!`, 'The end of the story… and a new beginning', `New houses stand where the ashes were, and ${st.people} people live in ${st.village} again. ${st.survivor} lights the first fire in the new village square, and everyone sings.\n\nYou are the founder of the new ${st.village}. The world is still out there, with all its wonders to find.`);
     } else refreshGoal();
   }
+}
+/// The survivor's footprints: small dark prints in the earth, left, right, left, from the clue in the ruins to where
+/// they are hiding. Drawn as flat marks on the ground (not blocks), only while you are following them.
+let prints = null;
+function updateFootprints() {
+  const st = G.story, want = st && STEPS[st.step] === 'survivor' && st.banner;
+  if (!want) { if (prints) { scene.remove(prints); prints.geometry.dispose(); prints = null; } return; }
+  if (prints || Math.hypot(P.x - st.banner[0], P.z - st.banner[1]) > 140) return;
+  const [x0, z0] = [st.banner[0] + 0.5, st.banner[1] + 0.5], [x1, z1] = st.survivorAt, len = Math.hypot(x1 - x0, z1 - z0), steps = Math.floor(len / 0.75);
+  // A bare footprint: the heel, the ball of the foot and five toes, pressed dark into the earth.
+  const cv = document.createElement('canvas'); cv.width = 16; cv.height = 32; const g2 = cv.getContext('2d'); g2.fillStyle = '#fff';
+  g2.beginPath(); g2.ellipse(8, 24, 4.2, 6, 0, 0, 6.3); g2.fill(); g2.beginPath(); g2.ellipse(8.6, 12, 5, 5.5, 0.15, 0, 6.3); g2.fill();
+  for (const [x, y, r] of [[4.5, 4.5, 2], [7.5, 3.2, 1.6], [10, 3.4, 1.4], [12.2, 4.6, 1.2], [13.6, 6.6, 1]]) { g2.beginPath(); g2.arc(x, y, r, 0, 6.3); g2.fill(); }
+  const tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter;
+  const geo = new THREE.PlaneGeometry(0.22, 0.42); geo.rotateX(-Math.PI / 2); geo.rotateY(Math.PI);   // (toes forward)
+  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0x24180e, map: tex, transparent: true, opacity: 0.85, alphaTest: 0.4, depthWrite: false, side: THREE.DoubleSide }), steps);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), flip = new THREE.Vector3(-1, 1, 1);
+  let n = 0;
+  for (let k = 2; k < steps; k++) {
+    const t = k / steps, wob = Math.sin(t * 9) * 2.2;   // (the trail wanders a little, the way someone running would)
+    const ang = Math.atan2(x1 - x0, z1 - z0), side = (k % 2 ? 1 : -1) * 0.13;
+    const x = x0 + (x1 - x0) * t + Math.cos(ang) * (wob + side), z = z0 + (z1 - z0) * t - Math.sin(ang) * (wob + side);
+    const y = soilY(Math.floor(x), Math.floor(z));
+    if (!y || world.hasWater(Math.floor(x), Math.floor(z))) continue;
+    e.set(0, ang + Math.cos(t * 9) * 0.3, 0); q.setFromEuler(e);
+    m.compose(v.set(x, y + 0.12, z), q, (k % 2 ? one : flip)); mesh.setMatrixAt(n++, m);   // (a little above the ground, or the blocks' shading hides them; left feet mirrored)
+  }
+  mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.frustumCulled = false; mesh.layers.enableAll();
+  scene.add(mesh); prints = mesh;
 }
 const nightNow = () => { const h = (G.clock % 1440) / 60; return h >= 21 || h < 5; };
 function spawnCampFolk(st) {
@@ -4000,6 +4189,8 @@ function updateWanderers(dt) {
     if (d > 170 || n.gone) { removeNpc(n); wanderers.splice(wanderers.indexOf(n), 1); continue; }
     if (n.talking) continue;
     if (n.chase) { barbarianChase(n, dt, d); continue; }
+    if (n.type === 'hunter') { hunterHunt(n, dt); if (n.prey) continue; }
+    if (n.type === 'traveller' || n.type === 'refugee') wandererPick(n, dt);
     // Walking on: the spot they wander round moves slowly along the road.
     n.home[0] += n.dir[0] * dt * 0.7; n.home[1] += n.dir[1] * dt * 0.7;
     if (n.leaving) { n.tx = n.home[0]; n.tz = n.home[1]; n.wait = 0; }
@@ -6067,7 +6258,7 @@ function save() {
     for (const [i, b] of world.allEdits()) edits.push(i, b);
     const bag = new Inventory(); bag.slots = inv.slots.map((s) => s && { ...s });
     for (const d of drops) bag.add(d.id, d.n);
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, fire: G.fire || undefined, quarried: G.quarried || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
       animals: keptAnimals(), money: money.state() }));
   } catch (_) { /* storage may be off (private window): the game still plays */ }
 }
@@ -6972,6 +7163,7 @@ function start() {
   G.placed = {}; G.cities = citiesOf(choice.map); G.camp = makeCamp(choice.home); G.otherHomes = (s0 && s0.otherHomes) || {};
   GROW = (s0 && Array.isArray(s0.grow)) ? s0.grow : []; G.built = (s0 && s0.built) || 0;
   G.story = (s0 && s0.story && EMPIRES[s0.story.empire]) ? s0.story : null;
+  G.fire = (s0 && s0.fire) || null; G.quarried = (s0 && s0.quarried) || {};
   // Townspeople: each city keeps a crowd of people round you as you walk its streets, doing their jobs.
   for (const C of MAPS[choice.map].cities) {
     const city = G.cities[C.id], alias = CITY_ALIAS[C.id];
@@ -7167,5 +7359,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES };
 boot();

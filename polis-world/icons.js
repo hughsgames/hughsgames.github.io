@@ -994,7 +994,20 @@ const THING_ART = {
   scute(p, c, d = 0x5a4030) { p.poly([[7, 10], [16, 6], [25, 10], [24, 22], [16, 27], [8, 22]], (x, y) => ramp((Math.floor(y / 4) % 2) ? c : d)(clamp(0.95 - (y - 6) / 32 - Math.abs(x - 16) / 60))); },
   quiver(p, c) { p.poly([[11, 9], [19, 7], [23, 26], [15, 28]], (x, y) => ramp(c)(clamp(0.9 - (x - 11) / 30))); for (const [x, y, f] of [[12, 3, 0xe8e0d0], [15.5, 2, 0xc83a2a], [19, 3, 0xe8e0d0]]) { p.stroke([[x, y + 3], [x + 1, y + 7]], 1, () => ramp(0x8a6a3a)(0.6)); p.poly([[x - 1.5, y], [x + 1.5, y], [x + 1.5, y + 3], [x - 1.5, y + 3]], () => ramp(f)(0.8)); } p.stroke([[12, 14], [21, 12]], 1, () => ramp(0x3a2a1a)(0.5)); },
   melonSlice(p, c) { p.poly([[4, 10], [28, 10], [16, 27]], (x, y) => (y < 12.4 ? ramp(0x3a8a2a)(0.7) : y < 14 ? ramp(0xd8f0b8)(0.9) : ramp(c)(clamp(0.95 - (y - 10) / 30)))); for (const [x, y] of [[11, 15], [16, 17], [21, 15], [14, 21], [18, 21]]) p.poly([[x - 0.6, y - 1], [x + 0.6, y - 1], [x + 0.6, y + 1], [x - 0.6, y + 1]], () => ramp(0x1a1410)(0.5)); },
-  pineapple(p, c) { p.ball(16, 20, 8, 10, (lit, u, v, x, y) => ramp((Math.floor(x / 3) + Math.floor(y / 3)) % 2 ? c : 0xa87a28)(lit)); for (const a of [-0.9, -0.45, 0, 0.45, 0.9]) p.stroke([[16, 11], [16 + Math.sin(a) * 8, 11 - Math.cos(a) * 9]], 1.6, () => ramp(0x4a8a3a)(0.7)); },
+  // A pineapple: a fat oval of diamond-shaped scales (each one a little hexagon with a darker rim and a spiky point in
+  // the middle), crowned with a tuft of stiff, pointed, blue-green leaves.
+  pineapple(p, c) {
+    const leaf = (a, len, w, shade) => { const bx = 16 + Math.sin(a) * 1.5, by = 12.5, tx = 16 + Math.sin(a) * len, ty = by - Math.cos(a) * len, nx = Math.cos(a) * w, ny = Math.sin(a) * w;
+      p.poly([[bx - nx, by - ny], [tx, ty], [bx + nx, by + ny]], (x, y) => ramp(0x3f7a4a)(clamp(shade - (by - y) / 40))); };
+    for (const a of [-1.05, 1.05, -0.7, 0.7]) leaf(a, 8, 1.6, 0.55);   // the back leaves, darker
+    p.ball(16, 21, 7.6, 9, (lit, u, v, x, y) => {
+      const A = (x + y * 0.9) / 3.1, B = (x - y * 0.9) / 3.1, fa = A - Math.floor(A) - 0.5, fb = B - Math.floor(B) - 0.5;
+      const rim = Math.max(Math.abs(fa), Math.abs(fb)), eye = Math.hypot(fa, fb + 0.12) < 0.13;
+      const base = rim > 0.4 ? 0x6a4418 : eye ? 0x4a3010 : fb > 0.15 ? 0xa86a1c : c;
+      return ramp(base)(clamp(0.18 + lit * 0.8 + (eye ? 0 : (0.4 - rim) * 0.25)));
+    });
+    for (const a of [-0.45, 0.45, -0.2, 0.2, 0]) leaf(a, a === 0 ? 11 : 9.5, 1.4, 0.85);   // the front leaves, lighter
+  },
   oracle(p, c) { p.poly([[8, 6], [22, 5], [26, 12], [24, 26], [12, 28], [6, 18]], (x, y) => ramp(c)(clamp(0.92 - (y - 5) / 40))); for (const [x0, y0, x1, y1] of [[12, 10, 15, 14], [15, 14, 13, 18], [19, 9, 18, 13], [18, 13, 21, 15], [11, 21, 16, 22], [16, 22, 18, 25]]) p.stroke([[x0, y0], [x1, y1]], 0.8, () => ramp(0x3a2a1a)(0.4)); },
   saddle(p, c) { p.poly([[6, 14], [12, 10], [20, 10], [26, 14], [24, 22], [8, 22]], litPoly(c, 6, 10, 26, 22)); p.stroke([[12, 22], [12, 28]], 1, () => ramp(0x3a2a1a)(0.5)); p.ball(12, 28, 1.6, 1.4, ballPaint(MAT.iron)); },
   ship(p, c) { p.poly([[3, 19], [29, 19], [25, 26], [7, 26]], litPoly(c, 3, 19, 29, 26)); p.stroke([[16, 19], [16, 4]], 1.2, woodPaint()); p.poly([[9, 6], [23, 6], [22, 16], [10, 16]], litPoly(0xf0e8d0, 9, 6, 23, 16)); for (let k = 0; k < 5; k++) p.stroke([[7 + k * 4, 24], [5 + k * 4, 29]], 0.7, woodPaint()); },

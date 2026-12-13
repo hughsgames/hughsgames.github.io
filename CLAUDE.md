@@ -269,6 +269,19 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   stand near each ruler; meeting each is a star and some give a gift. **Animal sorts** (`VARIANTS` and `pickVariant` in
   `mcmobs.js`; `m.vr`, saved with tame animals, inherited by young; `mobName(m)` for messages): ten parrots, two toucans,
   four wolves, three foxes, black jaguars, black panthers, white tigers. When you faint you choose where to wake up.
+- Test 20 (13 Dec): **bamboo** (block 137) is a single solid cane (`SHAPED[137]`, a pole you bump into) topped by a
+  leafy tip (`bambooSprig`), and the **banana plant** grows the same way: a trunk of `bananaStem` poles with the old
+  `bananaPlant` as its crown. `COLUMN` in `game.js`: cut one low down and everything above it falls (with its drops);
+  a cane or trunk planted in earth grows a block at a time (`GROW` kind `'cane'`). The survivor's **footprints** are
+  flat instanced marks (`updateFootprints`), 0.12 above the ground (any lower and the blocks' shading hides them).
+  Glasswing butterflies (see-through wings, `glassMat`). The pineapple icon and plant have proper scales and crowns.
+  **People change the world** ("people change the world too" in `game.js`): `npcBreak`/`npcPlace` go through
+  `setBlock`. Townspeople may be gatherers (flowers and berries, `GATHER`, regrown later by `GROW` kind `'revert'`) or
+  quarrymen (surface stone, `STONE_KINDS`, at most 40 blocks a city, `G.quarried`). Your villagers work real ground
+  (`villagerWorld`): a farmer tills, sows and harvests six plots, a brick maker digs a clay pit, the smith, baker and
+  weaver build a furnace, oven or loom (`STATION_FOR`) you can use; one lights the camp fire at dusk (`campFire`,
+  `G.fire`). Hunters on the road hunt real animals (`hunterHunt`); travellers and refugees pick flowers as they pass.
+  `mobName` had called itself (test 19): fixed.
 
 ## The other two versions
 

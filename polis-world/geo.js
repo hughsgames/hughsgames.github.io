@@ -551,8 +551,14 @@ export function genChunk(map, cx, cz) {
     } else if (lx >= 0 && lz >= 0 && lx < CS && lz < CS && r > 0.5 && r < 0.5 + gr.plants * 0.5) {
       const p = gr.small[Math.floor(hash2(bx, bz, s + 43) * gr.small.length)];
       if (p === P.cactus || p === P.bamboo || p === P.papyrus) {
-        const hgt = p === P.bamboo ? 3 + Math.floor(hash2(bx, bz, s + 44) * 5) : 1 + Math.floor(hash2(bx, bz, s + 44) * 2);
+        const hgt = p === P.bamboo ? 4 + Math.floor(hash2(bx, bz, s + 44) * 6) : 1 + Math.floor(hash2(bx, bz, s + 44) * 2);
         for (let y = 0; y < hgt; y++) putSoft(lx, top + y, lz, p);
+        if (p === P.bamboo) putSoft(lx, top + hgt, lz, B2.bambooSprig);   // a single cane, with its leafy tip (December 13)
+      } else if (p === P.bananaPlant) {
+        // A banana plant grows like bamboo: a trunk of two to four stems, its crown of leaves and fruit on top.
+        const hgt = 2 + Math.floor(hash2(bx, bz, s + 44) * 3);
+        for (let y = 0; y < hgt; y++) putSoft(lx, top + y, lz, B2.bananaStem);
+        putSoft(lx, top + hgt, lz, p);
       } else putSoft(lx, top, lz, p);
     }
   }

@@ -213,9 +213,16 @@ tile('pineapplePlant', (t, k) => k.each(t, (x, y, r) => { const fx = (x - 4.5) /
 tile('melonSide', (t, k) => k.each(t, (x, y, r) => [k.shade(k.hex(x % 3 === 0 ? 0x3a7a2a : 0x6aa83a), 0.88 + r * 0.24)]));
 tile('melonTop', (t, k) => k.each(t, (x, y, r) => { const d = Math.hypot(x - 4.5, y - 4.5); return [k.shade(k.hex(d < 1 ? 0x8a6a3a : Math.floor(d * 1.4) % 2 ? 0x3a7a2a : 0x6aa83a), 0.88 + r * 0.24)]; }));
 // December 13 (2): the burnt village: charred boards, a burnt beam, and ash.
-tile('charredPlanks', (t, k) => k.each(t, (x, y, r) => { const seam = y % 3 === 2, ember = r > 0.96 && !seam; return [ember ? k.shade(k.hex(0xd8582a), 0.9 + r * 0.2) : k.shade(k.hex(0x2a221c), (seam ? 0.55 : (x + (y >> 2) * 3) % 5 === 0 ? 0.75 : 1) * (0.8 + r * 0.45))]; }));
-tile('charredLog', (t, k) => k.each(t, (x, y, r) => { const crack = (x * 3 + y) % 7 === 0 || (x % 4 === 1 && y % 3 === 0); return [crack ? k.shade(k.hex(0xb8481e), 0.8 + r * 0.4) : k.shade(k.hex(0x1e1a16), (x % 3 === 0 ? 0.75 : 1.05) * (0.85 + r * 0.3))]; }));
+tile('charredPlanks', (t, k) => k.each(t, (x, y, r) => { const seam = y % 3 === 2, ember = r > 0.985 && !seam; return [ember ? k.shade(k.hex(0x9a3a1a), 0.9 + r * 0.2) : k.shade(k.hex(0x2a221c), (seam ? 0.55 : (x + (y >> 2) * 3) % 5 === 0 ? 0.75 : 1) * (0.8 + r * 0.45))]; }));
+tile('charredLog', (t, k) => k.each(t, (x, y, r) => { const crack = (x * 3 + y * 5) % 17 === 0 && r > 0.4; return [crack ? k.shade(k.hex(0x8a3418), 0.8 + r * 0.3) : k.shade(k.hex(0x221c18), (x % 3 === 0 ? 0.72 : 1.05) * (y % 4 === 0 ? 0.85 : 1) * (0.85 + r * 0.3))]; }));
 tile('ashes', speck(0x8a8682, 0.16, [0x5a5652, 0.25]));
+// December 13 (3): bamboo as a single solid stalk (its side, its cut end, and the leafy tip of each cane), and the
+// banana plant's trunk (really a stem of rolled-up leaf stalks).
+tile('bambooStalk', (t, k) => k.each(t, (x, y, r) => { const node = y === 0 || y === 5, ring = y === 1 || y === 6; return [k.shade(k.hex(node ? 0x8a9a40 : 0x7ab040), (node ? 0.8 : ring ? 1.15 : x % 3 === 1 ? 1.06 : 0.96) * (0.94 + r * 0.1))]; }));
+tile('bambooTop', (t, k) => k.each(t, (x, y, r) => { const d = Math.hypot(x - 4.5, y - 4.5); return [k.shade(k.hex(d > 3.6 ? 0x6aa03a : d > 2.6 ? 0x9ec748 : 0xe8e0b0), 0.9 + r * 0.15)]; }));
+tile('bambooSprig', (t, k) => k.each(t, (x, y, r) => { if ((x === 4 || x === 5) && y >= 3) return [k.shade(k.hex(0x7ab040), 0.9 + r * 0.2)]; const l1 = Math.abs(y - (6 - x * 0.7)) < 0.8 && x < 4, l2 = Math.abs(y - (x * 0.7 - 1.5)) < 0.8 && x > 5, l3 = Math.abs(y - (8 - (9 - x) * 0.6)) < 0.7 && x > 5; return l1 || l2 || l3 ? [k.shade(k.hex(0x5aa03a), 0.85 + r * 0.3)] : k.clear; }));
+tile('bananaStem', (t, k) => k.each(t, (x, y, r) => { const sheath = (x + Math.floor(y / 4) * 3) % 5; return [k.shade(k.hex(sheath === 0 ? 0x5a6a2a : (y + x) % 7 === 0 ? 0x7a5a3a : 0x7a9a48), (sheath === 1 ? 1.1 : 0.95) * (0.9 + r * 0.18))]; }));
+tile('bananaStemTop', (t, k) => k.each(t, (x, y, r) => { const d = Math.hypot(x - 4.5, y - 4.5); return [k.shade(k.hex(Math.floor(d) % 2 ? 0x8ab050 : 0x6a9040), 0.9 + r * 0.15)]; }));
 tile('redAlgae', (t, k) => k.each(t, (x, y, r) => { const stalk = Math.abs(x - 2 - Math.sin(y * 0.9)) < 0.8 || Math.abs(x - 7 + Math.sin(y * 0.8)) < 0.8 || (y > 3 && Math.abs(x - 4.5 - Math.sin(y)) < 0.7); return stalk ? [k.shade(k.hex(0xb8283a), 0.8 + r * 0.4)] : k.clear; }));
 tile('greenAlgae', (t, k) => k.each(t, (x, y, r) => { const stalk = Math.abs(x - 3 - Math.sin(y * 0.8) * 1.2) < 0.9 || Math.abs(x - 6.5 + Math.sin(y * 0.7)) < 0.9; return stalk && y > 1 ? [k.shade(k.hex(0x3a9a3a), 0.8 + r * 0.4)] : k.clear; }));
 
@@ -385,6 +392,13 @@ export function addBlocks(def, T, BLOCKS) {
   add('charredPlanks', 'Charred Planks', T.charredPlanks, 1.2, 'axe', 0, 'charcoal');
   add('charredLog', 'Burnt Beam', T.charredLog, 1.6, 'axe', 0, 'charcoal');
   add('ashes', 'Ashes', T.ashes, 0.3, 'shovel', 0, null);
+  // December 13 (3): bamboo is a single solid cane now, a pole you bump into and can climb beside, with a leafy tip;
+  // and the banana plant (Musa) grows the same way: a trunk of stacked stems, with its crown of leaves and fruit on top.
+  // Break the bottom of either and everything above comes down with it (game.js, COLUMN).
+  if (BLOCKS[137]) Object.assign(BLOCKS[137], { top: T.bambooTop, side: T.bambooStalk, bottom: T.bambooTop, shape: 'boxes', cut: false, hard: 0.6 });
+  SHAPED[137] = { boxes: [[6, 0, 6, 10, 16, 10]], solid: true, topY: 1, connect: null, hit: null };
+  plant('bambooSprig', 'Bamboo Tip', 'bambooSprig', 'bambooRods');
+  shaped('bananaStem', 'Banana Trunk', [T.bananaStemTop, T.bananaStem, T.bananaStemTop], 0.8, 'axe', 0, undefined, [[5, 0, 5, 11, 16, 11]]);
   return id;
 }
 
