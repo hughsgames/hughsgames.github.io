@@ -285,6 +285,10 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
 - Test 21: `world.nearestLand` (and `groundY`) count a tree's crown as ground, which stood the survivor on top of the
   jungle canopy where nobody could see them. Story people and people of the roads now stand where `groundSpot` says
   (on the soil, room for their head); the survivor calls out when you come within 22 m and runs to you.
+- Test 22: Escape always gives the mouse back (`letGoOfMouse`: shuts any window *without* taking the mouse again,
+  releases the lock, and sets `input.letGo`, which pauses drag-free looking and shows the "Click to play" veil until
+  you click). Opening a window (M for the map, E…) calls `refreshPaused` at once, so the pointer shows even where the
+  browser never held the mouse (the app, Safari).
 
 ## The other two versions
 

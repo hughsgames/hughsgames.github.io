@@ -29,7 +29,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '13 Dec 2026 · Polis World 2 (test 21)';
+const BUILD = '13 Dec 2026 · Polis World 2 (test 22)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -476,7 +476,9 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') G.camDist = Math.min(14, G.camDist + 1);
   // X builds, the same as right-click: places the block in your hand (or builds the design you're placing).
   if (e.code === 'KeyX' && !openPanel && !dialogueOpen) { if (D.mode) designAction(); else useOrPlace(); }
-  if (e.code === 'Escape') { if (D.mode) endDesign(); closePanels(); }
+  // Escape always gives you the mouse back (December 13): it shuts any window without taking the mouse again, and
+  // pauses the drag-free looking too, until you click the game.
+  if (e.code === 'Escape') { if (D.mode) endDesign(); letGoOfMouse(); }
 });
 addEventListener('keyup', (e) => input.keys.delete(e.code));
 addEventListener('blur', () => { input.keys.clear(); input.mining = false; });
@@ -485,7 +487,7 @@ document.addEventListener('mouseleave', () => { edgeAt = null; });
 canvas.addEventListener('mousedown', (e) => {
   setMode('desk');
   if (!G.started) return;
-  if (!document.pointerLockElement && !input.freeLook) { requestLock(); return; }
+  if (!document.pointerLockElement && (!input.freeLook || input.letGo)) { requestLock(); return; }
   if (input.freeLook) { drag = { x: e.clientX, y: e.clientY, moved: false }; try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* still refused */ } }
   if (D.mode) { if (e.button === 2 && D.mode === 'place') { D.rot = (D.rot + 1) % 4; buildGhost(); } else if (e.button === 0) designAction(); return; }
   if (e.button === 0 && machines && machines.riding) { machineClick = true; return; }   // in a machine, a click fires its guns or its bow
@@ -497,7 +499,7 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 let drag = null, edgeAt = null;
 /// Keep turning while the pointer rests near the edge of the window (looking round without the mouse lock).
 function edgeTurn(dt) {
-  if (!input.freeLook || !edgeAt || !G.started || openPanel || dialogueOpen || document.pointerLockElement) return;
+  if (!input.freeLook || input.letGo || !edgeAt || !G.started || openPanel || dialogueOpen || document.pointerLockElement) return;
   const [ex, ey] = edgeAt, k = (v) => (v < 0.08 ? -(0.08 - v) / 0.08 : v > 0.92 ? (v - 0.92) / 0.08 : 0);
   P.yaw -= k(ex) * dt * 2.2;
   P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - k(ey) * dt * 1.4));
@@ -508,7 +510,7 @@ addEventListener('mousemove', (e) => {
   // Without the mouse lock (Safari, the Claude app's browser, anything that refuses it) you look round just by moving
   // the mouse, no button needed; and with the pointer near the edge of the window you keep turning that way.
   edgeAt = [e.clientX / innerWidth, e.clientY / innerHeight];
-  if (input.freeLook && G.started && !openPanel && !dialogueOpen) {
+  if (input.freeLook && !input.letGo && G.started && !openPanel && !dialogueOpen) {
     if (drag && !drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 3) { drag.moved = true; input.mining = false; }
     turnBy((e.movementX || 0) * 1.6, (e.movementY || 0) * 1.6);
     return;
@@ -524,8 +526,17 @@ addEventListener('wheel', (e) => {
   if (e.ctrlKey) { G.camDist = Math.max(2.5, Math.min(14, G.camDist + Math.sign(e.deltaY))); e.preventDefault(); return; }
   selectSlot((selected + (e.deltaY > 0 ? 1 : 8)) % 9);
 }, { passive: false });
+/// Let go of the mouse: shut any window, release the lock, stop looking round with the mouse, and show the "Click to
+/// play" veil, so the pointer is yours to use (until you click the game again).
+function letGoOfMouse() {
+  closePanels(true);
+  input.letGo = true; input.mining = false; edgeAt = null;
+  if (document.pointerLockElement) document.exitPointerLock();
+  refreshPaused();
+}
 function requestLock() {
   if (input.mode !== 'desk') return;
+  input.letGo = false;
   if (input.freeLook) { refreshPaused(); return; }
   let asked = false;
   try { const p = canvas.requestPointerLock(); asked = true; if (p && p.catch) p.catch(dragLookInstead); } catch (_) { dragLookInstead(); }
@@ -5749,16 +5760,16 @@ function closeDialogue(who) {
   if (input.mode === 'desk') requestLock();
 }
 function refreshPaused() {
-  $('paused').hidden = document.pointerLockElement === canvas || input.freeLook || !G.started || input.mode !== 'desk' || !!openPanel || dialogueOpen;
+  $('paused').hidden = document.pointerLockElement === canvas || (input.freeLook && !input.letGo) || !G.started || input.mode !== 'desk' || !!openPanel || dialogueOpen;
   updateCursor();
 }
 /// Hide the mouse pointer while you play (even when the browser won't let the game hold the mouse); it comes back
 /// for windows, talking, menus and the pause veil.
 function updateCursor() {
-  const playing = G.started && input.mode === 'desk' && !openPanel && !dialogueOpen && (document.pointerLockElement === canvas || input.freeLook);
+  const playing = G.started && input.mode === 'desk' && !openPanel && !dialogueOpen && (document.pointerLockElement === canvas || (input.freeLook && !input.letGo));
   if (playing !== document.body.classList.contains('playing')) document.body.classList.toggle('playing', playing);
 }
-function togglePanel(name) { if (openPanel === name) closePanels(); else { closePanels(true); openPanel = name; renderPanel(); if (document.pointerLockElement) document.exitPointerLock(); } }
+function togglePanel(name) { if (openPanel === name) closePanels(); else { closePanels(true); openPanel = name; renderPanel(); if (document.pointerLockElement) document.exitPointerLock(); refreshPaused(); } }   // (refreshPaused shows the pointer straight away, even without the lock)
 function closePanels(keepUnlocked) {
   for (const id of ['inventory', 'map', 'help', 'card', 'designs', 'friends', 'shop']) $(id).hidden = true;
   stationFilter = null;
