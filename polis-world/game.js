@@ -31,7 +31,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '19 Dec 2026 · Polis World 2 (test 30)';
+const BUILD = '19 Dec 2026 · Polis World 2 (test 31)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
@@ -3582,7 +3582,11 @@ function aimCrowd(r, maxT) {
   }
   return best ? { who: best, t: bt } : null;
 }
+let roadsPlanned = false;
 function updateNpcs(dt) {
+  // Roads: once a session for everything built so far (villages from before roads get theirs), then laid bit by bit.
+  if (!roadsPlanned && G.camp && G.villagers.length && soilY(Math.round(G.camp.spawn[0]), Math.round(G.camp.spawn[1])) && Math.hypot(P.x - G.camp.spawn[0], P.z - G.camp.spawn[1]) < 60) { roadsPlanned = true; try { roadsForAll(); } catch (err) { console.warn('roads', err); } }
+  try { layPaths(dt); } catch (err) { console.warn('paths', err); }
   villageClock += dt;
   for (const n of npcs) {
     if (!n.body.g.visible) continue;
@@ -4002,7 +4006,37 @@ function villageTalk(who, page) {
     return;
   }
   const ask = (text) => { const reply = villagerHears(who, text); scheduleSave(); return reply; };
-  if (page === 'buildmenu') { showDialogue(v.name, r.title, 'What shall I build?', [...Object.entries(BUILDINGS).filter(([k, b]) => !b.work || k === WORKPLACE[v.role]).map(([k, b]) => [cap(b.name.replace(/^an? /, '')), go('b:' + k)]), ['Never mind', go('start')]], ask); return; }
+  // What to build, in groups so the list isn't too long (December 19).
+  const GROUPS = { homes: ['Homes and farms', ['shelter', 'house', 'bigHouse', 'farm', 'barn', 'granary', 'well']], village: ['For the village', ['market', 'temple', 'tower', 'clearing', ...(WORKPLACE[v.role] ? [WORKPLACE[v.role]] : [])]], defence: ['Walls and forts', ['palisade', 'fort', 'wall', 'tower']] };
+  if (page === 'buildmenu') {
+    showDialogue(v.name, r.title, 'What shall I build?', [...Object.entries(GROUPS).map(([k, [label]]) => [label, go('bg:' + k)]), ['The capital of the village', go('capital')], ...(designs.length ? [['One of my own designs', go('designs')]] : []), ['Never mind', go('start')]], ask);
+    return;
+  }
+  if (page.startsWith('bg:')) { const [label, list] = GROUPS[page.slice(3)]; showDialogue(v.name, r.title, label + ': which?', [...list.map((k) => [cap(BUILDINGS[k].name.replace(/^an? /, '')), go('b:' + k)]), ['Back', go('buildmenu')]], ask); return; }
+  if (page === 'capital') {
+    if (G.capital) { showDialogue(v.name, r.title, 'We have a capital already: the heart of the village. There can only be one!', [['Back', go('buildmenu')]], ask); return; }
+    showDialogue(v.name, r.title, `Which kind of capital? (Most like the great cities near here: ${CAPITAL_STYLES[homeStyle(who.x, who.z)].replace(/, like.*$/, '')}.)`, [
+      ...Object.keys(CAPITAL_STYLES).map((k) => [cap(CAPITAL_STYLES[k].replace(/,.*$/, '').replace(/^an? /, '')), go('b:capital:' + k)]),
+      ...designs.slice(0, 6).map((d, i) => [`My design: ${d.name || 'design ' + (i + 1)}`, go('bdc:' + i)]),
+      ['Back', go('buildmenu')]], ask);
+    return;
+  }
+  if (page === 'designs') { showDialogue(v.name, r.title, 'Which of your designs shall I build?', [...designs.slice(0, 8).map((d, i) => [d.name || 'Design ' + (i + 1), go('bd:' + i)]), ['Back', go('buildmenu')]], ask); return; }
+  if (page.startsWith('bd:') || page.startsWith('bdc:')) {
+    const asCapital = page.startsWith('bdc:'), d = designs[+page.split(':')[1]];
+    let said;
+    if (!d) said = "I can't find that design.";
+    else if (v.build && v.build.i < v.build.plan.length) said = `I'm still building ${bdef(v.build).name}. Ask me again when it's done!`;
+    else if (asCapital && G.capital) said = 'We have a capital already!';
+    else {
+      const def = { name: asCapital ? 'the capital' : `your design "${d.name || 'a building'}"`, w: d.w, d: d.d };
+      if (!startBuilding(v, asCapital ? 'capital' : 'design', null, { design: d, def, style: asCapital ? 'design' : undefined })) said = "There's nowhere near the camp I can clear for something that big.";
+      else { v.order = 'build'; who.task = null; scheduleSave(); const N = stillNeeds(v.build); said = `I'll build it just as you designed it! I'll need about ${N.wood} wood and ${N.stone} stone${asCapital ? ': the finest building in the village' : ''}.`; }
+    }
+    showDialogue(v.name, r.title, said, [['Thank you', () => closeDialogue(who)]], ask);
+    return;
+  }
+  if (page.startsWith('b:capital:')) { showDialogue(v.name, r.title, villagerHears(who, `build a ${page.slice(10)} capital`), [['Thank you', () => closeDialogue(who)]], ask); return; }
   if (page.startsWith('b:')) { showDialogue(v.name, r.title, villagerHears(who, 'build ' + BUILDINGS[page.slice(2)].name), [['Thank you', () => closeDialogue(who)]], ask); return; }
   if (page === 'give') {
     let wood = 0, stone = 0;
@@ -4013,7 +4047,7 @@ function villageTalk(who, page) {
     return;
   }
   if (page === 'orders') { showDialogue(v.name, r.title, 'Yes, my king? What are your orders? (You can also type to me.)', [...Object.entries(MY_ORDERS).filter(([k]) => (k !== 'work' || v.order) && k !== 'build' && (k !== 'war' || (v.role === 'soldier' && v.order !== 'war'))).map(([k, t]) => [t, go('order:' + k)]), ['Build something…', go('buildmenu')], ['Nothing for now', () => closeDialogue(who)]], ask); return; }
-  const doing = v.build ? ` Right now I'm building ${BUILDINGS[v.build.type].name} (${Math.round(v.build.i / v.build.plan.length * 100)}% done; I have ${v.build.wood} wood and ${v.build.stone} stone).` : v.order ? ` Right now: ${MY_ORDERS[v.order].toLowerCase()}.${WORKPLACE[v.role] && v.work?.role !== v.role ? ` (Send me back to my job and I'll build ${BUILDINGS[WORKPLACE[v.role]].name}.)` : ''}` : v.noSite ? ` I want to build ${BUILDINGS[v.noSite].name}, but I can't find a place for it near the camp: it needs ground that isn't under water or already built on.` : v.work?.role === v.role ? ` I work at my ${BUILDINGS[v.work.type].name.replace(/^an? /, '')}.` : '';
+  const doing = v.build ? ` Right now I'm building ${bdef(v.build).name} (${Math.round(v.build.i / v.build.plan.length * 100)}% done; I have ${v.build.wood} wood and ${v.build.stone} stone).` : v.order ? ` Right now: ${MY_ORDERS[v.order].toLowerCase()}.${WORKPLACE[v.role] && v.work?.role !== v.role ? ` (Send me back to my job and I'll build ${BUILDINGS[WORKPLACE[v.role]].name}.)` : ''}` : v.noSite ? ` I want to build ${BUILDINGS[v.noSite].name}, but I can't find a place for it near the camp: it needs ground that isn't under water or already built on.` : v.work?.role === v.role ? ` I work at my ${BUILDINGS[v.work.type].name.replace(/^an? /, '')}.` : '';
   showDialogue(v.name, r.title, `Hello! ${r.say} Every morning I bring you ${r.gift.map(([id, k]) => `${k} ${ITEM[id].name.toLowerCase()}`).join(' and ')}.${doing}`, [['I have orders for you', go('orders')], ...(v.build ? [['Take my wood and stone', go('give')]] : []), ['Could you do a different job?', go('change')], bye], ask);
 }
 
@@ -4210,11 +4244,13 @@ const WOODY = (b) => b !== 164 && /Plank|Log|Fence|Oak|Thatch|Hay|Wood|Stairs/.t
 const STONY = (b) => /Stone|Cobble|Brick|Marble|Granite|Sandstone|Terracotta|Tile|Limestone|Plaster/.test(BLOCKS[b].name);
 const matOf = (b) => (b > 0 && BLOCKS[b] ? (WOODY(b) ? 'wood' : STONY(b) ? 'stone' : null) : null);
 /// The blocks of a building, bottom to top: [x, y, z, block]. (sx, sz) is its corner, g the ground it stands on.
-function blueprint(type, sx, sz, g) {
+function blueprint(type, sx, sz, g, opt = {}) {
   const plan = [], P2 = (dx, dy, dz, b) => plan.push([sx + dx, g + dy, sz + dz, b]);
   const ring = (w, d, y, b, door = null) => { for (let dz = 0; dz < d; dz++) for (let dx = 0; dx < w; dx++) if (dx === 0 || dz === 0 || dx === w - 1 || dz === d - 1) { if (door && door(dx, dz, y)) continue; P2(dx, y, dz, b); } };
   const roof = (w, d, y, b) => { for (let dz = -1; dz <= d; dz++) for (let dx = -1; dx <= w; dx++) P2(dx, y, dz, b); };
   const SLAB = B2.stoneSlab ?? 22, MARBLE = 42;
+  if (type === 'capital') { if (opt.design) designPlan(P2, opt.design); else capitalPlan(P2, opt.style || 'greek'); return plan.filter((q) => q[3] !== 0).sort((a, b) => a[1] - b[1]); }
+  if (type === 'design') { designPlan(P2, opt.design); return plan.filter((q) => q[3] !== 0).sort((a, b) => a[1] - b[1]); }
   if (WORK_PLANS[type]) { WORK_PLANS[type](P2, ring); return plan.filter((q) => q[3] !== 0).sort((a, b) => a[1] - b[1]); }
   if (type === 'house') {
     for (let y = 0; y < 3; y++) for (let dz = 0; dz < 5; dz++) for (let dx = 0; dx < 6; dx++) {
@@ -4266,7 +4302,7 @@ function buildSite(w, d, near, roughOnly = false) {
   const [cx, cz] = near || G.camp.spawn, taken = [];
   // Everything already built or being built (the villagers' houses, workplaces and buildings), with room between.
   for (const v of G.villagers) {
-    if (v.build?.site) taken.push([v.build.site[0], v.build.site[1], BUILDINGS[v.build.type]?.w || 6, BUILDINGS[v.build.type]?.d || 6]);
+    if (v.build?.site) taken.push([v.build.site[0], v.build.site[1], bdef(v.build)?.w || 6, bdef(v.build)?.d || 6]);
     if (v.work?.site) taken.push([v.work.site[0], v.work.site[1], BUILDINGS[v.work.type]?.w || 6, BUILDINGS[v.work.type]?.d || 6]);
     if (v.houseAt) taken.push([v.houseAt[0], v.houseAt[1], 6, 5]);
   }
@@ -4367,14 +4403,22 @@ function levelling(sx, sz, g, w, d) {
   }
   return out;
 }
-function startBuilding(v, type, near) {
-  const B = BUILDINGS[type];
+function startBuilding(v, type, near, opt = {}) {
+  const B = opt.def || BUILDINGS[type];
+  if (type === 'palisade') {
+    // Round the whole village: no site to find, just the ring.
+    const [cx, cz] = G.camp.spawn, { plan } = palisadePlan(Math.round(cx), Math.round(cz));
+    if (!plan.length) { v.noSite = type; return false; }
+    v.build = { type, site: [Math.round(cx), Math.round(cz), soilY(Math.round(cx), Math.round(cz))], plan, i: 0, wood: v.build?.wood || 0, stone: v.build?.stone || 0, phase: 'gather', big: true };
+    scheduleSave();
+    return true;
+  }
   const site = buildSite(B.w, B.d, near, type === 'clearing');
   if (!site) { v.noSite = type; return false; }
   v.noSite = null;
   const [sx, sz, g, rough] = site;
-  const plan = [...(rough || type === 'clearing' ? levelling(sx, sz, g, B.w, B.d) : []), ...blueprint(type, sx, sz, g)];
-  v.build = { type, site: [sx, sz, g], plan, i: 0, wood: v.build?.wood || 0, stone: v.build?.stone || 0, phase: 'gather' };
+  const plan = [...(rough || type === 'clearing' ? levelling(sx, sz, g, B.w, B.d) : []), ...blueprint(type, sx, sz, g, opt)];
+  v.build = { type, site: [sx, sz, g], plan, i: 0, def: opt.def, style: opt.style, wood: v.build?.wood || 0, stone: v.build?.stone || 0, phase: 'gather' };
   scheduleSave();
   return true;
 }
@@ -4440,17 +4484,21 @@ function builderStep(n, dt) {
     if ((B.type === 'house' || B.type === 'shelter') && !v.homeBuilt) { v.homeBuilt = true; v.houseAt = B.site; }
     if (B.type === 'clearing') (G.cleared ??= []).push([B.site[0], B.site[1], BUILDINGS.clearing.w, BUILDINGS.clearing.d]);
     if (B.type === 'farmstead') { (G.farms ??= []).push(B.site); sowFarm(B.site); }
-    if (BUILDINGS[B.type].work && WORKPLACE[v.role] === B.type && v.work?.role !== v.role) workBuilt(n, v, B);
-    G.built = (G.built || 0) + 1; if (B.type !== 'clearing') (G.builtSites ??= []).push([B.site[0], B.site[1], BUILDINGS[B.type].w, BUILDINGS[B.type].d]); if (G.builtSites.length > 80) G.builtSites.shift(); scheduleSave();
-    if (Math.hypot(n.x - P.x, n.z - P.z) < 60) message(`${v.name} has finished building ${BUILDINGS[B.type].name}!`);
-    if (!G.talked.has('_villageBuilt')) { G.talked.add('_villageBuilt'); addStars(1, `${v.name} built ${BUILDINGS[B.type].name}!`); }
+    if (bdef(B).work && WORKPLACE[v.role] === B.type && v.work?.role !== v.role) workBuilt(n, v, B);
+    if (B.type === 'capital') { G.capital = { site: B.site, style: B.style || (B.def ? 'design' : 'greek') }; addStars(2, `${v.name} built the capital of your village!`); }
+    if (B.type === 'fort' || B.type === 'palisade') addStars(1, `${v.name} built ${bdef(B).name}!`);
+    if (B.type !== 'clearing' && B.type !== 'palisade') planRoad(B.site[0] + Math.floor(bdef(B).w / 2), B.site[1] - 1);
+    G.built = (G.built || 0) + 1; if (B.type !== 'clearing' && B.type !== 'palisade') (G.builtSites ??= []).push([B.site[0], B.site[1], bdef(B).w, bdef(B).d]); if (G.builtSites.length > 80) G.builtSites.shift(); scheduleSave();
+    if (Math.hypot(n.x - P.x, n.z - P.z) < 60) message(`${v.name} has finished building ${bdef(B).name}!`);
+    if (!G.talked.has('_villageBuilt')) { G.talked.add('_villageBuilt'); addStars(1, `${v.name} built ${bdef(B).name}!`); }
     if (v.order === 'build') v.order = null;
     if (v.queue && !(v.queue === 'house' && v.homeBuilt)) { const q = v.queue; v.queue = null; if (q === 'house' && !v.order) { n.buildT = 2; } else if (startBuilding(v, q)) v.order = 'build'; } else v.queue = null;
     return false;
   }
   // Building: they stand at the front and lay a block every second or so.
   const [sx, sz] = B.site;
-  if (!there(sx + BUILDINGS[B.type].w / 2, sz - 1.6, B.reached ? 4 : 1.8)) return true;
+  if (B.big) { const st = standBy(n, next[0], next[1], next[2]); if (!there(st[0], st[1], 2.5)) return true; }
+  else if (!there(sx + bdef(B).w / 2, sz - 1.6, B.reached ? 4 : 1.8)) return true;
   B.reached = true;
   work('hammer', next[0], next[2]);
   if ((B.t = (B.t || 0) + dt) < (next[3] === -1 || next[3] === 1 || next[3] === 2 ? 0.45 : 1.1)) return true;   // (digging and filling earth is quicker)
@@ -4850,6 +4898,247 @@ function workStep(n, dt) {
   try { a.do?.(); } catch (err) { console.warn('work', err); }
   return true;
 }
+// ---------- walls, a fort, the capital, and roads (December 19, evening) ----------
+// More for the villagers to build: a fort, a wooden palisade right round the village, a market, a granary, and the
+// village's capital in the style of a great city (a Greek temple, a Roman basilica with a dome, an Egyptian temple
+// with its pylon gate, a Maya pyramid, a Chinese palace), or one of your own designs from the building designer
+// (H then B). And roads: every building gets a dirt path to the square round the camp fire, joining the paths already
+// there, laid a block at a time.
+Object.assign(BUILDINGS, {
+  fort: { name: 'a fort', w: 15, d: 15, say: 'A stone fort with four towers and battlements, and a gate. The safest place for miles!' },
+  palisade: { name: 'walls round the village', w: 1, d: 1, big: true, say: 'A wall of sharpened logs right round the village, with a gate on every side. That will take a lot of trees!' },
+  capital: { name: 'the capital', w: 13, d: 13, say: 'The finest building of all, the heart of our village.' },
+  market: { name: 'a market', w: 9, d: 7, say: 'A market with stalls and coloured awnings, for buying and selling.' },
+  granary: { name: 'a granary', w: 5, d: 5, say: 'A granary of mud brick with a thatched roof, to keep the grain safe from rain and mice.' },
+});
+const CAPITAL_STYLES = {
+  greek: 'a Greek temple of marble, with columns all round, like the Parthenon in Athens',
+  roman: 'a Roman basilica of brick, with a columned porch and a great dome, like the Pantheon in Rome',
+  egyptian: 'an Egyptian temple of sandstone, with a pylon gateway and a hall of columns, like Karnak',
+  maya: 'a Maya pyramid of limestone, with a temple on top, like the ones at Tikal and Chichén Itzá',
+  chinese: 'a Chinese palace hall of red lacquered pillars under a golden roof, like the Forbidden City',
+};
+/// The capital's style that suits the land the village is in.
+function homeStyle(x, z) { const l = landAt(x / KM, z / KM); return l === 'egypt' ? 'egyptian' : l === 'yucatan' ? 'maya' : l === 'asia' ? 'chinese' : 'greek'; }
+/// A building's name and size: one of BUILDINGS, or one of your designs.
+const bdef = (b) => b?.def || BUILDINGS[b?.type] || { name: 'a building', w: 6, d: 6 };
+Object.assign(WORK_PLANS, {
+  fort(P2) {
+    const S = B2.stoneBricks ?? 55, ring = (dx, dz) => dx === 0 || dz === 0 || dx === 14 || dz === 14;
+    const tower = (dx, dz) => (dx < 3 || dx > 11) && (dz < 3 || dz > 11);
+    for (let y = 0; y < 4; y++) for (let dz = 0; dz < 15; dz++) for (let dx = 0; dx < 15; dx++) {
+      if (!ring(dx, dz) || (dz === 0 && dx >= 6 && dx <= 8 && y < 3)) continue;   // (the gate)
+      P2(dx, y, dz, S);
+    }
+    for (let dz = 0; dz < 15; dz++) for (let dx = 0; dx < 15; dx++) if (ring(dx, dz) && !tower(dx, dz) && (dx + dz) % 2 === 0) P2(dx, 4, dz, S);   // battlements
+    for (const [ox, oz] of [[0, 0], [12, 0], [0, 12], [12, 12]]) {
+      for (let y = 0; y < 7; y++) for (let dz = 0; dz < 3; dz++) for (let dx = 0; dx < 3; dx++) if (dx !== 1 || dz !== 1) P2(ox + dx, y, oz + dz, S);
+      for (const [dx, dz] of [[0, 0], [2, 0], [0, 2], [2, 2]]) P2(ox + dx, 7, oz + dz, S);
+      P2(ox + 1, 7, oz + 1, 56);
+    }
+    for (let y = 0; y < 5; y++) P2(7, y, 8, 34);   // the flagpole, and its flag
+    P2(8, 4, 8, 98); P2(9, 4, 8, 98); P2(8, 3, 8, 98); P2(9, 3, 8, 98);
+  },
+  market(P2) {
+    const awnings = [98, 203, B2.saffronClothBlock ?? 98, B2.indigoClothBlock ?? 203, B2.malachiteClothBlock ?? 98, 98];
+    let k = 0;
+    for (const z0 of [0, 4]) for (const x0 of [0, 3, 6]) {
+      for (const [dx, dz] of [[0, 0], [2, 0], [0, 2], [2, 2]]) { P2(x0 + dx, 0, z0 + dz, 34); P2(x0 + dx, 1, z0 + dz, 34); }
+      for (let dz = 0; dz < 3; dz++) for (let dx = 0; dx < 3; dx++) P2(x0 + dx, 2, z0 + dz, awnings[k % awnings.length]);
+      P2(x0 + 1, 0, z0 + (z0 ? 2 : 0), B2.table ?? 23);
+      k++;
+    }
+  },
+  granary(P2) {
+    for (let y = 0; y < 4; y++) for (let dz = 0; dz < 5; dz++) for (let dx = 0; dx < 5; dx++) {
+      if (!(dx === 0 || dz === 0 || dx === 4 || dz === 4) || ((dx === 0 || dx === 4) && (dz === 0 || dz === 4))) continue;
+      if (dz === 0 && dx === 2 && y < 2) continue;
+      P2(dx, y, dz, 53);
+    }
+    for (let dz = 0; dz < 5; dz++) for (let dx = 0; dx < 5; dx++) if (!((dx === 0 || dx === 4) && (dz === 0 || dz === 4))) P2(dx, 4, dz, B2.thatch ?? 23);
+    for (let dz = 1; dz < 4; dz++) for (let dx = 1; dx < 4; dx++) P2(dx, 5, dz, B2.thatch ?? 23);
+    P2(2, 6, 2, B2.thatch ?? 23);
+    P2(1, 0, 3, B2.hayBale ?? 216); P2(3, 0, 3, B2.hayBale ?? 216);
+  },
+});
+/// The capital, in one of the five styles. Footprint 13 × 13, front at dz 0.
+function capitalPlan(P2, style) {
+  const ringOf = (lo, hi, f) => { for (let dz = lo; dz <= hi; dz++) for (let dx = lo; dx <= hi; dx++) if (dx === lo || dz === lo || dx === hi || dz === hi) f(dx, dz); };
+  if (style === 'maya') {
+    const L = 52;
+    for (let k = 0; k < 6; k++) ringOf(k, 12 - k, (dx, dz) => P2(dx, k, dz, L));   // six steps, each a block high: you can climb it
+    ringOf(5, 7, (dx, dz) => { if (!(dz === 5 && dx === 6)) { P2(dx, 6, dz, B2.redMarble ?? 41); P2(dx, 7, dz, B2.redMarble ?? 41); } });
+    for (let dz = 5; dz <= 7; dz++) for (let dx = 5; dx <= 7; dx++) P2(dx, 8, dz, L);
+    for (const dx of [5, 6, 7]) { P2(dx, 9, 6, L); if (dx === 6) P2(dx, 10, 6, L); }   // the roof comb
+    P2(6, 6, 7, 56);
+    return;
+  }
+  if (style === 'egyptian') {
+    const S = 21;
+    for (let y = 0; y < 5; y++) for (let dz = 3; dz <= 12; dz++) for (let dx = 1; dx <= 11; dx++) if ((dx === 1 || dx === 11 || dz === 12 || dz === 3) && !(dz === 3 && dx >= 5 && dx <= 7 && y < 4)) P2(dx, y, dz, S);
+    for (const ox of [0, 8]) for (let y = 0; y < 8; y++) for (let dz = 0; dz <= 2; dz++) for (let dx = 0; dx <= 4; dx++) {
+      const inset = y >= 6 ? 1 : 0;   // the pylon towers lean in at the top
+      if (dx < inset || dx > 4 - inset) continue;
+      if (dx > inset && dx < 4 - inset && dz === 1) continue;
+      P2(ox + dx, y, dz, y === 5 && dz === 0 ? (B2.blueTile ?? 43) : S);
+    }
+    for (let y = 4; y < 6; y++) for (let dx = 5; dx <= 7; dx++) P2(dx, y, 1, S);   // over the gate
+    for (const [dx, dz] of [[4, 6], [8, 6], [4, 9], [8, 9]]) for (let y = 0; y < 5; y++) P2(dx, y, dz, S);
+    for (let dz = 3; dz <= 12; dz++) for (let dx = 1; dx <= 11; dx++) P2(dx, 5, dz, S);
+    P2(6, 0, 10, B2.goldBlock ?? 45); P2(6, 1, 10, B2.goldBlock ?? 45);
+    return;
+  }
+  if (style === 'chinese') {
+    const R = B2.redLacquer ?? 92, Y = B2.yellowRoof ?? 90;
+    for (let dz = 0; dz <= 12; dz++) for (let dx = 0; dx <= 12; dx++) P2(dx, 0, dz, B2.granite ?? 61);
+    ringOf(1, 11, (dx, dz) => { if (dx % 2 === 1 && dz % 2 === 1) for (let y = 1; y <= 4; y++) P2(dx, y, dz, R); });
+    ringOf(3, 9, (dx, dz) => { for (let y = 1; y <= 4; y++) if (!(dz === 3 && (dx === 5 || dx === 6 || dx === 7) && y < 4)) P2(dx, y, dz, R); });
+    for (let k = 0; k < 6; k++) ringOf(k, 12 - k, (dx, dz) => P2(dx, 5 + k, dz, Y));
+    for (const [dx, dz] of [[0, 0], [12, 0], [0, 12], [12, 12]]) P2(dx, 6, dz, Y);   // upturned eaves
+    P2(6, 11, 6, B2.goldBlock ?? 45);
+    return;
+  }
+  if (style === 'roman') {
+    const Br = 41, M = 42, Lm = 52;
+    for (let y = 0; y < 6; y++) for (let dz = 3; dz <= 11; dz++) for (let dx = 1; dx <= 11; dx++) if ((dx === 1 || dx === 11 || dz === 3 || dz === 11) && !(dz === 3 && dx >= 5 && dx <= 7 && y < 4)) P2(dx, y, dz, Br);
+    for (const dx of [1, 3, 5, 7, 9, 11]) for (let y = 0; y < 5; y++) P2(dx, y, 0, B2.column ?? 44);   // the porch
+    for (let dz = 0; dz <= 2; dz++) for (let dx = 0; dx <= 12; dx++) P2(dx, 5, dz, M);
+    for (let dx = 1; dx <= 11; dx++) P2(dx, 6, 0, M);
+    // The dome, with the open eye at the top (the oculus).
+    for (let k = 0; k <= 4; k++) {
+      const r = Math.sqrt(Math.max(0, 25 - (k * 1.2) ** 2));
+      for (let dz = 3; dz <= 11; dz++) for (let dx = 1; dx <= 11; dx++) {
+        const d = Math.hypot(dx - 6, dz - 7);
+        if (k === 0) P2(dx, 6, dz, d > 4.6 ? Br : Lm);   // the flat roof, and the foot of the dome
+        else if (d <= r + 0.3 && d > r - 1.1 && d > 0.9) P2(dx, 6 + k, dz, Lm);
+      }
+    }
+    return;
+  }
+  // Greek: a marble temple standing on its platform, columns all round, the room for the statue in the middle.
+  const M = 42, C = B2.column ?? 44, T = B2.clayTiles ?? 215;
+  for (let dz = 0; dz <= 12; dz++) for (let dx = 0; dx <= 12; dx++) P2(dx, 0, dz, M);
+  ringOf(1, 11, (dx, dz) => { if (dx % 2 === 1 && dz % 2 === 1) for (let y = 1; y <= 4; y++) P2(dx, y, dz, C); });
+  ringOf(3, 9, (dx, dz) => { for (let y = 1; y <= 4; y++) if (!(dz === 3 && dx === 6 && y < 3)) P2(dx, y, dz, M); });
+  P2(6, 1, 7, B2.goldBlock ?? 45); P2(6, 2, 7, B2.goldBlock ?? 45);
+  for (let dz = 1; dz <= 11; dz++) for (let dx = 1; dx <= 11; dx++) P2(dx, 5, dz, M);
+  for (let k = 0; k < 6; k++) for (let dz = 1; dz <= 11; dz++) for (let dx = 1 + k; dx <= 11 - k; dx++) {
+    if (dz === 1 || dz === 11) P2(dx, 6 + k, dz, dx === 1 + k || dx === 11 - k ? T : M);   // the pediments at each end
+    else if (dx === 1 + k || dx === 11 - k) P2(dx, 6 + k, dz, T);
+  }
+}
+/// The village's wall of logs: a ring right round everything, with a gate at each side and wherever a road goes out.
+function palisadePlan(cx, cz) {
+  let R = 18;
+  for (const v of G.villagers) for (const s of [v.houseAt, v.work?.site]) if (s) R = Math.max(R, Math.hypot(s[0] - cx, s[1] - cz) + 8);
+  for (const [sx, sz, w, d] of G.builtSites || []) R = Math.max(R, Math.hypot(sx + w / 2 - cx, sz + d / 2 - cz) + Math.max(w, d) / 2 + 4);
+  R = Math.min(48, Math.round(R));
+  const plan = [], seen = new Set();
+  for (let a = 0; a < Math.PI * 2; a += 0.4 / R) {
+    const x = Math.round(cx + Math.cos(a) * R), z = Math.round(cz + Math.sin(a) * R), k = x + ',' + z;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const gate = [0, Math.PI / 2, Math.PI, Math.PI * 1.5, Math.PI * 2].some((g) => Math.abs(a - g) * R < 2.2);
+    const road = PATHS.has(k) || PATHS.has((x + 1) + ',' + z) || PATHS.has(x + ',' + (z + 1));
+    const y = soilY(x, z);
+    if (!y || y <= WL || world.hasWater(x, z) || inACity(x, z)) continue;
+    if (gate || road) continue;
+    const post = [0, Math.PI / 2, Math.PI, Math.PI * 1.5, Math.PI * 2].some((g) => { const d = Math.abs(a - g) * R; return d >= 2.2 && d < 3.2; });
+    for (let k2 = 0; k2 < (post ? 4 : 3); k2++) plan.push([x, y + k2, z, B2.spruceLog ?? 11]);
+    if (post) plan.push([x, y + 4, z, 56]);
+  }
+  return { plan, R };
+}
+/// Building one of your own designs (from the building designer), as it is, facing the camp.
+function designPlan(P2, d) {
+  const r = rotated(d, 0);
+  for (let y = 0; y < r.h; y++) for (let dz = 0; dz < r.d; dz++) for (let dx = 0; dx < r.w; dx++) { const b = r.at(dx, y, dz); if (b && !IS_WATER[b]) P2(dx, y, dz, b); }
+}
+
+// Roads: dirt paths from every building's door to the square round the camp fire, joining the paths already there.
+const PATHS = new Set(), LAID = new Set();   // 'x,z' of every path square planned; of those laid (saved as G.paths)
+const PATH_QUEUE = [];                  // still to lay
+const PATHABLE = (b) => b === 1 || b === 2 || b === 26 || b === 4 || /^(Coarse Dirt|Podzol|Mountain Soil|Red Sand|Snowy Grass)$/.test(BLOCKS[b]?.name || '');
+/// The square round the fire, and a road from (fx, fz) to it, or to the nearest road already there.
+function planRoad(fx, fz) {
+  const [cx, cz] = G.camp.spawn, size = 170, ox = Math.round(cx) - size / 2, oz = Math.round(cz) - size / 2;
+  const inside = (x, z) => x >= ox && z >= oz && x < ox + size && z < oz + size;
+  if (!inside(fx, fz)) return 0;
+  // The square: a ring of path round the fire.
+  if (!G.plaza) {
+    for (let dz = -5; dz <= 5; dz++) for (let dx = -5; dx <= 5; dx++) { const d = Math.hypot(dx, dz); if (d >= 2.5 && d <= 4.6) layLater(Math.round(cx) + dx, Math.round(cz) + dz); }
+    G.plaza = true;
+  }
+  const blocked = [];
+  for (const v of G.villagers) {
+    if (v.houseAt) blocked.push([v.houseAt[0], v.houseAt[1], 6, 5]);
+    if (v.work?.site) blocked.push([v.work.site[0], v.work.site[1], BUILDINGS[v.work.type]?.w || 6, BUILDINGS[v.work.type]?.d || 6]);
+  }
+  for (const b of G.builtSites || []) blocked.push(b);
+  const wall = (x, z) => blocked.some(([sx, sz, w, d]) => x >= sx && z >= sz && x < sx + w && z < sz + d);
+  // Cheapest way over the ground: level and old road are easy, a step up or down costs more; no climbing over 1.
+  const N = size * size, cost = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), ht = new Int16Array(N);
+  const id = (x, z) => (z - oz) * size + (x - ox);
+  const heap = [[0, fx, fz]];
+  cost[id(fx, fz)] = 0; ht[id(fx, fz)] = soilY(fx, fz);
+  let end = -1;
+  const pop = () => { let bi = 0; for (let i = 1; i < heap.length; i++) if (heap[i][0] < heap[bi][0]) bi = i; const t = heap[bi]; heap[bi] = heap[heap.length - 1]; heap.pop(); return t; };
+  let steps = 0;
+  while (heap.length && steps++ < 12000) {
+    const [c, x, z] = pop(), i = id(x, z);
+    if (c > cost[i]) continue;
+    if ((PATHS.has(x + ',' + z) && c > 0) || Math.hypot(x - cx, z - cz) < 4.7) { end = i; break; }
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, nz = z + dz;
+      if (!inside(nx, nz)) continue;
+      const j = id(nx, nz), y = soilY(nx, nz);
+      if (!y || y <= WL || world.hasWater(nx, nz) || wall(nx, nz) || Math.abs(y - ht[i]) > 1) continue;
+      const top = world.get(nx, y - 1, nz), above = world.get(nx, y, nz);
+      if (above && !IS_CROSS[above]) continue;   // (something standing there)
+      const nc = c + (PATHS.has(nx + ',' + nz) ? 0.3 : 1) + Math.abs(y - ht[i]) * 1.5 + (PATHABLE(top) || top === 173 ? 0 : 2);
+      if (nc < cost[j]) { cost[j] = nc; from[j] = i; ht[j] = y; heap.push([nc, nx, nz]); }
+    }
+  }
+  if (end < 0) return 0;
+  const cells = [];
+  for (let i = end; i >= 0; i = from[i]) cells.push([ox + (i % size), oz + Math.floor(i / size)]);
+  // Two blocks wide, like a road.
+  for (let k = 0; k < cells.length; k++) {
+    const [x, z] = cells[k], [px, pz] = cells[Math.min(cells.length - 1, k + 1)];
+    layLater(x, z);
+    if (px !== x) layLater(x, z + 1); else layLater(x + 1, z);
+  }
+  return cells.length;
+}
+function layLater(x, z) { const k = x + ',' + z; if (PATHS.has(k)) return; PATHS.add(k); PATH_QUEUE.push([x, z]); }
+let pathT = 0;
+/// A few path squares laid each second, while you're near enough to see it happen.
+function layPaths(dt) {
+  if (!PATH_QUEUE.length || !G.camp || Math.hypot(P.x - G.camp.spawn[0], P.z - G.camp.spawn[1]) > 160) return;
+  if ((pathT += dt) < 0.25) return;
+  pathT = 0;
+  for (let n = 0; n < 2 && PATH_QUEUE.length; n++) {
+    const [x, z] = PATH_QUEUE.shift(), y = soilY(x, z);
+    if (!y) { PATH_QUEUE.push([x, z]); return; }   // (not in memory yet)
+    const top = world.get(x, y - 1, z), above = world.get(x, y, z);
+    if (!PATHABLE(top)) continue;
+    if (above && IS_CROSS[above] && !IS_WATERY[above]) setBlock(x, y, z, 0);
+    setBlock(x, y - 1, z, 173);
+    LAID.add(x + ',' + z);
+  }
+  G.paths = [...LAID];
+  if (!PATH_QUEUE.length) scheduleSave();
+}
+/// Roads for everything already built (once, for villages from before roads), and for each new building.
+function roadsForAll() {
+  const fronts = [];
+  for (const v of G.villagers) {
+    if (v.houseAt) fronts.push([v.houseAt[0] + 2, v.houseAt[1] - 1]);
+    if (v.work?.site) fronts.push([v.work.site[0] + Math.floor((BUILDINGS[v.work.type]?.w || 6) / 2), v.work.site[1] - 1]);
+  }
+  for (const [sx, sz, w] of G.builtSites || []) fronts.push([sx + Math.floor(w / 2), sz - 1]);
+  for (const [x, z] of fronts) planRoad(x, z);
+}
 /// The quarry pit a builder digs when there's no bare rock: 2 × 2, at most 5 deep, then they start another.
 const PITS = [];   // (the pits dug this session: their bottoms aren't bare rock to quarry)
 function quarryPit(n, B) {
@@ -4860,7 +5149,7 @@ function quarryPit(n, B) {
       for (let k = 0; k < 30 && !B.pit; k++) {
         const a = Math.random() * Math.PI * 2, r = 12 + Math.random() * 8, x = Math.floor(n.x + Math.cos(a) * r), z = Math.floor(n.z + Math.sin(a) * r);
         if (Math.hypot(x - cx, z - cz) < 9) continue;
-        const [sx, sz] = B.site; if (x > sx - 3 && x < sx + BUILDINGS[B.type].w + 3 && z > sz - 4 && z < sz + BUILDINGS[B.type].d + 3) continue;
+        const [sx, sz] = B.site; if (x > sx - 3 && x < sx + bdef(B).w + 3 && z > sz - 4 && z < sz + bdef(B).d + 3) continue;
         if (PITS.some(([px, pz]) => Math.abs(px - x) < 4 && Math.abs(pz - z) < 4)) continue;
         if ([[0, 0], [1, 0], [0, 1], [1, 1]].every(([dx, dz]) => ok(x + dx, z + dz) && world.get(x + dx, soilY(x + dx, z + dz), z + dz) === 0)) { B.pit = [x, z, soilY(x, z)]; PITS.push(B.pit); if (PITS.length > 60) PITS.shift(); }
       }
@@ -4884,12 +5173,12 @@ function findNear(n, test, R) {
   return best;
 }
 /// What a villager makes of what you type to them.
-const BUILD_WORDS = [[/quarry|\bmine\b/i, 'quarry'], [/wood ?lot|\ba wood\b|grove|plantation|forest/i, 'woodlot'], [/sheep|\bpen\b|\bfold\b|paddock/i, 'pen'], [/brick ?yard/i, 'brickyard'], [/pottery|potter/i, 'pottery'], [/forge|smithy/i, 'forge'], [/bakery|bakehouse/i, 'bakery'], [/weav/i, 'weavingShed'], [/barracks|training/i, 'barracks'], [/farm|field/i, 'farmstead'], [/big house|mansion|villa|two.?stor/i, 'bigHouse'], [/tower|lookout/i, 'tower'], [/well/i, 'well'], [/wall/i, 'wall'], [/farm|field/i, 'farm'], [/barn|stable|shed/i, 'barn'], [/temple|shrine|church/i, 'temple'], [/house|home|hut|cottage/i, 'house']];
+const BUILD_WORDS = [[/shelter|\bhut\b/i, 'shelter'], [/clearing/i, 'clearing'], [/capital|palace|town hall|forum|citadel|parliament/i, 'capital'], [/\bfort\b|fortress|castle|stronghold/i, 'fort'], [/palisade|\bwalls\b|village wall|city wall|wall (round|around)|stockade/i, 'palisade'], [/market|bazaar|stalls/i, 'market'], [/granary|grain store|storehouse/i, 'granary'], [/quarry|\bmine\b/i, 'quarry'], [/wood ?lot|\ba wood\b|grove|plantation|forest/i, 'woodlot'], [/sheep|\bpen\b|\bfold\b|paddock/i, 'pen'], [/brick ?yard/i, 'brickyard'], [/pottery|potter/i, 'pottery'], [/forge|smithy/i, 'forge'], [/bakery|bakehouse/i, 'bakery'], [/weav/i, 'weavingShed'], [/barracks|training/i, 'barracks'], [/farm|field/i, 'farmstead'], [/big house|mansion|villa|two.?stor/i, 'bigHouse'], [/tower|lookout/i, 'tower'], [/well/i, 'well'], [/wall/i, 'wall'], [/farm|field/i, 'farm'], [/barn|stable|shed/i, 'barn'], [/temple|shrine|church/i, 'temple'], [/house|home|hut|cottage/i, 'house']];
 function villagerHears(who, text) {
   const v = who.v, t = text.trim().toLowerCase();
   if (!t) return 'Yes?';
   if (/\b(clear|level|flatten)\b/.test(t) && !/\bfarm|house|tower|well|wall|barn|temple|shelter|quarry|pen\b/.test(t)) {
-    if (v.build && v.build.i < v.build.plan.length) { v.queue = 'clearing'; return `I'm still building ${BUILDINGS[v.build.type].name}. I'll clear some ground next!`; }
+    if (v.build && v.build.i < v.build.plan.length) { v.queue = 'clearing'; return `I'm still building ${bdef(v.build).name}. I'll clear some ground next!`; }
     if (!startBuilding(v, 'clearing', [who.x, who.z])) return "There's nowhere near here I can clear: it's all water, cliffs, city or things you've built.";
     v.order = 'build'; who.task = null; scheduleSave();
     return BUILDINGS.clearing.say + ' Then anyone can build there.';
@@ -4897,7 +5186,16 @@ function villagerHears(who, text) {
   if (/\b(build|make|construct|put up|raise)\b/.test(t) || BUILD_WORDS.some(([re]) => re.test(t)) && /\b(a|an|the|some)\b/.test(t)) {
     const hit = BUILD_WORDS.find(([re]) => re.test(t));
     if (!hit) return `What shall I build? I know how to build ${Object.values(BUILDINGS).map((b) => b.name).join(', ').replace(/, ([^,]*)$/, ' or $1')}.`;
-    if (v.build && v.build.i < v.build.plan.length) { v.queue = hit[1]; return `I'm still building ${BUILDINGS[v.build.type].name}. I'll build ${BUILDINGS[hit[1]].name} next, once it's done!`; }
+    if (v.build && v.build.i < v.build.plan.length) { v.queue = hit[1]; return `I'm still building ${bdef(v.build).name}. I'll build ${BUILDINGS[hit[1]].name} next, once it's done!`; }
+    if (hit[1] === 'capital') {
+      if (G.capital) return 'We have a capital already! There can only be one heart of the village.';
+      if (G.villagers.some((u) => u.build?.type === 'capital')) return 'Someone is already building the capital!';
+      const style = Object.keys(CAPITAL_STYLES).find((k) => t.includes(k.slice(0, 4))) || homeStyle(who.x, who.z);
+      if (!startBuilding(v, 'capital', null, { style })) return "There's nowhere near the camp I can clear for that: it's all water, cliffs, city or things you've built.";
+      v.order = 'build'; who.task = null; scheduleSave();
+      const N = stillNeeds(v.build);
+      return `The capital! I'll build ${CAPITAL_STYLES[style]}. It's big: about ${N.wood} wood and ${N.stone} stone, so it will take a while. You can give me some to help.`;
+    }
     if (!startBuilding(v, hit[1])) return "There's nowhere near the camp I can clear for that: it's all water, cliffs, city or things you've built.";
     v.order = 'build'; who.task = null; scheduleSave();
     const N = stillNeeds(v.build);
@@ -7602,7 +7900,7 @@ function save() {
     for (const [i, b] of world.allEdits()) edits.push(i, b);
     const bag = new Inventory(); bag.slots = inv.slots.map((s) => s && { ...s });
     for (const d of drops) bag.add(d.id, d.n);
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, fire: G.fire || undefined, fert: G.fert, chests: G.chests, books: G.books, conquered: G.conquered, farms: G.farms || undefined, cleared: G.cleared || undefined, builtSites: G.builtSites || undefined, quarried: G.quarried || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, fire: G.fire || undefined, fert: G.fert, chests: G.chests, books: G.books, conquered: G.conquered, farms: G.farms || undefined, cleared: G.cleared || undefined, paths: G.paths || undefined, capital: G.capital || undefined, builtSites: G.builtSites || undefined, quarried: G.quarried || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
       animals: keptAnimals(), money: money.state() }));
   } catch (_) { /* storage may be off (private window): the game still plays */ }
 }
@@ -8508,7 +8806,7 @@ function start() {
   GROW = (s0 && Array.isArray(s0.grow)) ? s0.grow : []; G.built = (s0 && s0.built) || 0;
   G.story = (s0 && s0.story && EMPIRES[s0.story.empire]) ? s0.story : null;
   G.fire = (s0 && s0.fire) || null; G.quarried = (s0 && s0.quarried) || {};
-  G.fert = (s0 && Array.isArray(s0.fert)) ? s0.fert : []; G.chests = (s0 && s0.chests) || {}; G.books = (s0 && s0.books) || {}; G.conquered = (s0 && s0.conquered) || {}; G.farms = (s0 && s0.farms) || []; G.cleared = (s0 && s0.cleared) || []; G.builtSites = (s0 && Array.isArray(s0.builtSites)) ? s0.builtSites : [];
+  G.fert = (s0 && Array.isArray(s0.fert)) ? s0.fert : []; G.chests = (s0 && s0.chests) || {}; G.books = (s0 && s0.books) || {}; G.conquered = (s0 && s0.conquered) || {}; G.farms = (s0 && s0.farms) || []; G.cleared = (s0 && s0.cleared) || []; G.paths = (s0 && s0.paths) || []; G.capital = (s0 && s0.capital) || null; PATHS.clear(); LAID.clear(); for (const k of G.paths) { PATHS.add(k); LAID.add(k); } G.builtSites = (s0 && Array.isArray(s0.builtSites)) ? s0.builtSites : [];
   // Townspeople: each city keeps a crowd of people round you as you walk its streets, doing their jobs.
   for (const C of MAPS[choice.map].cities) {
     const city = G.cities[C.id], alias = CITY_ALIAS[C.id];
@@ -8704,5 +9002,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, SELF, RECIPES, fellTree, get drops() { return drops; }, get fx() { return fx; }, buildSite, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, capitalPlan, palisadePlan, planRoad, layPaths, PATHS, PATH_QUEUE, roadsForAll, stillNeeds, SELF, RECIPES, fellTree, get drops() { return drops; }, get fx() { return fx; }, buildSite, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
 boot();

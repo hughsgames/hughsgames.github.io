@@ -368,6 +368,16 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   growing crops (`NO_SELF`). `STONES` takes stone too. `blockItem` (the designer) uses `SELF`. Ginkgo leaves give tea
   leaves; palms give dates, or açaí berries in jungle and mangrove (`palmFruit`), from their fronds and when felled. The
   palm crown counts as leaves, so palms topple again (they hadn't since test 25).
+- Test 31 (19 Dec): **more to build, and roads** ("walls, a fort, the capital, and roads" in `game.js`). New `BUILDINGS`:
+  fort (15 × 15, stone, towers, battlements, gate, flag), palisade (`palisadePlan`: a ring of logs round everything built,
+  gates at the four sides and wherever a road goes out; `big` builds have the builder stand by each block), market,
+  granary, and the capital (one only, `G.capital`, saved): `capitalPlan` in five styles (`CAPITAL_STYLES`: Greek temple,
+  Roman basilica with dome and oculus, Egyptian pylon temple, Maya pyramid, Chinese palace), `homeStyle` picks the
+  land's own, or one of your designs (`designPlan`, `startBuilding(v, 'capital' | 'design', null, { design, def })`).
+  `bdef(build)` gives a build's name and size (a design's are on `build.def`). The build menu is in groups. **Roads**:
+  `planRoad` finds the cheapest way (Dijkstra over soil heights, steps of 1, old road cheap, round buildings) from a
+  building's door to the square round the fire or the nearest road, two blocks wide; `layPaths` turns grass and earth to
+  dirt path (173) two squares at a time; laid squares are `G.paths` (saved), and `roadsForAll` runs once a session.
 
 ## The other two versions
 
