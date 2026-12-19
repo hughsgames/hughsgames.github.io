@@ -31,7 +31,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '19 Dec 2026 · Polis World 2 (test 34)';
+const BUILD = '19 Dec 2026 · Polis World 2 (test 35)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
@@ -857,6 +857,14 @@ function placeBlock(t) {
   if (!IS_CROSS[t.b]) { x += t.face[0]; y += t.face[1]; z += t.face[2]; }
   if (!canPlaceAt(x, y, z)) { message("Something's in the way"); return true; }
   let b = ITEM[s.id].block;
+  // A rotating beam goes across the way you're looking, to bar the gateway in front of you.
+  if (BLOCKS[b].beam) {
+    const alongZ = Math.abs(Math.cos(P.yaw)) > Math.abs(Math.sin(P.yaw));
+    setBlock(x, y, z, alongZ ? B2.rotatingBeam : B2.rotatingBeamZ);
+    inv.remove(s.id, 1); P.swing = 0.25; refreshHotbar(); scheduleSave();
+    if (!G.talked.has('_beam')) { G.talked.add('_beam'); message('Put beams side by side across a gateway, and more on top. Press X on one to swing them all open, and again to shut them.'); }
+    return true;
+  }
   // Doors and gates go across the way you're facing (a door also needs room for its top half).
   if (BLOCKS[b].door || BLOCKS[b].gate) {
     const alongZ = Math.abs(Math.cos(P.yaw)) > Math.abs(Math.sin(P.yaw));   // looking along z: the doorway's wall runs along x
@@ -908,6 +916,82 @@ function toggleDoor(x, y, z) {
   scheduleSave();
 }
 const isDoorish = (b) => !!(BLOCKS[b].door || BLOCKS[b].gate);
+
+// ---------- rotating beams (December 19) ----------
+// A gateway is barred with beams laid across it, side by side and one above another. Press X on one and every beam
+// of the gate swings round on its end, the one by the wall (or post), to lie along the way through, away from you;
+// press X again and they swing back across. Each row turns about its own end, so a gate can be any width or height.
+const BEAM_OF = () => ({ x: [B2.rotatingBeam, B2.rotatingBeamOpenX], z: [B2.rotatingBeamZ, B2.rotatingBeamOpenZ] });   // axis → [closed, open]
+const beamAnims = [];
+const isBeam = (b) => !!BLOCKS[b]?.beam;
+/// The row of beams (all the same kind, lying end to end) that the beam at (x, y, z) is part of.
+function beamRow(x, y, z) {
+  const b = world.get(x, y, z), ax = BLOCKS[b].beam, [dx, dz] = ax === 'x' ? [1, 0] : [0, 1], row = [[x, z]];
+  for (let k = 1; k < 24 && world.get(x + dx * k, y, z + dz * k) === b; k++) row.push([x + dx * k, z + dz * k]);
+  for (let k = 1; k < 24 && world.get(x - dx * k, y, z - dz * k) === b; k++) row.unshift([x - dx * k, z - dz * k]);
+  return { b, ax, dx, dz, row };
+}
+const freeFor = (x, y, z) => { const c = world.get(x, y, z); return c === 0 || (IS_CROSS[c] && !IS_WATERY[c] && c !== 56 && c !== 58) || IS_WATER[c]; };
+const youAt = (x, y, z) => x + 1 > P.x - 0.3 && x < P.x + 0.3 && z + 1 > P.z - 0.3 && z < P.z + 0.3 && y + 1 > P.y && y < P.y + 1.8;
+/// Where a row would go when it turns: its pivot end, and the cells it would lie in. Null if there's no room.
+function beamSwing(R0, y) {
+  const { b, ax, dx, dz, row } = R0, n = row.length, open = BLOCKS[b].open, nax = ax === 'x' ? 'z' : 'x', [ndx, ndz] = nax === 'x' ? [1, 0] : [0, 1];
+  const ends = [[row[0], -1], [row[n - 1], 1]];
+  const wallAt = (wx, wz) => { const nb = world.get(wx, y, wz); return IS_SOLID[nb] && !isBeam(nb); };
+  // Opening, it turns about the end against something solid (the wall, a post), and swings away from you. Shutting, it
+  // turns back about the end that has the wall beside it, into the gap between the walls.
+  const away = ax === 'x' ? Math.sign(row[0][1] + 0.5 - P.z) || 1 : Math.sign(row[0][0] + 0.5 - P.x) || 1;
+  let best = null, bestScore = -1;
+  for (const [[px, pz], s] of ends) for (const side of [1, -1]) {
+    const cells = [];
+    for (let k = 0; k < n; k++) cells.push([px + ndx * side * k, pz + ndz * side * k]);
+    if (!cells.slice(1).every(([cx, cz]) => freeFor(cx, y, cz) && !youAt(cx, y, cz))) continue;
+    const score = open
+      ? (wallAt(px - ndx * side, pz - ndz * side) ? 4 : 0) + (wallAt(px + ndx * side * n, pz + ndz * side * n) ? 2 : 0) + (s === -1 ? 1 : 0)
+      : (wallAt(px + dx * s, pz + dz * s) ? 4 : 0) + (side === away ? 2 : 0) + (s === -1 ? 1 : 0);
+    if (score > bestScore) { bestScore = score; best = { pivot: [px, pz], cells, nax, side, open, n }; }
+  }
+  return best;
+}
+function toggleBeams(x, y, z) {
+  const b0 = world.get(x, y, z), kinds = BEAM_OF();
+  // Every row of the gate: this one, and the ones of the same kind straight above and below it.
+  const ys = [y];
+  for (let k = 1; k < 12 && world.get(x, y + k, z) === b0; k++) ys.push(y + k);
+  for (let k = 1; k < 12 && world.get(x, y - k, z) === b0; k++) ys.unshift(y - k);
+  const plans = [];
+  for (const yy of ys) {
+    const R0 = beamRow(x, yy, z), sw = beamSwing(R0, yy);
+    if (!sw) { message(BLOCKS[b0].open ? 'There is no room for the beams to swing shut.' : 'There is no room for the beams to swing open: they need clear ground to swing round into.'); return; }
+    plans.push({ y: yy, R0, sw });
+  }
+  sound.play('door');
+  for (const { y: yy, R0, sw } of plans) {
+    for (const [cx, cz] of R0.row) setBlock(cx, yy, cz, 0);
+    const nb = kinds[sw.nax][sw.open ? 0 : 1];
+    // A beam swinging round on its pivot (drawn for half a second), then laid down where it ends up.
+    const g = new THREE.Group(), [px, pz] = sw.pivot;
+    g.position.set(px + 0.5, yy + 0.5, pz + 0.5);
+    const len = R0.row.length, fromDir = R0.row[0][0] === px && R0.row[0][1] === pz ? 1 : -1;
+    const mesh = boxMesh(R0.ax === 'x' ? len : 0.375, 0.375, R0.ax === 'z' ? len : 0.375, 0x7a5432, 0, 0, 0);
+    if (R0.ax === 'x') mesh.position.x = fromDir * (len - 1) / 2; else mesh.position.z = fromDir * (len - 1) / 2;
+    g.add(mesh); scene.add(g);
+    // The turn that takes the beam from where it lay to where it goes (a quarter turn one way or the other).
+    const a0 = Math.atan2(R0.ax === 'x' ? 0 : fromDir, R0.ax === 'x' ? fromDir : 0), a1 = Math.atan2(sw.nax === 'z' ? sw.side : 0, sw.nax === 'x' ? sw.side : 0);
+    let turn = a1 - a0; while (turn > Math.PI) turn -= Math.PI * 2; while (turn < -Math.PI) turn += Math.PI * 2;
+    beamAnims.push({ g, t: 0, turn, done: () => { for (const [cx, cz] of sw.cells) setBlock(cx, yy, cz, nb); } });
+  }
+  scheduleSave();
+}
+function updateBeams(dt) {
+  for (let i = beamAnims.length - 1; i >= 0; i--) {
+    const a = beamAnims[i];
+    a.t = Math.min(1, a.t + dt / 0.5);
+    const e = a.t * a.t * (3 - 2 * a.t);
+    a.g.rotation.y = -a.turn * e;   // (three.js turns y the other way round from atan2 in x and z)
+    if (a.t >= 1) { scene.remove(a.g); a.g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); beamAnims.splice(i, 1); a.done(); scheduleSave(); }
+  }
+}
 function nextToWall(x, y, z) { return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => { const b = world.get(x + dx, y, z + dz); return IS_CUBE[b] && !IS_CUT[b]; }); }
 /// A sponge soaks up the water around it.
 function soakUp(x, y, z) {
@@ -1010,6 +1094,7 @@ function useOrPlace(sx, sy) {
   if (a.who) { interact(a.who); return; }
   const t = a.block;
   if (t && isDoorish(t.b)) { toggleDoor(t.x, t.y, t.z); return; }
+  if (t && isBeam(t.b)) { toggleBeams(t.x, t.y, t.z); return; }
   if (t && t.b === 162) { openChest(t.x, t.y, t.z); return; }
   if (t && (t.b === 59 || t.b === 60 || t.b === B2.blastFurnace)) { openFurnace(); return; }
   if (t && STATION_OF_BLOCK[t.b]) { openStation(STATION_OF_BLOCK[t.b]); return; }
@@ -1040,6 +1125,7 @@ function tapAt(sx, sy) {
   const t = a.block;
   if (!t) return;
   if (isDoorish(t.b) && input.buildMode) { toggleDoor(t.x, t.y, t.z); return; }
+  if (isBeam(t.b) && input.buildMode) { toggleBeams(t.x, t.y, t.z); return; }
   if (t.b === 59 || t.b === 60 || t.b === B2.blastFurnace) { openFurnace(); return; }
   if (STATION_OF_BLOCK[t.b]) { openStation(STATION_OF_BLOCK[t.b]); return; }
   if (t.b === B2.automaton) { openAutomaton(t.x, t.y, t.z); return; }
@@ -6277,16 +6363,28 @@ const STATION = {};
 for (const id of ['flour']) STATION[id] = 'mill';
 for (const id of ['woolCloth', 'linenCloth', 'kermesCloth', 'saffronCloth', 'indigoCloth', 'malachiteCloth', 'tyrianCloth', 'dyedCloth', 'silkCarpet', 'tradersCarpet']) STATION[id] = 'loom';
 for (const id of ['bread', 'honeyCake', 'datePastry', 'porridge', 'chineseNoodles']) STATION[id] = 'oven';
-const STATION_BLOCK = { mill: B2.mill, loom: B2.loom, oven: B2.oven };
-const STATION_NAME = { mill: 'a mill', loom: 'a loom', oven: 'an oven' };
+// (December 19) Tools, furniture and boats are made at a crafting table; the simple things (planks, sticks, torches,
+// rope, the table itself) anywhere, as before.
+const TABLE_CATS = new Set(['Tools', 'Decor', 'Travel']);
+const stationOf = (r) => STATION[r.out] || (TABLE_CATS.has(r.cat) ? 'table' : null);
+const STATION_BLOCK = { mill: B2.mill, loom: B2.loom, oven: B2.oven, table: B2.craftingTable };
+const STATION_NAME = { mill: 'a mill', loom: 'a loom', oven: 'an oven', table: 'a crafting table' };
 function nearStation(kind) {
   const want = STATION_BLOCK[kind], px = Math.floor(P.x), py = Math.floor(P.y), pz = Math.floor(P.z);
   for (let dy = -2; dy <= 3; dy++) for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) if (world.get(px + dx, py + dy, pz + dz) === want) return true;
   return false;
 }
 let stationFilter = null;
-const STATION_OF_BLOCK = { [B2.mill]: 'mill', [B2.loom]: 'loom', [B2.oven]: 'oven' };
-function openStation(kind) { stationFilter = kind; craftCat = 'All'; if (openPanel !== 'inventory') togglePanel('inventory'); else renderPanel(); }
+const STATION_OF_BLOCK = { [B2.mill]: 'mill', [B2.loom]: 'loom', [B2.oven]: 'oven', [B2.craftingTable]: 'table' };
+/// The book on the crafting table: how to use it.
+const CRAFT_BOOK = `<div class="craftbook"><b>📖 The Crafting Book</b>
+<ol><li>Stand next to this table. Click it (or press X), or press E while you're close to it.</li>
+<li>Pick a group at the top: Tools, Building, Decor, Travel…</li>
+<li>Green squares are things you can make right now. Grey ones need more things first.</li>
+<li>Click a square to see what it needs, then press <b>Craft</b>.</li></ol>
+<p>Simple things (planks, sticks, torches, rope) you can make anywhere. Tools, furniture and boats must be made at a crafting table.</p>
+<p><i>Long ago, carpenters in Egypt and Rome worked at wooden benches like this one, with saws, chisels, mallets and bow drills.</i></p></div>`;
+function openStation(kind) { if (kind === 'table') { stationFilter = null; craftPick = null; if (openPanel !== 'inventory') togglePanel('inventory'); else renderPanel(); return; } stationFilter = kind; craftCat = 'All'; if (openPanel !== 'inventory') togglePanel('inventory'); else renderPanel(); }
 
 // ---------- the map and the compass you can hold ----------
 // Holding a map shows the land round you in the corner of the screen, with you in the middle; holding a compass shows
@@ -6619,7 +6717,7 @@ function collides(x, y, z) {
         const S = SHAPED[b];
         if (S) {
           // A shaped block: only its own boxes are in the way (so you can walk up stairs and stand on a slab).
-          for (const q of S.boxes) if (x + 0.3 * U > bx + q[0] / 16 && x - 0.3 * U < bx + q[3] / 16 && z + 0.3 * U > bz + q[2] / 16 && z - 0.3 * U < bz + q[5] / 16 && y < by + q[4] / 16 && y + 1.8 * U > by + q[1] / 16) return true;
+          for (const q of S.wall || S.boxes) if (x + 0.3 * U > bx + q[0] / 16 && x - 0.3 * U < bx + q[3] / 16 && z + 0.3 * U > bz + q[2] / 16 && z - 0.3 * U < bz + q[5] / 16 && y < by + q[4] / 16 && y + 1.8 * U > by + q[1] / 16) return true;
           // A pane (glass) also reaches out to whatever it joins on to, so you can't slip past it.
           if (S.connect === 'pane') for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             const nb = world.get(bx + dx, by, bz + dz);
@@ -7582,7 +7680,7 @@ function renderPanel() {
     const cats = ['All', 'Basics', 'Food', 'Clothing', 'Building', 'Decor', 'Tools', 'Travel', 'Smelting'];
     const chips = $('chips'); chips.innerHTML = '';
     for (const c of cats) { const b = document.createElement('button'); b.className = 'chip' + (c === craftCat ? ' on' : ''); b.textContent = c; b.addEventListener('click', () => { craftCat = c; renderPanel(); }); chips.appendChild(b); }
-    const list = RECIPES.filter((r) => (craftCat === 'All' || r.cat === craftCat) && (!stationFilter || STATION[r.out] === stationFilter));
+    const list = RECIPES.filter((r) => (craftCat === 'All' || r.cat === craftCat) && (!stationFilter || stationOf(r) === stationFilter));
     if (stationFilter) { const b = document.createElement('button'); b.className = 'chip on'; b.textContent = `Made at ${STATION_NAME[stationFilter]} ✕`; b.addEventListener('click', () => { stationFilter = null; renderPanel(); }); chips.prepend(b); }
     const q = invQuery(), shown = list.filter((r) => recipeHit(r, q));
     const sorted = shown.filter((r) => inv.canMake(r)).concat(shown.filter((r) => !inv.canMake(r)));
@@ -7592,7 +7690,7 @@ function renderPanel() {
     if (craftPick && !sorted.includes(craftPick)) craftPick = null;
     // The recipes as a grid of small tiles (green: you can make it now). Pick one to see what it needs, and make it.
     for (const r of sorted) {
-      const at = STATION[r.out], atOk = !at || nearStation(at);
+      const at = stationOf(r), atOk = !at || nearStation(at);
       const can = inv.canMake(r) && (!r.furnace || furnace) && atOk;
       const tile = document.createElement('button');
       tile.className = 'rtile' + (can ? ' can' : ' no') + (craftPick === r ? ' on' : '');
@@ -7605,11 +7703,11 @@ function renderPanel() {
     const info = $('recipeInfo'); info.innerHTML = '';
     const r = craftPick || (q && sorted.length === 1 ? sorted[0] : null);
     if (r) {
-      const at = STATION[r.out], atOk = !at || nearStation(at);
+      const at = stationOf(r), atOk = !at || nearStation(at);
       const can = inv.canMake(r) && (!r.furnace || furnace) && atOk;
       const row = document.createElement('div'); row.className = 'recipe';
       row.innerHTML = `<div class="ri">${iconImg(r.out, 32)}${r.n > 1 ? `<span class="n">${r.n}</span>` : ''}</div>
-        <div class="rt"><b>${ITEM[r.out].name}</b>${r.furnace && !furnace ? '<em>Stand next to a furnace</em>' : ''}${!atOk ? `<em>Stand next to ${STATION_NAME[at]}</em>` : ''}${r.note ? `<small>${r.note}</small>` : ''}
+        <div class="rt"><b>${ITEM[r.out].name}</b>${r.furnace && !furnace ? '<em>Stand next to a furnace</em>' : ''}${!atOk ? `<em>Stand next to ${STATION_NAME[at]}${at === 'table' ? ' (4 planks make one)' : ''}</em>` : ''}${r.note ? `<small>${r.note}</small>` : ''}
         <div class="needs">${r.inputs.map(([ids, c]) => { const have = inv.countAny(ids); return `<span class="${have >= c ? 'ok' : 'no'}" title="${ITEM[ids[0]].name}">${iconImg(ids[0], 16)}${ITEM[ids[0]].name} ${have}/${c}</span>`; }).join('')}</div></div>`;
       const btn = document.createElement('button');
       btn.className = 'make'; btn.disabled = !can; btn.textContent = r.furnace ? 'Smelt' : 'Craft';
@@ -7621,7 +7719,8 @@ function renderPanel() {
         renderPanel();
       });
       row.appendChild(btn); info.appendChild(row);
-    } else if (sorted.length) info.innerHTML = '<div class="rhint">Pick a recipe to see what it needs. Green ones you can make right now.</div>';
+    } else if (nearStation('table')) info.innerHTML = CRAFT_BOOK;   // (the book lying open on the crafting table)
+    else if (sorted.length) info.innerHTML = '<div class="rhint">Pick a recipe to see what it needs. Green ones you can make right now.</div>';
   } else if (openPanel === 'map') {
     $('map').hidden = false;
     drawMap();
@@ -9058,7 +9157,7 @@ function frame(now) {
       } else breaking = null;
     }
     updateBreaking(dt);
-    updateFx(dt); updateDrops(dt); updateParticles(dt); updateFurnaces(dt);
+    updateFx(dt); updateDrops(dt); updateBeams(dt); updateParticles(dt); updateFurnaces(dt);
     updateMobs(dt); guardNests(dt); guardAtlantis(dt); updateTravellers(dt); updateNpcs(dt); try { battleStep(dt); } catch (err) { console.warn('battle', err); } updateHerds(dt); updateCities(dt); updateDiscovery(dt); updateVillage(dt); updateMoney(dt); updateStory(dt); updateWanderers(dt); updateLives(dt);
     updateFlow(dt); updateSwimmers(dt); updateRelics(dt); updateDesign(dt); updateSpray(dt);
     updateSurvival(dt); updateDaylight(dt); updateCityVisits(dt); updateGrowth(dt); updateCourts(dt); updatePets(dt); updateHeldThings(dt); updateArrows(dt); updateAutomatons(dt);
@@ -9082,5 +9181,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, capitalPlan, palisadePlan, planRoad, layPaths, PATHS, PATH_QUEUE, roadsForAll, stillNeeds, SELF, RECIPES, fellTree, get drops() { return drops; }, get fx() { return fx; }, buildSite, soilY, selectSlot, updateDrops, throwHeld, soilY, G2edits() { return G.edits; }, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, capitalPlan, palisadePlan, planRoad, layPaths, PATHS, PATH_QUEUE, roadsForAll, stillNeeds, SELF, RECIPES, fellTree, get drops() { return drops; }, get fx() { return fx; }, buildSite, soilY, toggleBeams, updateBeams, openStation, SELF, selectSlot, updateDrops, throwHeld, soilY, G2edits() { return G.edits; }, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
 boot();

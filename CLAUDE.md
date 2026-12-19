@@ -397,6 +397,15 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   (`CUT_STEMS`) still give their stems. Rope from 3 vines (green, hanging, kudzu, strangler; dead vine gives 1). The
   mouse: a refused pointer lock after it has once held (Chrome refuses one asked for too soon after Escape) no longer
   switches to loose-mouse looking (`lockRefused` tries again in 1.3 s; the veil asks for a click).
+- Test 35 (19 Dec): **crafting table** (`craftingTable`, 4 planks): recipes in `TABLE_CATS` (Tools, Decor, Travel) need
+  one within 4 blocks (`stationOf`, the `'table'` station); everything else is made anywhere as before. X on it opens
+  crafting, and while you're near one the recipe box shows the book that lies open on it (`CRAFT_BOOK`). A shaped
+  block's box may carry its own pictures (`q[6]`, `q[7]`: the book's pages and edges). **Rotating beams**
+  ("rotating beams" in `game.js`; blocks `rotatingBeam`/`rotatingBeamZ` closed, `rotatingBeamOpenX`/`OpenZ` open, all
+  one item): laid across the way you look; X swings every row of the gate (same kind straight above and below) a
+  quarter turn about the end by the wall, away from you, drawn for half a second (`beamAnims`), and back again
+  (`beamSwing` picks the pivot and side by score). Closed ones bar the way from the ground up (`SHAPED[b].wall`, used by
+  `collides`).
 
 ## The other two versions
 

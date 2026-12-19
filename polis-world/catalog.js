@@ -243,6 +243,26 @@ tile('palmFrond', (t, k) => k.each(t, (x, y, r) => { const d = Math.abs(x - 4.5)
 tile('bananaBunch', (t, k) => k.each(t, (x, y, r) => { if (x >= 4 && x <= 5 && y < 2) return [k.hex(0x6a8a38)]; if (y >= 8 && Math.abs(x - 4.5) < 1.5) return [k.shade(k.hex(0x7a2a5a), 0.9 + r * 0.2)]; const row = y >= 2 && y < 8 && Math.abs(x - 4.5) < 3.6 - (y - 2) * 0.35; return row ? [k.shade(k.hex(y % 2 ? 0xe8d040 : 0xb8b030), 0.88 + r * 0.2)] : k.clear; }));
 tile('bambooLeaf', (t, k) => k.each(t, (x, y, r) => { const w = 1.6 * Math.sin(Math.PI * (y + 0.5) / 10) + 0.3; return Math.abs(x - 4.5) < w ? [k.shade(k.hex(0x5aa03a), 0.85 + r * 0.3)] : k.clear; }));
 tile('redAlgae', (t, k) => k.each(t, (x, y, r) => { const stalk = Math.abs(x - 2 - Math.sin(y * 0.9)) < 0.8 || Math.abs(x - 7 + Math.sin(y * 0.8)) < 0.8 || (y > 3 && Math.abs(x - 4.5 - Math.sin(y)) < 0.7); return stalk ? [k.shade(k.hex(0xb8283a), 0.8 + r * 0.4)] : k.clear; }));
+// December 19 (4): the crafting table (its top marked out for work, tools hung on its side) and the book lying open on it.
+tile('craftTop', (t, k) => k.each(t, (x, y, r) => {
+  if (x === 0 || x === 9 || y === 0 || y === 9) return [k.shade(k.hex(0x6b4a2b), 0.9 + r * 0.1)];
+  if ((x === 3 || x === 6) && y > 0 && y < 9 || (y === 3 || y === 6) && x > 0 && x < 9) return [k.shade(k.hex(0x7a5530), 0.95 + r * 0.08)];
+  return [k.shade(k.hex(0xb88a50), (y % 3 === 1 ? 1.05 : 0.97) * (0.93 + r * 0.1))];
+}));
+tile('craftSide', (t, k) => k.each(t, (x, y, r) => {
+  if (y === 0 || y === 9) return [k.shade(k.hex(0x6b4a2b), 0.9 + r * 0.1)];
+  if (y >= 2 && y <= 4 && x >= 1 && x <= 4 && !(y === 2 && x === 4)) return [k.shade(k.hex(x === 1 ? 0x5a3a20 : 0xb0b4b8), 0.9 + r * 0.15)];   // a saw
+  if (x === 7 && y >= 2 && y <= 7) return [k.shade(k.hex(0x5a3a20), 0.95)];                                                                    // a hammer's handle
+  if (y === 2 && x >= 6 && x <= 8) return [k.shade(k.hex(0x8a9098), 0.95 + r * 0.1)];                                                          // and its head
+  return [k.shade(k.hex(0xa8783e), (y % 3 === 0 ? 0.85 : 1) * (0.92 + r * 0.12))];
+}));
+tile('bookPages', (t, k) => k.each(t, (x, y, r) => {
+  if (y === 0 || y === 9 || x === 0 || x === 9) return [k.shade(k.hex(0x7a2a1a), 0.9 + r * 0.1)];   // the leather cover
+  if (x === 4 || x === 5) return [k.shade(k.hex(x === 4 ? 0xcfc0a0 : 0xbcae90), 1)];                 // the fold
+  if (y % 2 === 0 && y > 1 && y < 8 && (x === 1 || x === 8 || r > 0.25)) return [k.shade(k.hex(0x4a3a2a), 0.9 + r * 0.2)];   // the writing
+  return [k.shade(k.hex(0xefe4c8), 0.96 + r * 0.06)];
+}));
+tile('bookEdge', (t, k) => k.each(t, (x, y, r) => (y < 3 || y > 7 ? [k.shade(k.hex(0x7a2a1a), 0.9 + r * 0.1)] : [k.shade(k.hex(y % 2 ? 0xefe4c8 : 0xd8ccb0), 1)])));
 tile('greenAlgae', (t, k) => k.each(t, (x, y, r) => { const stalk = Math.abs(x - 3 - Math.sin(y * 0.8) * 1.2) < 0.9 || Math.abs(x - 6.5 + Math.sin(y * 0.7)) < 0.9; return stalk && y > 1 ? [k.shade(k.hex(0x3a9a3a), 0.8 + r * 0.4)] : k.clear; }));
 
 /// Paints every new picture into the sheet (engine.js paintTiles calls this with its own helpers).
@@ -256,7 +276,7 @@ export const B2 = {};          // key → block number
 const B2NAME = {};             // key → its name
 // Items that are placed as a block with a different name in code (the item is what you carry, the block what stands).
 const PLACED_AS = { clayPot: 'clayPotBlock', amphora: 'amphoraBlock', candle: 'candleBlock', banner: 'bannerBlock' };
-const SKIP_ITEM = new Set(Object.values(PLACED_AS));
+const SKIP_ITEM = new Set([...Object.values(PLACED_AS), 'rotatingBeamZ', 'rotatingBeamOpenX', 'rotatingBeamOpenZ']);
 export const SHAPED = {};      // block number → { boxes, solid, topY, rotate, connect }
 const slab = [[0, 0, 0, 16, 8, 16]];
 const stairBoxes = (d) => {   // the high side away from you: 0 → +z, 1 → −x, 2 → −z, 3 → +x
@@ -451,6 +471,20 @@ export function addBlocks(def, T, BLOCKS) {
   if (BLOCKS[B2.bananaPlant]) Object.assign(BLOCKS[B2.bananaPlant], { shape: 'fronds', size: null, fronds: { n: 6, len: 2.4, w: 0.8, droop: 0.9, lift: 0.4, tile: T.bananaLeaf, hang: T.bananaBunch } });
   if (BLOCKS[B2.palmCrown]) BLOCKS[B2.palmCrown].fronds = { n: 9, len: 3.8, w: 1.0, droop: 1.8, lift: 0.5, tile: T.palmFrond };
   if (SHAPED[137]) SHAPED[137].sprigs = { tile: T.bambooLeaf, len: 0.75, w: 0.28, chance: 0.6 };
+  // December 19 (4): the crafting table, with a book lying open on it that tells you how to use it; and rotating beams,
+  // which bar a gateway and swing open (game.js, "rotating beams"): closed across the way (along x or z), or open, swung
+  // round to lie along the other way. All four kinds are the same thing to pick up.
+  shaped('craftingTable', 'Crafting Table', [T.craftTop, T.craftSide, T.planks], 2.5, 'axe', 0, 'craftingTable',
+    [[0, 0, 0, 16, 14, 16], [3, 14, 5, 13, 15.5, 11, T.bookPages, T.bookEdge]], { topY: 14 / 16 });
+  const beamT = [T.sprucePlanks ?? T.planks, T.sprucePlanks ?? T.planks, T.sprucePlanks ?? T.planks];
+  const beam = (key, axis, open) => {
+    const along = axis === 'x', b = shaped(key, 'Rotating Beam', beamT, 2, 'axe', 0, 'rotatingBeam',
+      [along ? [0, 5, 5, 16, 11, 11] : [5, 5, 0, 11, 11, 16]], { extra: { beam: axis, open } });
+    // (closed, it bars the way from the ground up, so nobody slips under it or hops over)
+    SHAPED[b].wall = open ? null : [along ? [0, 0, 5, 16, 16, 11] : [5, 0, 0, 11, 16, 16]];
+    return b;
+  };
+  beam('rotatingBeam', 'x', false); beam('rotatingBeamZ', 'z', false); beam('rotatingBeamOpenX', 'x', true); beam('rotatingBeamOpenZ', 'z', true);
   return id;
 }
 
@@ -677,6 +711,9 @@ export function addItems(it, r, ITEM) {
   r('saffronCloth', 1, 'Decor', [['woolCloth', 1], ['saffron', 1]]); r('indigoCloth', 1, 'Decor', [['woolCloth', 1], ['indigoLeaves', 2]]);
   r('malachiteCloth', 1, 'Decor', [['woolCloth', 1], ['malachite', 1]]); r('tyrianCloth', 1, 'Decor', [['woolCloth', 1], ['murex', 3]]);
   r('dyedCloth', 1, 'Decor', [['woolCloth', 1], ['blueberries', 2]]);
+  r('craftingTable', 1, 'Basics', [['planks', 4]], 'Carpenters in ancient Egypt and Rome worked at wooden benches like this, with saws, chisels, mallets and bow drills. Tools, furniture and boats are made at a crafting table.');
+  r('rotatingBeam', 2, 'Building', [['planks', 3], ['ironIngot', 1]], 'Put them across a gateway in your walls, one above the other, and press X to swing them open or shut. City gates were barred with great beams of wood.');
+  r('rotatingBeam', 2, 'Building', [['planks', 3], ['bronzeIngot', 1]]); r('rotatingBeam', 1, 'Building', [['planks', 3], ['rope', 1]]);
   r('rope', 2, 'Basics', [['greenVine', 3]], 'In the rainforests of the Maya, people twisted the long stems of vines (lianas) into rope and tied houses together with them.');
   r('rope', 2, 'Basics', [['hangingVine', 3]]); r('rope', 2, 'Basics', [['kudzu', 3]]); r('rope', 2, 'Basics', [['stranglerVine', 3]]); r('rope', 1, 'Basics', [['deadVine', 3]]);
   r('trowel', 1, 'Tools', [['flint', 1], ['stick', 1]], 'Dig a plant up with a trowel and you keep the whole plant, roots and all, to plant again. Roman builders used iron trowels to spread mortar, much like ours.');

@@ -1403,7 +1403,7 @@ export function meshChunk(w, cx, cz, only = null) {
     } else if (info.shape === 'boxes') {
       // Shaped blocks (catalog.js): slabs, stairs, poles, panes, tables, pots, bells, signs, carpets…
       const S = SHAPED[b], lt = [sky(x, y + 1, z), fire(x + 0.5, y + 0.5, z + 0.5, 0, 1, 0)], m = IS_CUT[b] ? out.cut : out.solid;
-      for (const q of S.boxes) box(m, x, y, z, [q[0] / 16, q[1] / 16, q[2] / 16], [q[3] / 16, q[4] / 16, q[5] / 16], info.top, info.side, lt, surf(x, y, z));
+      for (const q of S.boxes) box(m, x, y, z, [q[0] / 16, q[1] / 16, q[2] / 16], [q[3] / 16, q[4] / 16, q[5] / 16], q[6] ?? info.top, q[7] ?? info.side, lt, surf(x, y, z));   // (a box may have pictures of its own: the book on the crafting table)
       // A crown on top (a pineapple's leaves), or sprays of leaves at a bamboo cane's joints.
       if (S.crown && !IS_CUBE[get(x, y + 1, z)]) cross(out.cut, x, y + 1, z, S.crown.tile, lt[0], lt[1], true, NO_WATER, false, S.crown.size);
       if (S.sprigs) sprigs(out.cut, x, y, z, S.sprigs, lt[0], lt[1]);
