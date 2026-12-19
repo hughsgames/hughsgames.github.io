@@ -13,6 +13,8 @@ export const ROLES = {
   smith: { title: 'Smith', prop: 'anvil', tool: 'hammer', anim: 'hammer', gift: [['bronzeIngot', 1]], say: 'Give me a hot fire and I\'ll make tools and metal for the village.' },
   potter: { title: 'Potter', prop: 'wheel', anim: 'knead', gift: [['lamp', 1], ['clay', 2]], say: 'I\'ll make pots for storing grain and oil, and lamps for the long nights.' },
   weaver: { title: 'Weaver', prop: 'loom', anim: 'weave', gift: [['redCloth', 1]], say: 'Give me wool and a loom and I\'ll weave cloth for clothes and blankets.' },
+  miner: { title: 'Miner', tool: 'pick', anim: 'dig', gift: [['cobblestone', 4]], say: 'I\'ll dig a quarry and cut stone for building, step by step down into the rock. Who knows what ore I\'ll find!' },
+  woodcutter: { title: 'Woodcutter', tool: 'axe', anim: 'hammer', gift: [['oakLog', 2]], say: 'I\'ll plant a wood and cut the trees as they grow, and for every tree I cut I\'ll plant another.' },
 };
 export const REFUGEE_NAMES = ['Ama', 'Bion', 'Daria', 'Eshe', 'Gaius', 'Hesper', 'Ishara', 'Jun', 'Kiya', 'Leon', 'Mira', 'Nabu', 'Priya', 'Rhea', 'Sami', 'Talia', 'Omid', 'Lin', 'Tahu', 'Zara'];
 export const WHY = [

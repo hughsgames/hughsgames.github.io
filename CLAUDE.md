@@ -319,6 +319,18 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   wood, take bare rock or dig a 2 × 2 quarry pit, `quarryPit`, then lay a block every 1.1 s; they clamber over banks
   when stuck). Each villager with a job builds their own house first. The dialogue has a text box (`#dlgAsk`):
   `villagerHears` understands build/follow/stay/guard/harvest/wood/work.
+- Test 26 (19 Dec): **workplaces** ("workplaces" in `game.js`). Each villager with a job first builds a real workplace
+  (`WORKPLACE`: role → building, `WORK_PLANS` for their blocks, built by the same gather-and-lay builder), then their
+  house, then works it (`workStep`, one action at a time from `WORKS[type]`: walk there, pose, change the world):
+  the farmer's fenced farm (wheat, barley, maize rows either side of a water channel; till, sow, harvest), the miner's
+  stepped quarry (`quarry`: six levels, each row a step deeper, then cutting the face), the woodcutter's wood (six
+  saplings; `fellOne` fells one tree, not its neighbours, and replants), the shepherd's pen (three tame mouflon, lambs,
+  shearing over the fence; `isKept` counts pen animals), the brick maker's and potter's yards (`yardWork`: clay pit,
+  drying slots, kiln that lights up), the smith's forge, the baker's bakery and the weaver's shed (`cycleWork`, the
+  weaver stacks bolts of cloth). New roles: miner and woodcutter (`village.js`). What they make goes in `v.haul` for
+  the morning. Villagers walk by `findPath` now (`workWalk`/`stepToward`; its key had overflowed on the 120 km map),
+  climb out of trees, and after 25 s of failing to reach a spot they get there anyway. Building sites keep clear of
+  everything built (`G.builtSites`, saved).
 
 ## The other two versions
 
