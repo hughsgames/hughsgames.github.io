@@ -229,6 +229,17 @@ const TOOL_ART = {
     p.stroke([rot(-1.3, 4.4), rot(1.3, 4.4)], 1.2, () => ramp(MAT.iron)(0.4));      // the peen
     p.stroke([rot(-2.2, 1.1), rot(2.2, 1.1)], 0.7, () => ramp(MAT.iron)(0.26));    // the eye the handle passes through
   },
+  // A gardener's trowel (December 19): a short wooden handle, a bronze ferrule, and a pointed scoop of a blade,
+  // dished down the middle, for lifting a plant out of the ground with its roots.
+  trowel(p) {
+    p.stroke([[4.4, 29.4], [12.6, 21.2]], (t) => 3.4 - t * 0.5, woodPaint(0x8a5a32));
+    p.ball(4.2, 29.6, 2.2, 2.2, ballPaint(0x6a3e22, false));
+    socket(p, 13, 20.8, Math.PI / 4, 2.6, 3, 'bronze');
+    const c = [21.6, 12.2], a = -Math.PI / 4, rot = (x, y) => [c[0] + x * Math.cos(a) - y * Math.sin(a), c[1] + x * Math.sin(a) + y * Math.cos(a)];
+    p.poly([[-6.4, -0.2], [-5.4, -3.6], [-1, -4.6], [4, -3.4], [10.2, 0], [4, 3.4], [-1, 4.6], [-5.4, 3.6]].map(([x, y]) => rot(x, y)), litPoly(MAT.iron, 14, 4, 30, 20, 0.3, 0.95));
+    p.stroke([rot(-5.6, 0), rot(9.4, 0)], 1.1, () => ramp(MAT.iron)(0.3));            // the dip down the middle
+    p.stroke([rot(-1, -4.4), rot(4, -3.2), rot(9.8, 0)], 0.9, () => ramp(MAT.iron)(1));   // the edge catching the light
+  },
   // A long shaft with a wide blade socketed across the end, for breaking up the soil.
   hoe(p) {
     haft(p, 3.4, 30, 23, 10.4, 2.3);
@@ -1024,7 +1035,7 @@ const THING_ART = {
 };
 
 // New tool items: what builders, farmers, painters and fishers use (you can make them too).
-export const TOOL_ITEMS = { hammer: 'hammer', hoe: 'hoe', sickle: 'sickle', chisel: 'chisel', brush: 'brush', fishingRod: 'rod', oar: 'oar' };
+export const TOOL_ITEMS = { trowel: 'trowel', hammer: 'hammer', hoe: 'hoe', sickle: 'sickle', chisel: 'chisel', brush: 'brush', fishingRod: 'rod', oar: 'oar' };
 
 /// The picture for an item, or null if this file doesn't paint one (then the game's original picture is used).
 export function paintItem(id, item) {
@@ -1077,7 +1088,7 @@ export const SIZE = {
   crocodileLeather: 0.55, tigerLeather: 0.6, goldenEgg: 0.16,
   maize: 0.22, maizeSeeds: 0.12, honey: 0.2, silkFiber: 0.3, cocoaBean: 0.08, acaiBerry: 0.1,
 };
-export const isLongTool = (id) => /(Pickaxe|Axe|Shovel|Sword)$/.test(id) || ['ironSpear', 'hammer', 'hoe', 'sickle', 'chisel', 'brush', 'fishingRod', 'oar', 'stick', 'trident'].includes(id);
+export const isLongTool = (id) => /(Pickaxe|Axe|Shovel|Sword)$/.test(id) || ['ironSpear', 'trowel', 'hammer', 'hoe', 'sickle', 'chisel', 'brush', 'fishingRod', 'oar', 'stick', 'trident'].includes(id);
 export function realSize(id) { const t = Object.keys(TOOL_LEN).find((k) => id.endsWith(k)); return SIZE[id] ?? (t ? TOOL_LEN[t] : 0.3); }
 /// The size of one picture pixel in blocks, so the whole thing comes out at its real size. Tools are drawn
 /// corner to corner, so their length is measured along the diagonal.

@@ -389,6 +389,14 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   found nowhere bigger than a shelter. Rough sites may now cross a road (dirt path, an extra cost), a third pass takes
   steep ground (±10, out to 160 m), and `levelling` clears up to 14 blocks up (bamboo is up to 10 tall). Check with a
   script that calls `buildSite(w, d)` a few times at a home in each land (jungle at 20000,20000 and 25000,35000).
+- Test 34 (19 Dec): **Q** drops what's in your hand (`throwHeld`; Shift/Ctrl+Q the whole stack): it lies there
+  (`thrown` drops don't fly back after 25 s) until you walk over it, and is saved as `ground`. **Enter** does what X
+  does (and is kept from pressing whichever button last had the focus). **Trowel** (`trowel`: flint, bronze or iron and
+  a stick; drawn by `TOOL_ART.trowel`): plants (`NEEDS_TROWEL`: cross plants but torches, campfires, cocoons, and the
+  pineapple) drop themselves only when dug up with one; their fruit, seeds and leaves still drop. Vines and papyrus
+  (`CUT_STEMS`) still give their stems. Rope from 3 vines (green, hanging, kudzu, strangler; dead vine gives 1). The
+  mouse: a refused pointer lock after it has once held (Chrome refuses one asked for too soon after Escape) no longer
+  switches to loose-mouse looking (`lockRefused` tries again in 1.3 s; the veil asks for a click).
 
 ## The other two versions
 

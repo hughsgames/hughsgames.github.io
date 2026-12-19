@@ -26,7 +26,7 @@ for (const [k, n, tier] of toolTiers) {
   it(k + 'Shovel', n + ' Shovel', { tool: 'shovel', tier }); it(k + 'Sword', n + ' Sword', { tool: 'sword', tier });
 }
 it('ironSpear', 'Iron Spear', { tool: 'spear', tier: 4 });
-for (const [k, n] of [['hammer', 'Hammer'], ['hoe', 'Hoe'], ['sickle', 'Sickle'], ['chisel', 'Chisel'], ['brush', 'Brush'], ['fishingRod', 'Fishing Rod'], ['oar', 'Oar']]) it(k, n, { tool: 'craft', tier: 1 });
+for (const [k, n] of [['trowel', 'Trowel'], ['hammer', 'Hammer'], ['hoe', 'Hoe'], ['sickle', 'Sickle'], ['chisel', 'Chisel'], ['brush', 'Brush'], ['fishingRod', 'Fishing Rod'], ['oar', 'Oar']]) it(k, n, { tool: 'craft', tier: 1 });
 it('brick', 'Baked Brick', { block: 41 }); it('marble', 'Marble', { block: 42 }); it('blueTile', 'Blue Glazed Brick', { block: 43 });
 it('column', 'Marble Column', { block: 44 }); it('goldBlock', 'Gold Block', { block: 45 }); it('lamp', 'Oil Lamp', { block: 46 });
 it('limestone', 'Limestone', { block: 52 }); it('mudBrick', 'Mud Brick', { block: 53 }); it('carvedStone', 'Carved Stone', { block: 54 });

@@ -677,6 +677,10 @@ export function addItems(it, r, ITEM) {
   r('saffronCloth', 1, 'Decor', [['woolCloth', 1], ['saffron', 1]]); r('indigoCloth', 1, 'Decor', [['woolCloth', 1], ['indigoLeaves', 2]]);
   r('malachiteCloth', 1, 'Decor', [['woolCloth', 1], ['malachite', 1]]); r('tyrianCloth', 1, 'Decor', [['woolCloth', 1], ['murex', 3]]);
   r('dyedCloth', 1, 'Decor', [['woolCloth', 1], ['blueberries', 2]]);
+  r('rope', 2, 'Basics', [['greenVine', 3]], 'In the rainforests of the Maya, people twisted the long stems of vines (lianas) into rope and tied houses together with them.');
+  r('rope', 2, 'Basics', [['hangingVine', 3]]); r('rope', 2, 'Basics', [['kudzu', 3]]); r('rope', 2, 'Basics', [['stranglerVine', 3]]); r('rope', 1, 'Basics', [['deadVine', 3]]);
+  r('trowel', 1, 'Tools', [['flint', 1], ['stick', 1]], 'Dig a plant up with a trowel and you keep the whole plant, roots and all, to plant again. Roman builders used iron trowels to spread mortar, much like ours.');
+  r('trowel', 1, 'Tools', [['bronzeIngot', 1], ['stick', 1]]); r('trowel', 1, 'Tools', [['ironIngot', 1], ['stick', 1]]);
   r('rope', 2, 'Basics', [['rawCotton', 2]]); r('rope', 2, 'Basics', [['palmFronds', 3]]); r('basket', 1, 'Basics', [['papyrusRods', 3]]);
   // Food.
   r('flour', 2, 'Food', [['wheat', 2]], 'Grind grain in a mill and you get flour.'); r('flour', 2, 'Food', [['barley', 2]]);

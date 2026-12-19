@@ -31,7 +31,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '19 Dec 2026 · Polis World 2 (test 33)';
+const BUILD = '19 Dec 2026 · Polis World 2 (test 34)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
@@ -509,7 +509,11 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyZ') G.camDist = Math.max(2.5, G.camDist - 1);
   if (e.code === 'KeyC') G.camDist = Math.min(14, G.camDist + 1);
   // X builds, the same as right-click: places the block in your hand (or builds the design you're placing).
-  if (e.code === 'KeyX' && !openPanel && !dialogueOpen) { if (D.mode) designAction(); else useOrPlace(); }
+  // (Enter mustn't also press whichever button last had the focus, like one on the launch page.)
+  if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !openPanel && !dialogueOpen) { e.preventDefault(); if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }
+  if ((e.code === 'KeyX' || e.code === 'Enter' || e.code === 'NumpadEnter') && !openPanel && !dialogueOpen) { if (D.mode) designAction(); else useOrPlace(); }   // (Enter as well, December 19)
+  // Q drops what's in your hand: one at a time, or the whole stack with Shift or Ctrl.
+  if (e.code === 'KeyQ' && !openPanel && !dialogueOpen && !D.mode) throwHeld(e.shiftKey || e.ctrlKey || e.metaKey);
   // Escape always gives you the mouse back (December 13): it shuts any window without taking the mouse again, and
   // pauses the drag-free looking too, until you click the game.
   if (e.code === 'Escape') { if (D.mode) endDesign(); letGoOfMouse(); }
@@ -573,10 +577,17 @@ function requestLock() {
   input.letGo = false;
   if (input.freeLook) { refreshPaused(); return; }
   let asked = false;
-  try { const p = canvas.requestPointerLock(); asked = true; if (p && p.catch) p.catch(dragLookInstead); } catch (_) { dragLookInstead(); }
+  try { const p = canvas.requestPointerLock(); asked = true; if (p && p.catch) p.catch(lockRefused); } catch (_) { lockRefused(); }
   // Some browsers refuse to hold the mouse and never say so. If it has never once caught, play without it.
   // (Only ever: the game lets go of the mouse itself whenever a window opens, and that mustn't count as a refusal.)
   if (asked) setTimeout(() => { if (!lockEverHeld && document.pointerLockElement !== canvas) dragLookInstead(); }, 2500);
+}
+/// The browser said no this time. If it has held the mouse before, that's only Chrome's pause after Escape: try again
+/// in a moment (and the "Click to play" veil stays up meanwhile), rather than letting the pointer roam.
+function lockRefused() {
+  if (!lockEverHeld) { dragLookInstead(); return; }
+  refreshPaused();
+  setTimeout(() => { if (document.pointerLockElement !== canvas && !input.letGo && !openPanel && !dialogueOpen && G.started && input.mode === 'desk') { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => refreshPaused()); } catch (_) { /* the veil asks for a click */ } } }, 1300);
 }
 /// This browser won't let the game hold the mouse, so the player looks around by dragging instead.
 function dragLookInstead() {
@@ -723,6 +734,9 @@ const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeom
 scene.add(outline);
 let breaking = null;
 const heldItem = () => inv.slots[selected];
+/// Plants that only drop themselves when dug up with a trowel: flowers, grasses, bushes, saplings, crops, the pineapple.
+const CUT_STEMS = new Set([135, 136, 138, 160, B2.hangingVine, B2.kudzu, B2.deadVine].filter((b) => b != null));
+const NEEDS_TROWEL = (b) => (IS_CROSS[b] && !IS_WATERY[b] && b !== 56 && b !== 58 && b !== 142 && !CUT_STEMS.has(b)) || b === B2.pineapplePlant;
 const heldTool = () => { const s = heldItem(); return s ? ITEM[s.id].tool ? ITEM[s.id] : null : null; };
 
 /// How much longer than its hardness some blocks take (December 13): ores sit in tough rock, the volcanic and
@@ -800,9 +814,16 @@ function finishBreak(j) {
   else if (j.b === 13) { drops.push(['cactus', 1], ['melonSlice', 1]); }
   else if (j.gets) {
     // The block itself, and a plant's fruit, seeds or leaves as well.
-    const self = SELF.get(j.b);
+    // A plant only comes up whole, to plant again, if you dig it up with a trowel (December 19); otherwise you just get
+    // its fruit, seeds or leaves, if it has any. (Vines and papyrus are cut for their stems, so they still give those.)
+    const trowel = heldItem()?.id === 'trowel';
+    let self = SELF.get(j.b);
+    if (self && !trowel && NEEDS_TROWEL(j.b)) {
+      self = null;
+      if (!G.talked.has('_trowel')) { G.talked.add('_trowel'); message('To keep a whole plant (to plant it again somewhere else), dig it up with a trowel: a stick and a flint make one.'); }
+    }
     if (self) drops.push([self, 1]);
-    if (info.drop && (!self || ((IS_CROSS[j.b] || info.cut || info.shape === 'fronds') && info.drop !== self && ITEM[info.drop] && ITEM[info.drop].block === undefined))) drops.push([info.drop, 1]);
+    if (info.drop && info.drop !== SELF.get(j.b) && (!self || ((IS_CROSS[j.b] || info.cut || info.shape === 'fronds') && info.drop !== self && ITEM[info.drop] && ITEM[info.drop].block === undefined))) drops.push([info.drop, 1]);
     if (j.b === 129 && ITEM.teaLeaves) drops.push(['teaLeaves', 1]);   // ginkgo leaves make a tea (December 19)
     if (j.b === 25 || j.b === B2.palmCrown) drops.push([palmFruit(j.x, j.z), 1 + (Math.random() < 0.5 ? 1 : 0)]);
   }
@@ -1244,17 +1265,37 @@ function dropItem(id, n, x, y, z, spread = 1.4) {
   const a = Math.random() * Math.PI * 2;
   drops.push({ id, n, mesh, x, y, z, vx: Math.cos(a) * (0.3 + Math.random() * 0.7) * spread, vy: 3 + Math.random() * 2, vz: Math.sin(a) * (0.3 + Math.random() * 0.7) * spread, age: 0, spin: (Math.random() - 0.5) * 8 });
 }
+/// Drop (throw a little way in front of you) what you're holding. It lies there until you walk over it again.
+function throwHeld(all) {
+  const s = heldItem();
+  if (!s) { message('Your hand is empty. Pick something on the hotbar (1–9) to drop it with Q.'); return; }
+  const id = s.id, n = all ? s.n : 1;
+  inv.remove(id, n); refreshHotbar(); if (openPanel === 'inventory') renderPanel();
+  if (drops.length > 90) { const old = drops.findIndex((d) => !d.thrown); if (old >= 0) { const d = drops[old]; scene.remove(d.mesh); drops.splice(old, 1); give(d.id, d.n); } }
+  const dir = camera.getWorldDirection(new THREE.Vector3()), h = Math.hypot(dir.x, dir.z) || 1, fx = dir.x / h, fz = dir.z / h;
+  placeThrown(id, n, P.x + fx * 0.6, P.y + 1.4, P.z + fz * 0.6, fx * 4.5, 2.6 + dir.y * 3, fz * 4.5);
+  sound.play('place'); P.swing = 0.25;
+  scheduleSave();
+}
+function placeThrown(id, n, x, y, z, vx = 0, vy = 0, vz = 0) {
+  const before = drops.length;
+  dropItem(id, n, x, y, z, 0);
+  if (drops.length === before) return;
+  Object.assign(drops[drops.length - 1], { vx, vy, vz, thrown: true });
+}
 const droppedNear = (x, z, id, r) => drops.filter((d) => d.id === id && Math.abs(d.x - x) < r && Math.abs(d.z - z) < r).length;
+let groundLater = [];   // things you dropped, from the save: put back once the world is there
 function updateDrops(dt) {
+  if (groundLater.length) { const g = groundLater; groundLater = []; for (const [id, n, x, y, z] of g) if (ITEM[id] && n > 0) placeThrown(id, n, x, y + 0.3, z); }
   const cx = P.x, cy = P.y + 0.9, cz = P.z;
   for (let i = drops.length - 1; i >= 0; i--) {
     const d = drops[i];
     d.age += dt;
     const dx = cx - d.x, dy = cy - d.y, dz = cz - d.z, dist = Math.hypot(dx, dy, dz);
-    if ((d.age > 1.2 && dist < 2.4) || d.age > 25) {
+    if (d.thrown ? d.age > 1.5 && dist < 1.6 : (d.age > 1.2 && dist < 2.4) || d.age > 25) {
       const sp = Math.max(9, dist * 4) * dt / Math.max(dist, 0.001);
       d.x += dx * sp; d.y += dy * sp; d.z += dz * sp;
-      if (dist < 0.7 || d.age > 27) { scene.remove(d.mesh); drops.splice(i, 1); give(d.id, d.n); continue; }
+      if (dist < 0.7 || (d.age > 27 && !d.thrown)) { scene.remove(d.mesh); drops.splice(i, 1); give(d.id, d.n); continue; }
     } else {
       const inW = IS_WATERY[world.get(Math.floor(d.x), Math.floor(d.y), Math.floor(d.z))];
       if (inW) {
@@ -7939,7 +7980,7 @@ function save() {
     for (const [i, b] of world.allEdits()) edits.push(i, b);
     const bag = new Inventory(); bag.slots = inv.slots.map((s) => s && { ...s });
     for (const d of drops) bag.add(d.id, d.n);
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, fire: G.fire || undefined, fert: G.fert, chests: G.chests, books: G.books, conquered: G.conquered, farms: G.farms || undefined, builtTypes: G.builtTypes || undefined, cleared: G.cleared || undefined, paths: G.paths || undefined, capital: G.capital || undefined, builtSites: G.builtSites || undefined, quarried: G.quarried || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, fire: G.fire || undefined, fert: G.fert, chests: G.chests, books: G.books, conquered: G.conquered, farms: G.farms || undefined, ground: drops.some((d) => d.thrown) ? drops.filter((d) => d.thrown).map((d) => [d.id, d.n, +d.x.toFixed(2), +d.y.toFixed(2), +d.z.toFixed(2)]) : undefined, builtTypes: G.builtTypes || undefined, cleared: G.cleared || undefined, paths: G.paths || undefined, capital: G.capital || undefined, builtSites: G.builtSites || undefined, quarried: G.quarried || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
       animals: keptAnimals(), money: money.state() }));
   } catch (_) { /* storage may be off (private window): the game still plays */ }
 }
@@ -8845,7 +8886,7 @@ function start() {
   GROW = (s0 && Array.isArray(s0.grow)) ? s0.grow : []; G.built = (s0 && s0.built) || 0;
   G.story = (s0 && s0.story && EMPIRES[s0.story.empire]) ? s0.story : null;
   G.fire = (s0 && s0.fire) || null; G.quarried = (s0 && s0.quarried) || {};
-  G.fert = (s0 && Array.isArray(s0.fert)) ? s0.fert : []; G.chests = (s0 && s0.chests) || {}; G.books = (s0 && s0.books) || {}; G.conquered = (s0 && s0.conquered) || {}; G.farms = (s0 && s0.farms) || []; G.builtTypes = (s0 && s0.builtTypes) || {}; G.cleared = (s0 && s0.cleared) || []; G.paths = (s0 && s0.paths) || []; G.capital = (s0 && s0.capital) || null; PATHS.clear(); LAID.clear(); for (const k of G.paths) { PATHS.add(k); LAID.add(k); } G.builtSites = (s0 && Array.isArray(s0.builtSites)) ? s0.builtSites : [];
+  G.fert = (s0 && Array.isArray(s0.fert)) ? s0.fert : []; G.chests = (s0 && s0.chests) || {}; G.books = (s0 && s0.books) || {}; G.conquered = (s0 && s0.conquered) || {}; G.farms = (s0 && s0.farms) || []; G.builtTypes = (s0 && s0.builtTypes) || {}; groundLater = (s0 && Array.isArray(s0.ground)) ? s0.ground : []; G.cleared = (s0 && s0.cleared) || []; G.paths = (s0 && s0.paths) || []; G.capital = (s0 && s0.capital) || null; PATHS.clear(); LAID.clear(); for (const k of G.paths) { PATHS.add(k); LAID.add(k); } G.builtSites = (s0 && Array.isArray(s0.builtSites)) ? s0.builtSites : [];
   // Townspeople: each city keeps a crowd of people round you as you walk its streets, doing their jobs.
   for (const C of MAPS[choice.map].cities) {
     const city = G.cities[C.id], alias = CITY_ALIAS[C.id];
@@ -9041,5 +9082,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, capitalPlan, palisadePlan, planRoad, layPaths, PATHS, PATH_QUEUE, roadsForAll, stillNeeds, SELF, RECIPES, fellTree, get drops() { return drops; }, get fx() { return fx; }, buildSite, soilY, soilY, G2edits() { return G.edits; }, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, capitalPlan, palisadePlan, planRoad, layPaths, PATHS, PATH_QUEUE, roadsForAll, stillNeeds, SELF, RECIPES, fellTree, get drops() { return drops; }, get fx() { return fx; }, buildSite, soilY, selectSlot, updateDrops, throwHeld, soilY, G2edits() { return G.edits; }, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
 boot();
