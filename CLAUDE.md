@@ -384,6 +384,11 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   history (`CHAPTERS`), shown once (`st.chapterShown`), and 2 stars when done. Checked in `updateStory` (`CITY_ORDER`)
   from the villagers, `G.farms`, `G.capital` and `G.builtTypes` (counts of finished builds by type, saved). Old saves
   that had finished the story (step 5, which was 'done') land on the first chapter, so they carry on.
+- Test 33 (19 Dec): villagers clear jungle. `NATURAL` hadn't counted bamboo, banana trunks, pineapples, palm crowns or
+  natural tar (`COLUMN`, `WILD_PLANT`, blocks with a `size` or `'fronds'` shape) as wild, so in the jungle `buildSite`
+  found nowhere bigger than a shelter. Rough sites may now cross a road (dirt path, an extra cost), a third pass takes
+  steep ground (±10, out to 160 m), and `levelling` clears up to 14 blocks up (bamboo is up to 10 tall). Check with a
+  script that calls `buildSite(w, d)` a few times at a home in each land (jungle at 20000,20000 and 25000,35000).
 
 ## The other two versions
 
