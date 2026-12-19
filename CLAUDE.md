@@ -347,6 +347,13 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   the city is yours (`G.conquered`, saved; `conqueredTalk`: daily tribute, or set it free). **Eggs**: wild hens no longer
   lay; a tame one lays at most one egg a day (`layEgg`); before, every wild junglefowl laid each morning and the drops
   flew into your inventory.
+- Test 28 (19 Dec): villagers who never got their workplace. `buildSite` only took ground flat to ±1 with no trees, so a
+  farm (11 × 9) often found nowhere and was retried for ever; now a second pass takes rough ground (±3, trees) and the plan
+  starts with `levelling` (digs are block -1 in the plan: trees felled whole with `fellOne`, bumps dug, hollows filled
+  with earth and grass), never inside or beside a city (`inACity`) or on built blocks (`NATURAL`). The old "harvest the
+  crops" / "cut wood" orders no longer block the workplace, a house not yet begun gives way to it, and `workWalk` puts a
+  villager where they're going after 25 s of failing to get there. Talking to them says what they're doing or why not
+  (`v.noSite`).
 
 ## The other two versions
 
