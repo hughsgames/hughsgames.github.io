@@ -708,7 +708,7 @@ function painters(T) {
     return { put, ell, stem, petal, leaf, line, blend };
   };
   const STEM = hex(0x3f7f2e), LEAF = hex(0x4c9136);
-  P.fine = new Set([T.redFlower, T.yellowFlower, T.rose, T.orchid, T.goldenrod, T.heliconia, T.whiteLotus, T.pinkLotus, T.blueLotus, T.saffron, T.bromeliad, T.pineapplePlant, T.bananaPlant, T.bambooSprig].filter((t) => t !== undefined));
+  P.fine = new Set([T.redFlower, T.yellowFlower, T.rose, T.orchid, T.goldenrod, T.heliconia, T.whiteLotus, T.pinkLotus, T.blueLotus, T.saffron, T.bromeliad, T.pineapplePlant, T.bananaPlant, T.bambooSprig, T.bananaLeaf, T.palmFrond, T.bambooLeaf, T.pineappleCrown, T.bananaBunch].filter((t) => t !== undefined));
   const groundStem = (c, f, topY, bend = 0) => { f.stem([[40, 79], [40 + bend * 0.5, 60], [40 + bend, topY]], 3, STEM); f.leaf(39, 66, 22, 4.5, -2.6, LEAF); f.leaf(41, 58, 20, 4, -0.5, LEAF); };
   on(T.redFlower, (c) => {   // poppy: four papery petals in a cup round a dark heart
     const f = F(c), red = hex(0xd8282a); groundStem(c, f, 34, 2);
@@ -807,6 +807,35 @@ function painters(T) {
     const f = F(c);
     f.stem([[40, 80], [40, 18]], 14, hex(0x7ab040)); f.line(36, 50, 44, 50, hex(0x6a8a38), 2); f.line(37, 72, 43, 72, hex(0x6a8a38), 2);
     for (const [y, a] of [[30, -2.5], [36, -0.6], [44, -2.7], [52, -0.4], [24, -1.9], [22, -1.2]]) for (let k = -1; k <= 1; k++) f.leaf(40, y, 22, 2.6, a + k * 0.28, mul(hex(0x5aa03a), 0.85 + (k + 1) * 0.08));
+    c.keepColours = true;
+  });
+  // December 19: single leaves, drawn base at the bottom and tip at the top, for the fronds the mesher lays out.
+  on(T.bananaLeaf, (c) => {   // a great paddle leaf: a pale midrib, side veins, and the tears that wind makes in it
+    const f = F(c);
+    f.ell(40, 42, 22, 38, 0, (u, v) => { const d = Math.abs(u); if (d > 0.08 && Math.sin((v * 9 + d * 3) * 3.1) > 0.93 && d > 0.45) return null; return mul(hex(d < 0.07 ? 0xb8d070 : 0x4f9a3a), (d < 0.07 ? 1 : 0.85 + d * 0.15 + (Math.sin(v * 40 + d * 5) > 0.7 ? -0.08 : 0))); });
+    c.keepColours = true;
+  });
+  on(T.palmFrond, (c) => {   // a feathery frond: a stiff rib with narrow leaflets angled forward all along it
+    const f = F(c);
+    f.stem([[40, 80], [40, 2]], 3, hex(0x8a9a40));
+    for (let y = 8; y < 76; y += 5) { const w = 34 * Math.sin(Math.PI * (80 - y) / 84); for (const d of [-1, 1]) f.line(40, y, 40 + d * w, y - 10, mul(hex(0x4a8a34), 0.85 + (y % 3) * 0.06), 3); }
+    c.keepColours = true;
+  });
+  on(T.bambooLeaf, (c) => {   // a spray of three narrow, pointed bamboo leaves
+    const f = F(c);
+    for (const [a, l] of [[-0.35, 70], [0, 76], [0.35, 66]]) f.leaf(40, 79, l, 6, -Math.PI / 2 + a, hex(0x5aa03a));
+    c.keepColours = true;
+  });
+  on(T.pineappleCrown, (c) => {   // the pineapple's crown: stiff, spiky blue-green leaves fanning up
+    const f = F(c);
+    for (let k = 0; k < 9; k++) { const a = -Math.PI / 2 + (k - 4) * 0.22, l = 74 - Math.abs(k - 4) * 9; f.leaf(40, 79, l, 4.5, a, mul(hex(k % 2 ? 0x4f8a50 : 0x3f6a48), 0.9 + (k % 3) * 0.06)); }
+    c.keepColours = true;
+  });
+  on(T.bananaBunch, (c) => {   // a hanging bunch: rows of curved yellow-green bananas, and the purple flower bud below
+    const f = F(c);
+    f.stem([[40, 0], [40, 64]], 4, hex(0x6a8a38));
+    for (let k = 0; k < 6; k++) for (let j = -2; j <= 2; j++) f.ell(40 + j * 6.5, 14 + k * 8, 3.2, 6.5, j * 0.25, () => mul(hex(0xd8d040), 0.82 + (k % 2) * 0.1 + Math.abs(j) * 0.03));
+    f.ell(40, 72, 6, 8, 0, (u, v) => mul(hex(0x7a2a5a), 0.85 + (1 - v) * 0.1));
     c.keepColours = true;
   });
   on(T.melonSide, (c) => { const R = c.R; c.each((x, y) => { const s = Math.sin((x / R) * Math.PI * 2 * 6 + Math.sin(y / R * Math.PI * 4) * 0.6); return mul(s > 0.35 ? hex(0x2f6a24) : hex(0x6aa83a), 0.9 + (fbm(x, y, R, 20, 3, c.s) - 0.5) * 0.3); }); c.keepColours = true; });

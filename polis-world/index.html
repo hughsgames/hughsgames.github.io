@@ -170,7 +170,7 @@ body.playing, body.playing canvas, body.playing #hud { cursor: none; }
 #dialogue { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(520px, calc(100% - 32px)); padding: 16px; display: flex; flex-direction: column; gap: 8px; }
 #dlgName { font-weight: 900; font-size: 18px; }
 #dlgTitle { color: var(--gold); font-weight: 900; font-size: 12px; }
-#dlgText { line-height: 1.45; font-weight: 700; }
+#dlgText { line-height: 1.45; font-weight: 700; white-space: pre-line; }
 #dlgChoices { display: flex; flex-direction: column; gap: 6px; }
 #dlgChoices button { text-align: left; padding: 9px 12px; border-radius: 8px; border: 0; background: rgba(255, 255, 255, 0.1); font-weight: 800; }
 #dlgChoices button:hover { background: rgba(255, 255, 255, 0.18); }
@@ -340,6 +340,17 @@ body.playing, body.playing canvas, body.playing #hud { cursor: none; }
 /* Money: your purse, trading, the World Bank and your market stall */
 #moneyPill { display: flex; gap: 6px; align-items: center; pointer-events: auto; border: 0; color: var(--ink); cursor: pointer; font: inherit; font-weight: 900; font-size: 15px; }
 #moneyPill b { color: var(--gold); }
+#dlgAsk { display: flex; gap: 6px; margin: 8px 0 4px; }
+#dlgAsk[hidden] { display: none; }
+#dlgInput { flex: 1; min-width: 0; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(0, 0, 0, 0.35); color: inherit; font: inherit; font-weight: 700; }
+#dlgInput:focus { outline: none; border-color: var(--gold); }
+#chest .panel { width: min(470px, 100%); display: flex; flex-direction: column; gap: 8px; }
+#chestGrid, #chestInv { display: grid; grid-template-columns: repeat(9, 40px); gap: 2px; justify-content: center; }
+#chestGrid { grid-template-columns: repeat(8, 44px); }
+#chest .slot { width: 40px; height: 40px; }
+#chestGrid .slot { width: 44px; height: 44px; background: rgba(160, 110, 60, 0.35); }
+.chestHint { font-size: 12px; color: var(--ink-dim); font-weight: 700; }
+#chest h3 { margin: 4px 0 0; font-size: 13px; }
 #goalPill { pointer-events: auto; border: 0; color: var(--ink); cursor: pointer; font: inherit; font-weight: 800; font-size: 13px; max-width: 240px; text-align: left; line-height: 1.25; border-left: 3px solid var(--gold); }
 #goalPill .label { display: block; color: var(--gold); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; }
 #moneyPill .label { text-transform: none; letter-spacing: 0; }
@@ -456,7 +467,18 @@ img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
 <div id="dialogue" class="panel" hidden>
   <div><div id="dlgName"></div><div id="dlgTitle"></div></div>
   <div id="dlgText"></div>
+  <div id="dlgAsk" hidden><input id="dlgInput" type="text" autocomplete="off" spellcheck="false" placeholder="Type to talk… (try: build a tower)" aria-label="Say something"><button id="dlgSend" type="button">Say</button></div>
   <div id="dlgChoices"></div>
+</div>
+
+<div id="chest" class="overlay" hidden>
+  <div class="panel">
+    <div class="phead"><h2>Chest</h2><button class="done" id="chestDone">Done</button></div>
+    <div class="chestHint">A chest holds 8 stacks. Click something in the chest to take it, or one of your things to put it in.</div>
+    <div id="chestGrid"></div>
+    <h3>Your things</h3>
+    <div id="chestInv"></div>
+  </div>
 </div>
 
 <div id="card" class="overlay" hidden>

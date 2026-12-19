@@ -288,7 +288,8 @@ function sampleWorld(x, z) {
   // (big bays and headlands as well as small ones, so no land looks like the square it was drawn in)
   const wander = Math.max(0, fbm(x, z, 0.05, 3, 229)) * 5 + (fbm(x, z, 0.12, 3, 223) * 0.5 + 0.5) * 3.2 + (fbm(x, z, 0.7, 2, 227) * 0.5 + 0.5) * 0.8;
   const coast = smooth(0.3, SHORE, inside - wander);
-  if (coast <= 0) return { x, z, e: -35, sea: true, wob: 0, river: 99, snow: 0, land: -10, cenote: false, city: null, biome: BIOME.sea };
+  // (December 19: out in the open ocean the floor falls away to deep water, nearly down to the bedrock: up to 58 m)
+  if (coast <= 0) return { x, z, e: -35 - 23 * smooth(0.5, 6, wander - inside), sea: true, wob: 0, river: 99, snow: 0, land: -10, cenote: false, city: null, biome: BIOME.sea };
   // Each land near here, weighted by how far inside its own part of the world the point is (they blend at seams).
   const jig = fbm(x, z, 0.25, 3, 211) * 1.2;   // (so a seam never runs straight)
   const got = [];
@@ -410,7 +411,7 @@ const GROUND = {
 };
 // What grows: [chance per column, kinds…]. A kind is a tree (log, leaves, shape) or a small plant id.
 const P = { tallGrass: 30, poppy: 31, dandelion: 32, deadBush: 33, cactus: 13, papyrus: 138, bamboo: 137, ...B2 };
-const TREE = {
+export const TREE = {
   oak: [7, 8, 'round'], birch: [9, 10, 'round'], spruce: [11, 12, 'cone'], palm: [24, 25, 'palm'], jungle: [124, 125, 'tall'],
   cherry: [126, 127, 'round'], ginkgo: [128, 129, 'round'], acacia: [130, 131, 'flat'], fig: [132, 133, 'round'], olive: [132, 133, 'low'],
   mangrove: [B2.mangroveLog, B2.mangroveLeaves, 'round'],   // (no ironwood trees any more: December 13)
@@ -452,7 +453,7 @@ export function genChunk(map, cx, cz) {
   const put = (x, y, z, b) => { if (x >= 0 && z >= 0 && x < CS && z < CS && y >= 0 && y < HC) cells[(y * CS + z) * CS + x] = b; };
   const putSoft = (x, y, z, b) => { if (x >= 0 && z >= 0 && x < CS && z < CS && y > 0 && y < HC && cells[(y * CS + z) * CS + x] === 0) cells[(y * CS + z) * CS + x] = b; };
   // Columns, a little wider than the chunk so trees reaching in from outside know where they stand.
-  const PADW = 12, W = CS + PADW * 2, colY = new Int16Array(W * W), colB = new Uint8Array(W * W), colWet = new Uint8Array(W * W);
+  const PADW = 12, W = CS + PADW * 2, colY = new Int16Array(W * W), colB = new Uint8Array(W * W), colWet = new Uint8Array(W * W), colRiv = new Float32Array(W * W);
   // The land is sampled every 2 m and smoothed between, which is plenty for ground and much faster.
   const STEP = Math.max(2, 2 * BPM), gx0 = Math.floor((x0 - PADW) / STEP) * STEP, gz0 = Math.floor((z0 - PADW) / STEP) * STEP;
   const GW = Math.ceil((x0 + CS + PADW - gx0) / STEP) + 1, grid = [];
@@ -468,6 +469,7 @@ export function genChunk(map, cx, cz) {
     colY[j * W + i] = Math.max(5 * BPM, Math.min(H - 40, SL + Math.round(e * BPM + (e > 1 ? bump : 0))));
     colB[j * W + i] = near.biome;
     colWet[j * W + i] = near.cenote ? 1 : 0;
+    colRiv[j * W + i] = near.river ?? 99;   // (how far to the nearest river, in km: for silt)
   }
   let maxCol = 0;
   for (let i = 0; i < W * W; i++) maxCol = Math.max(maxCol, colY[i]);
@@ -497,6 +499,8 @@ export function genChunk(map, cx, cz) {
       const depth = top - y;
       let b = depth === 1 ? g[0] : depth <= 2 * BPM ? g[1] : g[2];
       if (depth === 1 && top <= SL && g[0] === T.grass) b = biome === BIOME.delta ? T.clay : T.dirt;   // under water
+      // Silt (December 19): the fine yellow mud rivers carry, laid down on the beds of deltas and rivers.
+      if (depth <= 2 && top < SL && top > SL - 10 && (biome === BIOME.delta || colRiv[k] < 0.25) && (b === T.clay || b === T.dirt || b === T.sand || b === T.gravel) && hash2(bx, bz, s + 77) < 0.55) b = B2.silt;
       if (b === T.grass && top > SL && top <= SL + BPM && biome !== BIOME.delta) b = T.sand;            // a strip of beach
       // Ores, deeper is richer: in seams (only some 16-block layers of rock have any, so the rest stays plain).
       if (depth > 3 * BPM && oreLayer[y >> 4]) {
@@ -516,8 +520,11 @@ export function genChunk(map, cx, cz) {
         else if (top > SL - 14 * BPM) put(x, top, z, [67, 68, 69, 70, 71, B2.tubeCoralFan][Math.floor(hash2(bx, bz, s + 64) * 6)]);   // coral and sea fans in the shallows
       }
     }
-    // Red and green algae in shallow water: the sea's edges, rivers and lakes.
-    if (top <= SL && top > SL - 6 * BPM && hash2(bx, bz, s + 71) < (biome === BIOME.sea ? 0.025 : 0.05)) put(x, top, z, hash2(bx, bz, s + 72) < 0.5 ? B2.redAlgae : B2.greenAlgae);
+    // Algae only ever grow under water (December 19): green algae in the shallows (the sea's edges, rivers and lakes),
+    // red algae only on the floor of the deep ocean, more than 50 m down (red light is the last to reach that deep, so
+    // the real red algae are the deepest-living seaweeds).
+    if (top < SL - 1 && top > SL - 6 * BPM && hash2(bx, bz, s + 71) < (biome === BIOME.sea ? 0.025 : 0.05)) put(x, top, z, B2.greenAlgae);
+    else if (top < SL - 50 && hash2(bx, bz, s + 71) < 0.06) put(x, top, z, B2.redAlgae);
     // Pools of natural tar (bitumen) that seep up in the deserts and dry steppes, the way they did in Mesopotamia.
     if (top > SL + 1 && (biome === BIOME.desert || biome === BIOME.steppe || biome === BIOME.scrub)) {
       const ci = bx >> 5, cj = bz >> 5;
@@ -660,7 +667,7 @@ export function sectionize(c) {
 // broad ones spread branches: a limb of wood angled up and out from the trunk, with its own clump of leaves at the end.
 // In the jungle, orchids and bromeliads perch on the branches (they're epiphytes: they grow on trees, not in soil).
 const TREE_MAX = { palm: 12, cone: 18, flat: 10, tall: 24, low: 7, round: 12 };
-function growTree(put, putSoft, x, y, z, [log, leaf, shape], r) {
+export function growTree(put, putSoft, x, y, z, [log, leaf, shape], r) {
   const disc = (cy, rad, b, ox = x, oz = z) => {
     for (let dz = -rad; dz <= rad; dz++) for (let dx = -rad; dx <= rad; dx++) {
       const d = dx * dx + dz * dz;
@@ -688,10 +695,8 @@ function growTree(put, putSoft, x, y, z, [log, leaf, shape], r) {
   if (shape === 'palm') {
     const h = Math.min(TREE_MAX.palm, 7 + Math.floor(r * 6));
     for (let i = 0; i < h; i++) put(x + (i > h * 0.6 ? 1 : 0), y + i, z, log);
-    const tx = x + 1, ty = y + h;
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]])
-      for (let k = 1; k <= 4; k++) putSoft(tx + dx * k, ty - (k > 2 ? 1 : 0) - (k > 3 ? 1 : 0), z + dz * k, leaf);
-    putSoft(tx, ty, z, leaf);
+    // (December 19: a crown of real fronds, long feathery leaves arching out and drooping, instead of leaf blocks)
+    put(x + 1, y + h, z, B2.palmCrown);
     return;
   }
   if (shape === 'cone') {

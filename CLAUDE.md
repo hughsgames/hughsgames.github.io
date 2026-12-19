@@ -304,6 +304,21 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   Glass (93) is now a pane (`SHAPED[93]`, `connect: 'pane'`) that joins walls, other glass and glass panes, and
   `collides` blocks the pane's arms as well as its post. A cactus is 14/16 wide. Flat stones (stone, cobble, granite,
   sandstone slabs) lie about in scrub, steppe, desert and alpine country. Banana trunks are 3–5 stems, bamboo 5–10.
+- Test 25 (19 Dec): green algae only where there's water above them, red algae only on the floor of the open ocean more
+  than 50 m down (the open ocean now goes down to about 58 m; water can't be deeper than ~60 m, bedrock is at y 4).
+  **Silt** (block 563, `geo.js`: river beds near a river and deltas): X with silt on a sapling halves its time, on a crop
+  doubles the harvest (`useSilt`, `G.fert`). Saplings now grow into trees (`plantSapling`, GROW kind `'sapling'`,
+  `growSapling` with `growTree` from `geo.js`). Water near silt is tinted yellow: the mesher splats a grid round each
+  silt block touching water (full within 1 block, fading over 4) into the water's 4th light byte, and the water shaders
+  mix in mud. The aim outline fits the block (`outlineBoxes`: the painted part of a plant's picture, shaped blocks'
+  boxes, a pineapple's crown); glass keeps the cube. Chests hold 8 stacks (`G.chests`, keyed by `world.idx`, saved;
+  `openStorage`; broken chests spill, `spillChest`; the old `openChest` is the treasure chest). Shape `'fronds'`
+  (`fronds()` in `engine.js`): banana crowns and the new palm crown (564) are arched leaf strips; bamboo has leaf sprigs
+  (`SHAPED[137].sprigs`). The pineapple is a 1 m scaly box with a half-size crown (`SHAPED[...].crown`). **Villagers
+  build** ("villagers who build" in `game.js`): `BUILDINGS`, `blueprint`, `startBuilding`, `builderStep` (fell trees for
+  wood, take bare rock or dig a 2 × 2 quarry pit, `quarryPit`, then lay a block every 1.1 s; they clamber over banks
+  when stuck). Each villager with a job builds their own house first. The dialogue has a text box (`#dlgAsk`):
+  `villagerHears` understands build/follow/stay/guard/harvest/wood/work.
 
 ## The other two versions
 

@@ -223,6 +223,17 @@ tile('bambooTop', (t, k) => k.each(t, (x, y, r) => { const d = Math.hypot(x - 4.
 tile('bambooSprig', (t, k) => k.each(t, (x, y, r) => { if ((x === 4 || x === 5) && y >= 3) return [k.shade(k.hex(0x7ab040), 0.9 + r * 0.2)]; const l1 = Math.abs(y - (6 - x * 0.7)) < 0.8 && x < 4, l2 = Math.abs(y - (x * 0.7 - 1.5)) < 0.8 && x > 5, l3 = Math.abs(y - (8 - (9 - x) * 0.6)) < 0.7 && x > 5; return l1 || l2 || l3 ? [k.shade(k.hex(0x5aa03a), 0.85 + r * 0.3)] : k.clear; }));
 tile('bananaStem', (t, k) => k.each(t, (x, y, r) => { const sheath = (x + Math.floor(y / 4) * 3) % 5; return [k.shade(k.hex(sheath === 0 ? 0x5a6a2a : (y + x) % 7 === 0 ? 0x7a5a3a : 0x7a9a48), (sheath === 1 ? 1.1 : 0.95) * (0.9 + r * 0.18))]; }));
 tile('bananaStemTop', (t, k) => k.each(t, (x, y, r) => { const d = Math.hypot(x - 4.5, y - 4.5); return [k.shade(k.hex(Math.floor(d) % 2 ? 0x8ab050 : 0x6a9040), 0.9 + r * 0.15)]; }));
+// December 19: silt; the pineapple as a block (its scaly skin, its top, its crown); long leaves for banana plants, palm
+// fronds and bamboo.
+tile('silt', (t, k) => k.each(t, (x, y, r) => [k.shade(k.hex(r > 0.82 ? 0xd8b868 : r < 0.15 ? 0x9a7a3a : 0xc0a050), 0.92 + r * 0.12)]));
+tile('pineappleSkin', (t, k) => k.each(t, (x, y, r) => { const A = (x + y) % 4, B = (x - y + 40) % 4; const rim = A === 0 || B === 0, eye = A === 2 && B === 2;
+  return [k.shade(k.hex(rim ? 0x6a4418 : eye ? 0x4a3010 : B === 1 ? 0xa86a1c : 0xd8a830), 0.9 + r * 0.15)]; }));
+tile('pineappleTop', (t, k) => k.each(t, (x, y, r) => { const d = Math.hypot(x - 4.5, y - 4.5); return [k.shade(k.hex(d < 2 ? 0x4a7a3a : (x + y) % 3 === 0 ? 0x6a4418 : 0xc09028), 0.9 + r * 0.15)]; }));
+tile('pineappleCrown', (t, k) => k.each(t, (x, y, r) => { for (let i = 0; i < 5; i++) { const a = -0.9 + i * 0.45, ux = Math.sin(a), uy = -Math.cos(a), px = x + 0.5 - 5, py = y + 0.5 - 10, along = px * ux + py * uy, off = Math.abs(px * uy - py * ux); if (along > 0 && along < 9.5 - Math.abs(a) * 2 && off < 1.1 - along / 12) return [k.shade(k.hex(0x4f8a50), 0.85 + r * 0.3)]; } return k.clear; }));
+tile('bananaLeaf', (t, k) => k.each(t, (x, y, r) => { const w = 4.2 * Math.sin(Math.PI * Math.min(1, (y + 1) / 10)) + 0.6, d = Math.abs(x - 4.5); if (d > w || (d > w - 1.2 && (y * 7 + x) % 5 === 0)) return k.clear; return [k.shade(k.hex(d < 0.7 ? 0x9ac060 : 0x4f9a3a), (d < 0.7 ? 1 : x % 2 ? 0.92 : 1.04) * (0.9 + r * 0.15))]; }));
+tile('palmFrond', (t, k) => k.each(t, (x, y, r) => { const d = Math.abs(x - 4.5); if (d < 0.7) return [k.shade(k.hex(0x8a9a40), 0.9 + r * 0.2)]; const w = 4.3 * (1 - y / 11); return d < w && (Math.floor(d) + y) % 2 === 0 ? [k.shade(k.hex(0x4a8a34), 0.85 + r * 0.25)] : k.clear; }));
+tile('bananaBunch', (t, k) => k.each(t, (x, y, r) => { if (x >= 4 && x <= 5 && y < 2) return [k.hex(0x6a8a38)]; if (y >= 8 && Math.abs(x - 4.5) < 1.5) return [k.shade(k.hex(0x7a2a5a), 0.9 + r * 0.2)]; const row = y >= 2 && y < 8 && Math.abs(x - 4.5) < 3.6 - (y - 2) * 0.35; return row ? [k.shade(k.hex(y % 2 ? 0xe8d040 : 0xb8b030), 0.88 + r * 0.2)] : k.clear; }));
+tile('bambooLeaf', (t, k) => k.each(t, (x, y, r) => { const w = 1.6 * Math.sin(Math.PI * (y + 0.5) / 10) + 0.3; return Math.abs(x - 4.5) < w ? [k.shade(k.hex(0x5aa03a), 0.85 + r * 0.3)] : k.clear; }));
 tile('redAlgae', (t, k) => k.each(t, (x, y, r) => { const stalk = Math.abs(x - 2 - Math.sin(y * 0.9)) < 0.8 || Math.abs(x - 7 + Math.sin(y * 0.8)) < 0.8 || (y > 3 && Math.abs(x - 4.5 - Math.sin(y)) < 0.7); return stalk ? [k.shade(k.hex(0xb8283a), 0.8 + r * 0.4)] : k.clear; }));
 tile('greenAlgae', (t, k) => k.each(t, (x, y, r) => { const stalk = Math.abs(x - 3 - Math.sin(y * 0.8) * 1.2) < 0.9 || Math.abs(x - 6.5 + Math.sin(y * 0.7)) < 0.9; return stalk && y > 1 ? [k.shade(k.hex(0x3a9a3a), 0.8 + r * 0.4)] : k.clear; }));
 
@@ -392,6 +403,10 @@ export function addBlocks(def, T, BLOCKS) {
   add('charredPlanks', 'Charred Planks', T.charredPlanks, 1.2, 'axe', 0, 'charcoal');
   add('charredLog', 'Burnt Beam', T.charredLog, 1.6, 'axe', 0, 'charcoal');
   add('ashes', 'Ashes', T.ashes, 0.3, 'shovel', 0, null);
+  // December 19: silt (the yellow river mud: it makes saplings grow twice as fast and crops give more), and a palm
+  // tree's crown of fronds.
+  add('silt', 'Silt', T.silt, 0.4, 'shovel', 0, 'silt');
+  add('palmCrown', 'Palm Crown', T.palmFrond, 0.3, 'axe', 0, 'palmFronds', 'fronds', true);
   // December 13 (3): bamboo is a single solid cane now, a pole you bump into and can climb beside, with a leafy tip;
   // and the banana plant (Musa) grows the same way: a trunk of stacked stems, with its crown of leaves and fruit on top.
   // Break the bottom of either and everything above comes down with it (game.js, COLUMN).
@@ -418,6 +433,15 @@ export function addBlocks(def, T, BLOCKS) {
   SHAPED[93] = { boxes: [[7, 0, 7, 9, 16, 9]], solid: true, topY: 1, connect: 'pane', hit: null };
   if (BLOCKS[13]) Object.assign(BLOCKS[13], { shape: 'boxes', cut: false });
   SHAPED[13] = { boxes: [[1, 0, 1, 15, 16, 15]], solid: true, topY: 1, connect: null, hit: null };
+  // December 19. A pineapple is a scaly fruit a whole block big, crowned with stiff leaves half a block high.
+  if (BLOCKS[B2.pineapplePlant]) Object.assign(BLOCKS[B2.pineapplePlant], { top: T.pineappleTop, side: T.pineappleSkin, bottom: T.pineappleTop, shape: 'boxes', cut: false, hard: 0.8 });
+  SHAPED[B2.pineapplePlant] = { boxes: [[1, 0, 1, 15, 16, 15]], solid: true, topY: 1, connect: null, hit: null, crown: { tile: T.pineappleCrown, size: [0.75, 0.5, 0, 0.1] } };
+  // Leaves of their own: a banana plant's crown is a fan of great paddle leaves round a hanging bunch, a palm's crown
+  // is long feathery fronds arching out and down, and bamboo canes put out little sprays of narrow leaves at their joints.
+  // (`fronds`: how many, how long, how wide, how far the tips droop, how far up they start, the leaf picture.)
+  if (BLOCKS[B2.bananaPlant]) Object.assign(BLOCKS[B2.bananaPlant], { shape: 'fronds', size: null, fronds: { n: 6, len: 2.4, w: 0.8, droop: 0.9, lift: 0.4, tile: T.bananaLeaf, hang: T.bananaBunch } });
+  if (BLOCKS[B2.palmCrown]) BLOCKS[B2.palmCrown].fronds = { n: 9, len: 3.8, w: 1.0, droop: 1.8, lift: 0.5, tile: T.palmFrond };
+  if (SHAPED[137]) SHAPED[137].sprigs = { tile: T.bambooLeaf, len: 0.75, w: 0.28, chance: 0.6 };
   return id;
 }
 

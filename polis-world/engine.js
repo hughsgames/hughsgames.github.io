@@ -228,7 +228,7 @@ for (const b of BLOCKS) {
   IS_CUBE[b.id] = b.shape === 'cube' ? 1 : 0;
   IS_SOLID[b.id] = ['cube', 'fence', 'bed', 'column'].includes(b.shape) || ((b.shape === 'door' || b.shape === 'gate') && !b.open) || (b.shape === 'boxes' && SHAPED[b.id].solid) ? 1 : 0;
   if (b.glowBlock) GLOW[b.id] = b.glowBlock;
-  IS_CROSS[b.id] = b.shape === 'cross' ? 1 : 0;
+  IS_CROSS[b.id] = b.shape === 'cross' || b.shape === 'fronds' ? 1 : 0;   // (fronds: a palm's or banana plant's crown of leaves, a plant like any other)
   IS_CUT[b.id] = b.cut ? 1 : 0;
   BLOCKS_SKY[b.id] = b.shape === 'cube' && !b.cut ? 1 : 0;
 }
@@ -982,11 +982,11 @@ const WATER_VERT = /* glsl */ `
 #include <shadowmap_pars_vertex>
 attribute vec4 lt;
 uniform float uTime; uniform vec4 uHand; uniform vec3 uTorch; uniform float uSway;
-varying vec3 vWp; varying vec3 vN; varying float vSky; varying vec3 vFire; varying float vFlag; varying float vDist;
+varying vec3 vWp; varying vec3 vN; varying float vSky; varying vec3 vFire; varying float vFlag; varying float vDist; varying float vSilt;
 void main() {
   float code = floor(lt.z * 255.0 + 0.5);
   float flag = floor(code / 16.0);
-  vFlag = flag;
+  vFlag = flag; vSilt = 1.0 - lt.w;   // (silt in the water: 0 clear, 1 thick yellow)
   vec3 p = position;
   vec3 wp = (modelMatrix * vec4(p, 1.0)).xyz;
   if (flag > 1.5 && flag < 2.5) p.y += (sin(uTime * 1.3 + wp.x * 0.7 + wp.z * 0.2) + cos(uTime * 0.9 + wp.z * 0.8 - wp.x * 0.3)) * 0.035 * uSway;
@@ -1015,7 +1015,7 @@ ${PANO_GLSL}
 uniform sampler2D tRefr; uniform sampler2D tPano; uniform vec2 uScreen; uniform mat4 uProjM;
 uniform float uTime; uniform float uDay; uniform float uCamUnder; uniform float uRain; uniform float uPanoOn;
 uniform vec3 uDeep;
-varying vec3 vWp; varying vec3 vN; varying float vSky; varying vec3 vFire; varying float vFlag; varying float vDist;
+varying vec3 vWp; varying vec3 vN; varying float vSky; varying vec3 vFire; varying float vFlag; varying float vDist; varying float vSilt;
 vec3 envSky(vec3 r) {
   vec3 c = skyColor(normalize(vec3(r.x, max(r.y, 0.015), r.z)));
   #ifdef PANO
@@ -1164,6 +1164,8 @@ void main() {
     float band = smoothstep(0.0, 0.18, streak) * smoothstep(1.0, 0.45, streak);
     col = mix(mix(refr, body * 1.6, 0.6), lit * 1.1, 0.3 + 0.55 * band);
   }
+  // Silt clouds the water yellow (December 19): the fine mud hangs in it and hides what's below.
+  if (vSilt > 0.01) { vec3 mud = vec3(0.55, 0.42, 0.12) * ((sunC * max(L.y, 0.0) * shadow + hemi) * RECIPROCAL_PI * 0.9 + vFire); col = mix(col, mud + refl * F * 0.5, vSilt * 0.8); }
   col = atmos(col, vWp);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -1191,12 +1193,12 @@ function waterMaterialFast(tex) {
     vertexShader: `
       attribute vec4 lt;
       uniform float uTime; uniform vec4 uHand; uniform vec3 uTorch; uniform float uSway;
-      varying vec2 vUv; varying vec3 vWorld; varying float vSky; varying vec3 vFire; varying vec3 vN; varying float vFlag;
+      varying vec2 vUv; varying vec3 vWorld; varying float vSky; varying vec3 vFire; varying vec3 vN; varying float vFlag; varying float vSilt;
       #include <fog_pars_vertex>
       void main() {
         vec3 p = position;
         vec3 wp = (modelMatrix * vec4(p, 1.0)).xyz;
-        vFlag = floor(floor(lt.z * 255.0 + 0.5) / 16.0);
+        vFlag = floor(floor(lt.z * 255.0 + 0.5) / 16.0); vSilt = 1.0 - lt.w;
         if (vFlag > 1.5 && vFlag < 2.5) p.y += (sin(uTime * 1.3 + wp.x * 0.7 + wp.z * 0.2) + cos(uTime * 0.9 + wp.z * 0.8 - wp.x * 0.3)) * 0.035 * uSway;
         vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mvPosition;
@@ -1210,7 +1212,7 @@ function waterMaterialFast(tex) {
     fragmentShader: `
       uniform sampler2D map; uniform float uTime; uniform vec3 uDeep; uniform float uDay; uniform float uCamUnder;
       uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uSkyTop;
-      varying vec2 vUv; varying vec3 vWorld; varying float vSky; varying vec3 vFire; varying vec3 vN; varying float vFlag;
+      varying vec2 vUv; varying vec3 vWorld; varying float vSky; varying vec3 vFire; varying vec3 vN; varying float vFlag; varying float vSilt;
       #include <common>
       #include <fog_pars_fragment>
       void main() {
@@ -1255,6 +1257,7 @@ function waterMaterialFast(tex) {
           col = mix(body * 1.5 + sky * 0.25, foam, 0.3 + 0.55 * band);
           alpha = 0.78 + 0.18 * band;
         }
+        if (vSilt > 0.01) { vec3 mud = vec3(0.6, 0.46, 0.14) * (0.25 + 0.75 * light) + vFire * 0.2; col = mix(col, mud, vSilt * 0.8); alpha = mix(alpha, 0.93, vSilt); }   // silt
         // Far-off sea fades into the haze (a little deeper blue than over the land).
         float fogF = atmosAmount(vWorld);
         vec3 seaHaze = uFogMode > 0.5 ? uFogFlat : mix(atmosColor(vWorld), uDeep * 1.6, 0.35);
@@ -1358,6 +1361,7 @@ export function meshChunk(w, cx, cz, only = null) {
   let maxY = 0, minY = 0;
   if (w.meshRange) [minY, maxY] = w.meshRange(cx, cz);   // (a chunked world knows where its blocks are)
   else for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) { for (let y = H - 1; y > maxY; y--) if (get(x, y, z)) { maxY = y; break; } }
+  const wet = [];   // (water cells, meshed at the end)
   for (let y = minY; y <= maxY; y++) for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) {
     const b = get(x, y, z);
     if (!b) continue;
@@ -1375,9 +1379,12 @@ export function meshChunk(w, cx, cz, only = null) {
       const glow = GLOW[b] > 0;
       const s = glow ? 1 : sky(x, y, z), fi = glow ? 1 : fire(x + 0.5, y + 0.5, z + 0.5, 0, 1, 0);
       cross(out.cut, x, y, z, info.top, s, fi, !glow && b !== 33, surf(x, y, z), b === 65, info.size);
-      if (IS_WATERY[b]) water(out.water, get, x, y, z, b, s, fi);
+      if (IS_WATERY[b]) wet.push([x, y, z, b, s, fi]);
+    } else if (info.shape === 'fronds') {
+      const s = sky(x, y + 1, z), fi = fire(x + 0.5, y + 0.5, z + 0.5, 0, 1, 0);
+      fronds(out.cut, x, y, z, info.fronds, s, fi);
     } else if (info.shape === 'liquid') {
-      water(out.water, get, x, y, z, b, sky(x, y, z), fire(x + 0.5, y + 0.9, z + 0.5, 0, 1, 0));
+      wet.push([x, y, z, b, sky(x, y, z), fire(x + 0.5, y + 0.9, z + 0.5, 0, 1, 0)]);
     } else if (info.shape === 'ladder') {
       const lt = [sky(x, y, z), fire(x + 0.5, y + 0.5, z + 0.5, 0, 1, 0)];
       ladder(out.cut, get, x, y, z, info.top, lt);
@@ -1397,6 +1404,9 @@ export function meshChunk(w, cx, cz, only = null) {
       // Shaped blocks (catalog.js): slabs, stairs, poles, panes, tables, pots, bells, signs, carpets…
       const S = SHAPED[b], lt = [sky(x, y + 1, z), fire(x + 0.5, y + 0.5, z + 0.5, 0, 1, 0)], m = IS_CUT[b] ? out.cut : out.solid;
       for (const q of S.boxes) box(m, x, y, z, [q[0] / 16, q[1] / 16, q[2] / 16], [q[3] / 16, q[4] / 16, q[5] / 16], info.top, info.side, lt, surf(x, y, z));
+      // A crown on top (a pineapple's leaves), or sprays of leaves at a bamboo cane's joints.
+      if (S.crown && !IS_CUBE[get(x, y + 1, z)]) cross(out.cut, x, y + 1, z, S.crown.tile, lt[0], lt[1], true, NO_WATER, false, S.crown.size);
+      if (S.sprigs) sprigs(out.cut, x, y, z, S.sprigs, lt[0], lt[1]);
       if (S.connect === 'pane') for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nb = get(x + dx, y, z + dz);
         if (!(nb === b || SHAPED[nb]?.connect === 'pane' || (IS_CUBE[nb] && !IS_CUT[nb]) || BLOCKS[nb].shape === 'fence')) continue;
@@ -1412,6 +1422,26 @@ export function meshChunk(w, cx, cz, only = null) {
     } else if (info.shape === 'bed') {
       box(out.solid, x, y, z, [0, 0, 0], [1, 0.56, 1], info.top, info.side, [sky(x, y + 1, z), fire(x + 0.5, y + 0.5, z + 0.5, 0, 1, 0)]);
     }
+  }
+  // The water last, once we know where any silt is (December 19): silt touching water clouds it yellow, fully over a
+  // 3 × 3 square round the silt, fading out over the next few metres.
+  if (wet.length) {
+    let lo = H, hi = 0;
+    for (const q of wet) { lo = Math.min(lo, q[1]); hi = Math.max(hi, q[1]); }
+    const R = 4, GW = CS + 2 * R, grid = new Float32Array(GW * GW), SILT = B2.silt;
+    let any = false;
+    for (let y = Math.max(1, lo - 2); y <= Math.min(H - 2, hi + 2); y++) for (let z = z0 - R; z < z0 + CS + R; z++) for (let x = x0 - R; x < x0 + CS + R; x++) {
+      if (get(x, y, z) !== SILT) continue;
+      if (!(IS_WATERY[get(x + 1, y, z)] || IS_WATERY[get(x - 1, y, z)] || IS_WATERY[get(x, y + 1, z)] || IS_WATERY[get(x, y, z + 1)] || IS_WATERY[get(x, y, z - 1)])) continue;
+      any = true;
+      for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
+        const gx = x + dx - x0 + R, gz = z + dz - z0 + R;
+        if (gx < 0 || gz < 0 || gx >= GW || gz >= GW) continue;
+        const d = Math.max(Math.abs(dx), Math.abs(dz)), t = d <= 1 ? 1 : d === 2 ? 0.55 : d === 3 ? 0.28 : 0.1;
+        if (t > grid[gz * GW + gx]) grid[gz * GW + gx] = t;
+      }
+    }
+    for (const [x, y, z, b, s, fi] of wet) water(out.water, get, x, y, z, b, s, fi, any ? grid[(z - z0 + R) * GW + (x - x0 + R)] : 0);
   }
   return { solid: out.solid.geometry(), cut: out.cut.geometry(), water: out.water.geometry() };
 }
@@ -1460,7 +1490,7 @@ function quad(m, pts, uvs, normal, l, flagFn, wd = NO_WATER) {
   const base = m.pos.length / 3;
   for (let i = 0; i < 4; i++) {
     m.pos.push(...pts[i]); m.nrm.push(...normal);
-    m.lt.push(b8(l[0]), b8(l[1]), (flagFn ? flagFn(i, pts[i]) : 0) * 16, 255);
+    m.lt.push(b8(l[0]), b8(l[1]), (flagFn ? flagFn(i, pts[i]) : 0) * 16, l.length > 2 ? b8(l[2]) : 255);   // (water: the 4th is how clear it is, 255 = no silt)
     m.wd.push(wd);
     m.uv.push(...uvs[i]);
   }
@@ -1495,6 +1525,41 @@ function cross(m, x, y, z, tile, s, fi, sway, wd = NO_WATER, kelp = false, size 
   quad(m, [[x + a, y0, z + b], [x + a, y1, z + b], [x + b, y1, z + a], [x + b, y0, z + a]], uvs, [0, 1, 0], [s * 0.95, fi * 0.95], flag, wd);
 }
 
+/// A crown of long leaves (December 19): each leaf a strip of two quads, rising from the middle of the block and
+/// arching out and down to its tip, with the leaf picture along it (its base at the bottom of the picture). A banana
+/// plant also has its bunch hanging below the leaves. Leaves turn a little differently on every plant.
+const hashXZ = (x, y, z, k) => (((Math.imul(x, 73856093) ^ Math.imul(z, 19349663) ^ Math.imul(y + k * 7919, 83492791)) >>> 0) % 10000) / 10000;
+function fronds(m, x, y, z, F, s, fi) {
+  if (!F) return;
+  const cx = x + 0.5, cz = z + 0.5, cy = y + F.lift, turn = hashXZ(x, y, z, 1) * 6.283;
+  const lt = [s * 0.95, fi * 0.95];
+  for (let k = 0; k < F.n; k++) {
+    const a = turn + (k / F.n) * 6.283 + (hashXZ(x, y, z, k + 2) - 0.5) * 0.5, len = F.len * (0.8 + hashXZ(x, y, z, k + 20) * 0.35);
+    const dx = Math.sin(a), dz = Math.cos(a), px = Math.cos(a), pz = -Math.sin(a);   // along the leaf, and across it
+    // Three points along the leaf: its base, the top of its arch, and its drooping tip.
+    const P = [[0, 0], [len * 0.45, len * 0.22], [len, len * 0.22 - F.droop * (0.8 + hashXZ(x, y, z, k + 40) * 0.4)]];
+    const W = [F.w * 0.25, F.w * 0.5, F.w * 0.12], V = [0, 0.5, 1];
+    for (let i = 0; i < 2; i++) {
+      const [r0, h0] = P[i], [r1, h1] = P[i + 1], w0 = W[i], w1 = W[i + 1];
+      const pts = [[cx + dx * r0 - px * w0, cy + h0, cz + dz * r0 - pz * w0], [cx + dx * r1 - px * w1, cy + h1, cz + dz * r1 - pz * w1],
+        [cx + dx * r1 + px * w1, cy + h1, cz + dz * r1 + pz * w1], [cx + dx * r0 + px * w0, cy + h0, cz + dz * r0 + pz * w0]];
+      const uvs = [tileUV(F.tile, 0, 1 - V[i]), tileUV(F.tile, 0, 1 - V[i + 1]), tileUV(F.tile, 1, 1 - V[i + 1]), tileUV(F.tile, 1, 1 - V[i])];
+      quad(m, pts, uvs, [0, 1, 0], lt, (j, p) => (p[1] > cy + 0.05 ? 1 : 0));
+    }
+  }
+  if (F.hang) cross(m, x, y - 1, z, F.hang, s, fi, false, NO_WATER, false, [0.7, 1.1, 0.2, 0]);
+}
+/// Little sprays of narrow leaves at a bamboo cane's joints (not at every one: it depends on the place).
+function sprigs(m, x, y, z, S, s, fi) {
+  if (hashXZ(x, y, z, 3) > S.chance) return;
+  const lt = [s * 0.95, fi * 0.95];
+  for (let k = 0; k < 3; k++) {
+    const a = hashXZ(x, y, z, k + 5) * 6.283, dx = Math.sin(a), dz = Math.cos(a), px = Math.cos(a) * S.w, pz = -Math.sin(a) * S.w;
+    const y0 = y + 0.55 + k * 0.12, bx = x + 0.5 + dx * 0.12, bz = z + 0.5 + dz * 0.12, tx = bx + dx * S.len, tz = bz + dz * S.len, ty = y0 + 0.12 - hashXZ(x, y, z, k + 9) * 0.25;
+    quad(m, [[bx - px * 0.3, y0, bz - pz * 0.3], [tx - px, ty, tz - pz], [tx + px, ty, tz + pz], [bx + px * 0.3, y0, bz + pz * 0.3]],
+      [tileUV(S.tile, 0, 1), tileUV(S.tile, 0, 0), tileUV(S.tile, 1, 0), tileUV(S.tile, 1, 1)], [0, 1, 0], lt, () => 1);
+  }
+}
 /// A ladder lies flat against the first solid wall next to it.
 function ladder(m, get, x, y, z, tile, lt) {
   let dir = [0, -1];
@@ -1516,7 +1581,8 @@ export function waterHeight(b, above) {
 }
 export const NO_WATER = -100;
 
-function water(m, get, x, y, z, b, s, fi) {
+function water(m, get, x, y, z, b, s, fi, silt = 0) {
+  const clear = 1 - silt;
   const above = get(x, y + 1, z);
   const covered = IS_WATERY[above];
   const own = waterHeight(b, above);
@@ -1534,11 +1600,11 @@ function water(m, get, x, y, z, b, s, fi) {
   const h00 = corner(x, z), h10 = corner(x + 1, z), h11 = corner(x + 1, z + 1), h01 = corner(x, z + 1);
   const t = T.water, uvs = [tileUV(t, 0, 0), tileUV(t, 0, 1), tileUV(t, 1, 1), tileUV(t, 1, 0)];
   if (!covered && !(IS_CUBE[above] && !IS_CUT[above])) {
-    quad(m, [[x, y + h00, z], [x, y + h01, z + 1], [x + 1, y + h11, z + 1], [x + 1, y + h10, z]], uvs, [0, 1, 0], [s, fi], () => 2);
+    quad(m, [[x, y + h00, z], [x, y + h01, z + 1], [x + 1, y + h11, z + 1], [x + 1, y + h10, z]], uvs, [0, 1, 0], [s, fi, clear], () => 2);
   }
   const below = get(x, y - 1, z);
   if (!IS_WATERY[below] && !(IS_CUBE[below] && !IS_CUT[below]) && !IS_SOLID[below]) {
-    quad(m, [[x, y, z], [x + 1, y, z], [x + 1, y, z + 1], [x, y, z + 1]], uvs, [0, -1, 0], [s * 0.7, fi * 0.7]);
+    quad(m, [[x, y, z], [x + 1, y, z], [x + 1, y, z + 1], [x, y, z + 1]], uvs, [0, -1, 0], [s * 0.7, fi * 0.7, clear]);
   }
   // Sides: [direction, the two corner heights along that edge, the four points given two heights]
   const sides = [
@@ -1555,7 +1621,7 @@ function water(m, get, x, y, z, b, s, fi) {
       lo = waterHeight(nb, get(x + sx, y + 1, z + sz));
       if (lo >= Math.max(a, c) - 0.01) continue;
     }
-    quad(m, pts(Math.min(lo, a), Math.min(lo, c), a, c), uvs, [sx, 0, sz], [s * 0.8, fi * 0.8], b === FALLING ? () => 4 : null);
+    quad(m, pts(Math.min(lo, a), Math.min(lo, c), a, c), uvs, [sx, 0, sz], [s * 0.8, fi * 0.8, clear], b === FALLING ? () => 4 : null);
   }
 }
 
