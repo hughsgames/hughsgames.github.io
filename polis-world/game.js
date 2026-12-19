@@ -29,7 +29,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '13 Dec 2026 · Polis World 2 (test 23)';
+const BUILD = '19 Dec 2026 · Polis World 2 (test 24)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -5086,6 +5086,13 @@ function collides(x, y, z) {
         if (S) {
           // A shaped block: only its own boxes are in the way (so you can walk up stairs and stand on a slab).
           for (const q of S.boxes) if (x + 0.3 * U > bx + q[0] / 16 && x - 0.3 * U < bx + q[3] / 16 && z + 0.3 * U > bz + q[2] / 16 && z - 0.3 * U < bz + q[5] / 16 && y < by + q[4] / 16 && y + 1.8 * U > by + q[1] / 16) return true;
+          // A pane (glass) also reaches out to whatever it joins on to, so you can't slip past it.
+          if (S.connect === 'pane') for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nb = world.get(bx + dx, by, bz + dz);
+            if (!(SHAPED[nb]?.connect === 'pane' || (IS_CUBE[nb] && !IS_CUT[nb]))) continue;
+            const x0 = bx + (dx === 1 ? 0.5 : dx === -1 ? 0 : 0.44), x1 = bx + (dx === 1 ? 1 : dx === -1 ? 0.5 : 0.56), z0 = bz + (dz === 1 ? 0.5 : dz === -1 ? 0 : 0.44), z1 = bz + (dz === 1 ? 1 : dz === -1 ? 0.5 : 0.56);
+            if (x + 0.3 * U > x0 && x - 0.3 * U < x1 && z + 0.3 * U > z0 && z - 0.3 * U < z1 && y < by + 1 && y + 1.8 * U > by) return true;
+          }
           continue;
         }
         if (y < by + blockTop(b) && y + 1.8 * U > by) return true;

@@ -421,14 +421,15 @@ const GROWS = {
   [BIOME.forest]: { trees: 0.012, kinds: ['oak', 'oak', 'birch', 'spruce'], plants: 0.14, small: [G, G, S, S, P.poppy, P.bush, P.blueberryBush, P.mushroomPlant, P.mushroomPlant] },
   // (Orchids and bromeliads don't grow on the ground: they perch on the trees' branches, in growTree.)
   [BIOME.jungle]: { trees: 0.02, kinds: ['jungle', 'jungle', 'fig', 'palm'], plants: 0.32, small: [G, G, P.bush, P.heliconia, P.bananaPlant, P.bananaPlant, P.pineapplePlant, P.bamboo, P.mushroomPlant] },
-  [BIOME.scrub]: { trees: 0.003, kinds: ['olive', 'olive', 'fig', 'spruce'], plants: 0.14, small: [G, S, P.deadBush, P.poppy, P.rose, P.thornBush, P.saffronCrocus, P.grapeVine, P.spicePlant] },
-  [BIOME.steppe]: { trees: 0.0004, kinds: ['acacia'], plants: 0.22, small: [G, G, S, S, P.deadBush, P.thornBush, P.goldenrod] },
+  // (December 19: flat stones, slabs half a block high, lie about in rocky and dry country)
+  [BIOME.scrub]: { trees: 0.003, kinds: ['olive', 'olive', 'fig', 'spruce'], plants: 0.14, small: [G, S, P.deadBush, P.poppy, P.rose, P.thornBush, P.saffronCrocus, P.grapeVine, P.spicePlant, B2.stoneSlab, B2.cobbleSlab] },
+  [BIOME.steppe]: { trees: 0.0004, kinds: ['acacia'], plants: 0.22, small: [G, G, S, S, P.deadBush, P.thornBush, P.goldenrod, B2.stoneSlab] },
   [BIOME.savanna]: { trees: 0.0015, kinds: ['acacia', 'acacia', 'fig'], plants: 0.2, small: [G, S, P.thornBush, P.bush] },
   [BIOME.bamboo]: { trees: 0.004, kinds: ['cherry', 'ginkgo'], plants: 0.14, small: [P.bamboo, P.bamboo, P.bamboo, G, P.bananaPlant, P.pineapplePlant, P.teaBush, P.indigoBush, P.spicePlant] },
   [BIOME.delta]: { trees: 0.002, kinds: ['palm'], plants: 0.26, small: [G, P.papyrus, P.papyrus, P.whiteLotus, P.blueLotus, P.pinkLotus] },
   [BIOME.oasis]: { trees: 0.02, kinds: ['palm'], plants: 0.1, small: [G, P.bush] },
-  [BIOME.desert]: { trees: 0, kinds: [], plants: 0.003, small: [P.deadBush, P.cactus, P.thornBush] },
-  [BIOME.alpine]: { trees: 0.006, kinds: ['spruce'], plants: 0.08, small: [S, S, P.blueberryBush] },
+  [BIOME.desert]: { trees: 0, kinds: [], plants: 0.003, small: [P.deadBush, P.cactus, P.thornBush, B2.sandstoneSlab] },
+  [BIOME.alpine]: { trees: 0.006, kinds: ['spruce'], plants: 0.08, small: [S, S, P.blueberryBush, B2.stoneSlab, B2.graniteSlab] },
   [BIOME.mangrove]: { trees: 0.012, kinds: ['mangrove', 'mangrove', 'jungle'], plants: 0.05, small: [G, P.bush] },
   [BIOME.beach]: { trees: 0.0008, kinds: ['palm'], plants: 0, small: [] },
 };
@@ -551,12 +552,12 @@ export function genChunk(map, cx, cz) {
     } else if (lx >= 0 && lz >= 0 && lx < CS && lz < CS && r > 0.5 && r < 0.5 + gr.plants * 0.5) {
       const p = gr.small[Math.floor(hash2(bx, bz, s + 43) * gr.small.length)];
       if (p === P.cactus || p === P.bamboo || p === P.papyrus) {
-        const hgt = p === P.bamboo ? 4 + Math.floor(hash2(bx, bz, s + 44) * 6) : 1 + Math.floor(hash2(bx, bz, s + 44) * 2);
+        const hgt = p === P.bamboo ? 5 + Math.floor(hash2(bx, bz, s + 44) * 6) : 1 + Math.floor(hash2(bx, bz, s + 44) * 2);
         for (let y = 0; y < hgt; y++) putSoft(lx, top + y, lz, p);
         if (p === P.bamboo) putSoft(lx, top + hgt, lz, B2.bambooSprig);   // a single cane, with its leafy tip (December 13)
       } else if (p === P.bananaPlant) {
-        // A banana plant grows like bamboo: a trunk of two to four stems, its crown of leaves and fruit on top.
-        const hgt = 2 + Math.floor(hash2(bx, bz, s + 44) * 3);
+        // A banana plant grows like bamboo: a trunk of three to five stems, its crown of leaves and fruit on top.
+        const hgt = 3 + Math.floor(hash2(bx, bz, s + 44) * 3);
         for (let y = 0; y < hgt; y++) putSoft(lx, top + y, lz, B2.bananaStem);
         putSoft(lx, top + hgt, lz, p);
       } else putSoft(lx, top, lz, p);

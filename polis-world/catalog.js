@@ -399,6 +399,25 @@ export function addBlocks(def, T, BLOCKS) {
   SHAPED[137] = { boxes: [[6, 0, 6, 10, 16, 10]], solid: true, topY: 1, connect: null, hit: null };
   plant('bambooSprig', 'Bamboo Tip', 'bambooSprig', 'bambooRods');
   shaped('bananaStem', 'Banana Trunk', [T.bananaStemTop, T.bananaStem, T.bananaStemTop], 0.8, 'axe', 0, undefined, [[5, 0, 5, 11, 16, 11]]);
+  // December 19: not every block is a cubic metre. Plants come in their own sizes ([width, height, lift, how much each
+  // one varies]): little dandelions and crocuses, knee-high poppies, heliconias taller than you, a banana plant's crown
+  // of leaves two and a half metres across, bamboo tips that sway well above their cane. Glass is a pane that joins up
+  // with the walls and the glass beside it, and a cactus is a little narrower than its block.
+  const SIZE = {
+    30: [1, 1, 0, 0.25], 31: [0.75, 0.7, 0, 0.18], 32: [0.6, 0.5, 0, 0.18], 33: [0.9, 0.8, 0, 0.2], 164: [0.8, 0.8, 0, 0.15],
+    66: [1, 0.85, 0, 0.2], 47: [1, 0.45], 48: [1, 0.7], 49: [1, 0.9], 138: [1.1, 1.25, 0, 0.1],
+    orchid: [0.8, 0.75, 0, 0.12], goldenrod: [1, 1.3, 0, 0.15], rose: [0.8, 0.85, 0, 0.12], heliconia: [1.3, 1.75, 0, 0.12],
+    whiteLotus: [1.25, 0.6, 0, 0.12], pinkLotus: [1.25, 0.6, 0, 0.12], blueLotus: [1.25, 0.6, 0, 0.12], saffronCrocus: [0.6, 0.45, 0, 0.15],
+    bromeliad: [0.95, 0.75, 0, 0.1], pineapplePlant: [0.95, 0.85, 0, 0.1], bananaPlant: [2.6, 2.4, -0.25, 0.1], bambooSprig: [1.5, 1.8, 0, 0.12],
+    mushroomPlant: [0.6, 0.55, 0, 0.2], blueberryBush: [1, 0.85, 0, 0.12], bush: [1.1, 1, 0, 0.15], thornBush: [1, 0.9, 0, 0.15],
+    shortGrass: [1, 0.6, 0, 0.25], teaBush: [1.1, 1, 0, 0.1], indigoBush: [1, 0.95, 0, 0.1], spicePlant: [0.9, 0.85, 0, 0.12],
+  };
+  for (const w of ['oak', 'birch', 'spruce', 'jungle', 'acacia', 'cherry', 'ginkgo', 'mangrove']) SIZE[w + 'Sapling'] = [0.8, 0.85, 0, 0.12];
+  for (const [k, v] of Object.entries(SIZE)) { const id = /^\d+$/.test(k) ? +k : B2[k]; if (id !== undefined && BLOCKS[id]) BLOCKS[id].size = v; }
+  if (BLOCKS[93]) Object.assign(BLOCKS[93], { shape: 'boxes' });
+  SHAPED[93] = { boxes: [[7, 0, 7, 9, 16, 9]], solid: true, topY: 1, connect: 'pane', hit: null };
+  if (BLOCKS[13]) Object.assign(BLOCKS[13], { shape: 'boxes', cut: false });
+  SHAPED[13] = { boxes: [[1, 0, 1, 15, 16, 15]], solid: true, topY: 1, connect: null, hit: null };
   return id;
 }
 

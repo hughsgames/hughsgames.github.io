@@ -1374,7 +1374,7 @@ export function meshChunk(w, cx, cz, only = null) {
     } else if (info.shape === 'cross') {
       const glow = GLOW[b] > 0;
       const s = glow ? 1 : sky(x, y, z), fi = glow ? 1 : fire(x + 0.5, y + 0.5, z + 0.5, 0, 1, 0);
-      cross(out.cut, x, y, z, info.top, s, fi, !glow && b !== 33, surf(x, y, z), b === 65);
+      cross(out.cut, x, y, z, info.top, s, fi, !glow && b !== 33, surf(x, y, z), b === 65, info.size);
       if (IS_WATERY[b]) water(out.water, get, x, y, z, b, s, fi);
     } else if (info.shape === 'liquid') {
       water(out.water, get, x, y, z, b, sky(x, y, z), fire(x + 0.5, y + 0.9, z + 0.5, 0, 1, 0));
@@ -1399,7 +1399,7 @@ export function meshChunk(w, cx, cz, only = null) {
       for (const q of S.boxes) box(m, x, y, z, [q[0] / 16, q[1] / 16, q[2] / 16], [q[3] / 16, q[4] / 16, q[5] / 16], info.top, info.side, lt, surf(x, y, z));
       if (S.connect === 'pane') for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nb = get(x + dx, y, z + dz);
-        if (!(nb === b || (IS_CUBE[nb] && !IS_CUT[nb]) || BLOCKS[nb].shape === 'fence')) continue;
+        if (!(nb === b || SHAPED[nb]?.connect === 'pane' || (IS_CUBE[nb] && !IS_CUT[nb]) || BLOCKS[nb].shape === 'fence')) continue;
         box(m, x, y, z, dx === 1 ? [0.5625, 0, 0.47] : dx === -1 ? [0, 0, 0.47] : dz === 1 ? [0.47, 0, 0.5625] : [0.47, 0, 0], dx === 1 ? [1, 1, 0.53] : dx === -1 ? [0.4375, 1, 0.53] : dz === 1 ? [0.53, 1, 1] : [0.53, 1, 0.4375], info.top, info.side, lt);
       }
     } else if (info.shape === 'column') {
@@ -1478,13 +1478,21 @@ function box(m, bx, by, bz, a, b, top, side, lt, wd = NO_WATER) {
   quad(m, [[x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0]], [uv(side, 1 - a[0], 1), uv(side, 1 - a[0], vTop), uv(side, 1 - b[0], vTop), uv(side, 1 - b[0], 1)], [0, 0, -1], lt, null, wd);
 }
 
-function cross(m, x, y, z, tile, s, fi, sway, wd = NO_WATER, kelp = false) {
-  const a = 0.15, b = 0.85;
+/// A plant: two pictures crossing. Most fill their block, but `size` ([width, height, lift, how much they vary]) makes a
+/// flower small and a banana plant's crown or a bamboo tip bigger than a block (December 19), and each one comes out a
+/// little bigger or smaller than its neighbours, so a meadow isn't a grid of identical flowers.
+function cross(m, x, y, z, tile, s, fi, sway, wd = NO_WATER, kelp = false, size = null) {
+  let a = 0.15, b = 0.85, y0 = y, y1 = y + 1;
+  if (size) {
+    const [w, h, lift = 0, vary = 0] = size, r = vary ? 1 + (((Math.imul(x, 73856093) ^ Math.imul(z, 19349663) ^ Math.imul(y, 83492791)) >>> 0) % 1000 / 1000 - 0.5) * 2 * vary : 1;
+    const half = 0.35 * w * r;
+    a = 0.5 - half; b = 0.5 + half; y0 = y + lift; y1 = y0 + h * r;
+  }
   const uvs = [tileUV(tile, 0, 1), tileUV(tile, 0, 0), tileUV(tile, 1, 0), tileUV(tile, 1, 1)];
   // Kelp sways along its whole height (3 = the bottom sways too, so a tall stalk bends as one).
-  const flag = kelp ? (() => 3) : sway ? ((i, p) => (p[1] > y + 0.5 ? 1 : 0)) : null;
-  quad(m, [[x + a, y, z + a], [x + a, y + 1, z + a], [x + b, y + 1, z + b], [x + b, y, z + b]], uvs, [0, 1, 0], [s * 0.95, fi * 0.95], flag, wd);
-  quad(m, [[x + a, y, z + b], [x + a, y + 1, z + b], [x + b, y + 1, z + a], [x + b, y, z + a]], uvs, [0, 1, 0], [s * 0.95, fi * 0.95], flag, wd);
+  const mid = (y0 + y1) / 2, flag = kelp ? (() => 3) : sway ? ((i, p) => (p[1] > mid ? 1 : 0)) : null;
+  quad(m, [[x + a, y0, z + a], [x + a, y1, z + a], [x + b, y1, z + b], [x + b, y0, z + b]], uvs, [0, 1, 0], [s * 0.95, fi * 0.95], flag, wd);
+  quad(m, [[x + a, y0, z + b], [x + a, y1, z + b], [x + b, y1, z + a], [x + b, y0, z + a]], uvs, [0, 1, 0], [s * 0.95, fi * 0.95], flag, wd);
 }
 
 /// A ladder lies flat against the first solid wall next to it.

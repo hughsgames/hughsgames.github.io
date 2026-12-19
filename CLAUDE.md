@@ -298,6 +298,12 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   a ruler brings that court's guards and costs a little of the ruler's favour (once a minute). At no hearts people are
   knocked out (`down`, 30 s, lying flat: the crowd draw and `updateNpcs` both lay them down) and then get up whole.
   Knock out every guard at the soldiers' camp and the captives can run (a fourth way to free them).
+- Test 24 (19 Dec): **blocks of other sizes.** A plant's `BLOCKS[b].size` = [width, height, lift, vary] (set from `SIZE`
+  in `catalog.js`, read by `cross` in `engine.js`): dandelions and crocuses half a block, heliconias 1.75, a banana crown
+  2.6 wide and 2.4 tall, bamboo tips 1.8; `vary` makes each one a little bigger or smaller (hashed from its position).
+  Glass (93) is now a pane (`SHAPED[93]`, `connect: 'pane'`) that joins walls, other glass and glass panes, and
+  `collides` blocks the pane's arms as well as its post. A cactus is 14/16 wide. Flat stones (stone, cobble, granite,
+  sandstone slabs) lie about in scrub, steppe, desert and alpine country. Banana trunks are 3–5 stems, bamboo 5–10.
 
 ## The other two versions
 
