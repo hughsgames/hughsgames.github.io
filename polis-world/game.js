@@ -31,7 +31,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '19 Dec 2026 · Polis World 2 (test 28)';
+const BUILD = '19 Dec 2026 · Polis World 2 (test 29)';
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -3566,13 +3566,18 @@ function updateNpcs(dt) {
     // (Orders that were the job itself before workplaces, "harvest the crops" and "cut wood", don't stop them; and a
     // house not yet begun gives way to the workplace.)
     if (n.kind === 'villager' && (n.v.order === 'farm' || n.v.order === 'fell') && WORKPLACE[n.v.role] && n.v.work?.role !== n.v.role && !n.v.build) n.v.order = null;
-    if (n.kind === 'villager' && n.v.build?.type === 'house' && n.v.build.i === 0 && WORKPLACE[n.v.role] && n.v.work?.role !== n.v.role && !n.v.order) { n.v.queue = 'house'; n.v.build = null; n.buildT = 0; }
-    const wantBuild = n.kind === 'villager' && n.v.role && !n.v.build && !n.v.order && !n.talking ? (WORKPLACE[n.v.role] && n.v.work?.role !== n.v.role ? WORKPLACE[n.v.role] : !n.v.homeBuilt ? 'house' : null) : null;
-    if (wantBuild && (n.buildT = (n.buildT ?? 8 + n.phase0 % 10) - dt) <= 0) {
-      n.buildT = 90;
-      if (startBuilding(n.v, wantBuild) && Math.hypot(n.x - P.x, n.z - P.z) < 60) message(wantBuild === 'house' ? `${n.v.name} is going to build a house of their own. First, to gather wood and stone!` : `${n.v.name} is going to build ${BUILDINGS[wantBuild].name} to work in. First, to gather what it needs!`);
+    // As soon as they come to the village (December 19): a little shelter first, then a farm if the village has none,
+    // then the workplace for their job. (A big house is for later, if you ask.) A house not yet begun gives way.
+    const ours = (n.kind === 'villager' || n.kind === 'refugee') && n.v && !n.seek;
+    if (ours && n.v.build?.type === 'house' && n.v.build.i === 0 && !n.v.homeBuilt && n.v.order !== 'build') { n.v.build = null; n.buildT = 0; }
+    const wantBuild = ours && !n.v.build && !n.v.order && !n.talking ? nextToBuild(n) : null;
+    if (wantBuild && (n.buildT = (n.buildT ?? 4 + n.phase0 % 6) - dt) <= 0) {
+      n.buildT = 60;
+      const near = Math.hypot(n.x - P.x, n.z - P.z) < 60;
+      if (startBuilding(n.v, wantBuild)) { if (near) message(wantBuild === 'shelter' ? `${n.v.name} is clearing some ground to build a little shelter.` : wantBuild === 'farmstead' && n.v.role !== 'farmer' ? `${n.v.name} is going to make a farm for the village.` : `${n.v.name} is going to build ${BUILDINGS[wantBuild].name} to work in. First, to gather what it needs!`); }
+      else if (near && !n.saidNoSite) { n.saidNoSite = true; message(`${n.v.name}: "There's nowhere near the camp I can clear: it's all water, cliffs, city or things you've built."`); }
     }
-    if (n.kind === 'villager' && n.v.build && (!n.v.order || n.v.order === 'build') && !n.talking) { if (builderStep(n, dt)) continue; }
+    if ((n.kind === 'villager' || n.kind === 'refugee') && n.v?.build && !n.seek && (!n.v.order || n.v.order === 'build') && !n.talking) { if (builderStep(n, dt)) continue; }
     else if (n.kind === 'villager' && n.v.work && n.v.work.role === n.v.role && !n.v.order && !n.talking) { if (workStep(n, dt)) continue; }
     else if (n.kind === 'villager' && n.v.order && n.v.order !== 'work' && !n.talking) { if (orderStep(n, dt)) continue; }
     else if (n.kind === 'villager' && n.v.spot && !n.talking && Math.hypot(n.x - n.v.spot[0], n.z - n.v.spot[1]) > 1.5) {
@@ -4218,7 +4223,7 @@ function blueprint(type, sx, sz, g) {
   return plan.filter((q) => q[3] !== 0);
 }
 /// Somewhere near your camp with level, open ground for a building w × d (and a metre round it).
-function buildSite(w, d, near) {
+function buildSite(w, d, near, roughOnly = false) {
   const [cx, cz] = near || G.camp.spawn, taken = [];
   // Everything already built or being built (the villagers' houses, workplaces and buildings), with room between.
   for (const v of G.villagers) {
@@ -4227,7 +4232,15 @@ function buildSite(w, d, near) {
     if (v.houseAt) taken.push([v.houseAt[0], v.houseAt[1], 6, 5]);
   }
   for (const b of G.builtSites || []) taken.push(b);
-  for (let tries = 0; tries < 40; tries++) {
+  // Ground someone has already cleared comes first.
+  if (!roughOnly) for (const [k, c] of (G.cleared || []).entries()) {
+    if (c[2] < w || c[3] < d) continue;
+    const [sx, sz] = c, g = soilY(sx, sz);
+    let ok = !!g && !taken.some(([tx, tz, tw, td]) => sx < tx + tw && tx < sx + w && sz < tz + td && tz < sz + d);
+    for (let dz = 0; dz < d && ok; dz++) for (let dx = 0; dx < w && ok; dx++) { const y = soilY(sx + dx, sz + dz); if (Math.abs(y - g) > 0 || world.hasWater(sx + dx, sz + dz)) ok = false; for (let q = 0; q < 3 && ok; q++) { const b = world.get(sx + dx, g + q, sz + dz); if (b && !IS_CROSS[b]) ok = false; } }
+    if (ok) { G.cleared.splice(k, 1); return [sx, sz, g, false]; }
+  }
+  for (let tries = 0; tries < (roughOnly ? 0 : 40); tries++) {
     const a = Math.random() * Math.PI * 2, r = 9 + Math.random() * (26 + tries * 0.6);
     const sx = Math.floor(cx + Math.cos(a) * r), sz = Math.floor(cz + Math.sin(a) * r), g = soilY(sx, sz);
     if (!g || g <= WL || inACity(sx + w / 2, sz + d / 2, Math.max(w, d)) || taken.some(([tx, tz, tw, td]) => sx < tx + tw + 2 && tx < sx + w + 2 && sz < tz + td + 3 && tz < sz + d + 3)) continue;
@@ -4240,31 +4253,60 @@ function buildSite(w, d, near) {
     }
     if (ok) return [sx, sz, g];
   }
-  // No flat, open ground: take somewhere less tidy (up to 3 blocks up or down, trees on it) and level it first.
+  // No flat, open ground: they clear some. Somewhere less tidy (bumps, hollows, trees) is levelled first; the site
+  // that needs the least digging and filling wins. First within 3 blocks up or down, then (further out) within 6.
   // (December 19: a farm needs 11 × 9 flat blocks, and in hilly or wooded country there often weren't any, so the farmer
   // looked for a site every minute and a half, for ever.)
-  for (let tries = 0; tries < 60; tries++) {
-    const a = Math.random() * Math.PI * 2, r = 9 + Math.random() * (30 + tries);
-    const sx = Math.floor(cx + Math.cos(a) * r), sz = Math.floor(cz + Math.sin(a) * r);
-    if (taken.some(([tx, tz, tw, td]) => sx < tx + tw + 2 && tx < sx + w + 2 && sz < tz + td + 3 && tz < sz + d + 3)) continue;
-    if (Math.hypot(sx + w / 2 - cx, sz + d / 2 - cz) < 8) continue;
-    const hs = [];
-    let ok = !inACity(sx + w / 2, sz + d / 2, Math.max(w, d));
-    if (!ok) continue;
-    for (let dz = 0; dz < d && ok; dz++) for (let dx = 0; dx < w && ok; dx++) {
-      const y = soilY(sx + dx, sz + dz);
-      if (!y || y <= WL || world.hasWater(sx + dx, sz + dz) || G.edits.has(world.idx(sx + dx, y - 1, sz + dz)) || siteOf(sx + dx, y - 1, sz + dz) !== null) { ok = false; break; }
-      hs.push(y);
-      // Only wild ground and trees get cleared away: never anything somebody built.
-      for (let k = -4; k < 8 && ok; k++) { const b = world.get(sx + dx, y + k, sz + dz); if (b && !NATURAL(b)) ok = false; }
+  for (const [maxDiff, reach, tries] of [[3, 70, 90], [6, 120, 140]]) {
+    let best = null, bestWork = 1e9;
+    for (let k = 0; k < tries; k++) {
+      const a = Math.random() * Math.PI * 2, r = 9 + Math.random() * reach * Math.min(1, 0.4 + k / tries);
+      const sx = Math.floor(cx + Math.cos(a) * r - w / 2), sz = Math.floor(cz + Math.sin(a) * r - d / 2);
+      if (taken.some(([tx, tz, tw, td]) => sx < tx + tw + 2 && tx < sx + w + 2 && sz < tz + td + 3 && tz < sz + d + 3)) continue;
+      if (Math.hypot(sx + w / 2 - cx, sz + d / 2 - cz) < 8 || inACity(sx + w / 2, sz + d / 2, Math.max(w, d))) continue;
+      const hs = [];
+      let ok = true, trees = 0;
+      for (let dz = 0; dz < d && ok; dz++) for (let dx = 0; dx < w && ok; dx++) {
+        const y = soilY(sx + dx, sz + dz);
+        if (!y || y <= WL || world.hasWater(sx + dx, sz + dz) || G.edits.has(world.idx(sx + dx, y - 1, sz + dz)) || siteOf(sx + dx, y - 1, sz + dz) !== null) { ok = false; break; }
+        hs.push(y);
+        // Only wild ground and trees get cleared away: never anything somebody built.
+        for (let q = -4; q < 8 && ok; q++) { const b = world.get(sx + dx, y + q, sz + dz); if (b && !NATURAL(b)) ok = false; else if (b && LOG_LEAVES[b]) trees++; }
+      }
+      if (!ok) continue;
+      hs.sort((p, q) => p - q);
+      const g = hs[hs.length >> 1];
+      if (hs[0] < g - maxDiff || hs[hs.length - 1] > g + maxDiff) continue;
+      const work = hs.reduce((sum, y) => sum + Math.abs(y - g), 0) + trees * 4 + r * 0.3;
+      if (work < bestWork) { bestWork = work; best = [sx, sz, g, true]; }
     }
-    if (!ok) continue;
-    hs.sort((p, q) => p - q);
-    const g = hs[hs.length >> 1];
-    if (hs[0] < g - 3 || hs[hs.length - 1] > g + 3) continue;
-    return [sx, sz, g, true];
+    if (best) return best;
   }
   return null;
+}
+/// What a villager builds next, if anything.
+function nextToBuild(n) {
+  const v = n.v;
+  if (!v.homeBuilt) return 'shelter';
+  if (!(G.farms?.length || G.villagers.some((u) => u.work?.type === 'farmstead' || u.build?.type === 'farmstead'))) return 'farmstead';   // (one farm for the village, by whoever gets to it first)
+  if (v.role && WORKPLACE[v.role] && v.work?.role !== v.role) {
+    // A farmer takes over the village's farm if nobody works it yet.
+    if (v.role === 'farmer') {
+      const free = (G.farms || []).find((f) => !G.villagers.some((u) => u.work?.type === 'farmstead' && u.work.site[0] === f[0] && u.work.site[1] === f[1]));
+      if (free) { workBuilt(n, v, { type: 'farmstead', site: free }); if (Math.hypot(n.x - P.x, n.z - P.z) < 60) message(`${v.name} will work the village farm.`); return null; }
+      if (G.villagers.some((u) => u !== v && u.build?.type === 'farmstead' && u.role !== 'farmer')) return null;   // (someone is making the village farm: they'll work that)
+    }
+    return WORKPLACE[v.role];
+  }
+  return null;
+}
+/// A new farm is sown at once: every plot gets a sprout of its row's crop.
+function sowFarm([sx, sz, g]) {
+  for (const [dx, dz] of FARM_PLOTS) {
+    const x = sx + dx, z = sz + dz;
+    if (world.get(x, g - 1, z) !== 51 || world.get(x, g, z) !== 0 || GROW.some((q) => q[0] === x && q[1] === g && q[2] === z)) continue;
+    setBlock(x, g, z, 47); GROW.push([x, g, z, 'plant', G.clock + STAGE_TIME() * (wetNear(x, g - 1, z) ? 0.55 : 1), FARM_ROW[dz]]);
+  }
 }
 /// Inside (or right by) one of the great cities, where your villagers mustn't build.
 function inACity(x, z, pad = 0) {
@@ -4286,13 +4328,13 @@ function levelling(sx, sz, g, w, d) {
   }
   return out;
 }
-function startBuilding(v, type) {
+function startBuilding(v, type, near) {
   const B = BUILDINGS[type];
-  const site = buildSite(B.w, B.d);
+  const site = buildSite(B.w, B.d, near, type === 'clearing');
   if (!site) { v.noSite = type; return false; }
   v.noSite = null;
   const [sx, sz, g, rough] = site;
-  const plan = [...(rough ? levelling(sx, sz, g, B.w, B.d) : []), ...blueprint(type, sx, sz, g)];
+  const plan = [...(rough || type === 'clearing' ? levelling(sx, sz, g, B.w, B.d) : []), ...blueprint(type, sx, sz, g)];
   v.build = { type, site: [sx, sz, g], plan, i: 0, wood: v.build?.wood || 0, stone: v.build?.stone || 0, phase: 'gather' };
   scheduleSave();
   return true;
@@ -4356,9 +4398,11 @@ function builderStep(n, dt) {
   }
   if (!next) {
     v.build = null; n.task = null;
-    if (B.type === 'house' && !v.homeBuilt) { v.homeBuilt = true; v.houseAt = B.site; }
+    if ((B.type === 'house' || B.type === 'shelter') && !v.homeBuilt) { v.homeBuilt = true; v.houseAt = B.site; }
+    if (B.type === 'clearing') (G.cleared ??= []).push([B.site[0], B.site[1], BUILDINGS.clearing.w, BUILDINGS.clearing.d]);
+    if (B.type === 'farmstead') { (G.farms ??= []).push(B.site); sowFarm(B.site); }
     if (BUILDINGS[B.type].work && WORKPLACE[v.role] === B.type && v.work?.role !== v.role) workBuilt(n, v, B);
-    G.built = (G.built || 0) + 1; (G.builtSites ??= []).push([B.site[0], B.site[1], BUILDINGS[B.type].w, BUILDINGS[B.type].d]); if (G.builtSites.length > 80) G.builtSites.shift(); scheduleSave();
+    G.built = (G.built || 0) + 1; if (B.type !== 'clearing') (G.builtSites ??= []).push([B.site[0], B.site[1], BUILDINGS[B.type].w, BUILDINGS[B.type].d]); if (G.builtSites.length > 80) G.builtSites.shift(); scheduleSave();
     if (Math.hypot(n.x - P.x, n.z - P.z) < 60) message(`${v.name} has finished building ${BUILDINGS[B.type].name}!`);
     if (!G.talked.has('_villageBuilt')) { G.talked.add('_villageBuilt'); addStars(1, `${v.name} built ${BUILDINGS[B.type].name}!`); }
     if (v.order === 'build') v.order = null;
@@ -4405,6 +4449,8 @@ Object.assign(BUILDINGS, {
   pottery: { name: 'a pottery', w: 7, d: 5, work: true, say: "A potter's yard: a wheel, a kiln, a clay pit and a place to dry the pots." },
   forge: { name: 'a forge', w: 5, d: 5, work: true, say: 'A forge with a roof: a furnace, an anvil and a barrel of water to cool the hot metal.' },
   bakery: { name: 'a bakery', w: 5, d: 5, work: true, say: 'A bakery with an oven, a table to knead the dough on, and sacks of grain.' },
+  shelter: { name: 'a little shelter', w: 4, d: 4, say: 'A little shelter of planks with a thatched roof, to sleep in.' },
+  clearing: { name: 'a clearing', w: 11, d: 9, say: 'I\'ll clear a good big space: cut the trees, dig the bumps away and fill the hollows.' },
   barracks: { name: 'a barracks yard', w: 9, d: 7, work: true, say: 'A barracks yard, fenced, with straw targets to practise on.' },
   weavingShed: { name: 'a weaving shed', w: 6, d: 5, work: true, say: 'A weaving shed with a loom, dye vats, and shelves for the cloth.' },
 });
@@ -4417,6 +4463,16 @@ const SHED = (P2, w, d, roofB, floorB) => {
   for (const [dx, dz] of [[0, 0], [w - 1, 0], [0, d - 1], [w - 1, d - 1]]) for (let y = 0; y < 3; y++) P2(dx, y, dz, 7);
 };
 const WORK_PLANS = {
+  shelter(P2) {
+    for (let y = 0; y < 2; y++) for (let dz = 0; dz < 4; dz++) for (let dx = 0; dx < 4; dx++) {
+      if (dx > 0 && dx < 3 && dz > 0 && dz < 3) continue;
+      if (dz === 0 && dx === 1) continue;   // the doorway
+      P2(dx, y, dz, (dx === 0 || dx === 3) && (dz === 0 || dz === 3) ? 7 : 23);
+    }
+    for (let dz = 0; dz < 4; dz++) for (let dx = 0; dx < 4; dx++) P2(dx, 2, dz, B2.thatch ?? 23);
+    P2(2, 0, 2, B2.hayBale ?? 216);   // a bed of straw
+  },
+  clearing() {},
   barracks(P2, ring) {
     ring(9, 7, 0, 34, (dx, dz) => dz === 0 && dx === 4);
     for (const dx of [2, 4, 6]) { P2(dx, 0, 5, 34); P2(dx, 1, 5, B2.hayBale ?? 216); }   // straw targets on posts
@@ -4793,11 +4849,17 @@ const BUILD_WORDS = [[/quarry|\bmine\b/i, 'quarry'], [/wood ?lot|\ba wood\b|grov
 function villagerHears(who, text) {
   const v = who.v, t = text.trim().toLowerCase();
   if (!t) return 'Yes?';
+  if (/\b(clear|level|flatten)\b/.test(t) && !/\bfarm|house|tower|well|wall|barn|temple|shelter|quarry|pen\b/.test(t)) {
+    if (v.build && v.build.i < v.build.plan.length) { v.queue = 'clearing'; return `I'm still building ${BUILDINGS[v.build.type].name}. I'll clear some ground next!`; }
+    if (!startBuilding(v, 'clearing', [who.x, who.z])) return "There's nowhere near here I can clear: it's all water, cliffs, city or things you've built.";
+    v.order = 'build'; who.task = null; scheduleSave();
+    return BUILDINGS.clearing.say + ' Then anyone can build there.';
+  }
   if (/\b(build|make|construct|put up|raise)\b/.test(t) || BUILD_WORDS.some(([re]) => re.test(t)) && /\b(a|an|the|some)\b/.test(t)) {
     const hit = BUILD_WORDS.find(([re]) => re.test(t));
     if (!hit) return `What shall I build? I know how to build ${Object.values(BUILDINGS).map((b) => b.name).join(', ').replace(/, ([^,]*)$/, ' or $1')}.`;
     if (v.build && v.build.i < v.build.plan.length) { v.queue = hit[1]; return `I'm still building ${BUILDINGS[v.build.type].name}. I'll build ${BUILDINGS[hit[1]].name} next, once it's done!`; }
-    if (!startBuilding(v, hit[1])) return "I can't find a flat, open place near the camp for that. Could we clear some ground?";
+    if (!startBuilding(v, hit[1])) return "There's nowhere near the camp I can clear for that: it's all water, cliffs, city or things you've built.";
     v.order = 'build'; who.task = null; scheduleSave();
     const N = stillNeeds(v.build);
     return `${BUILDINGS[hit[1]].say} I'll need about ${N.wood} wood and ${N.stone} stone, so first I'll go and gather some.`;
@@ -5702,7 +5764,7 @@ function orderStep(n, dt) {
   }
   if (o === 'stay') { if (v.hold) there(v.hold[0], v.hold[1], 0.6); return false; }
   if (o === 'build') {   // (December 19: they gather the materials and build it themselves, see builderStep)
-    if (!v.build && !startBuilding(v, v.queue || 'house')) { v.order = null; if (Math.hypot(n.x - P.x, n.z - P.z) < 40) message(`${v.name}: "There's no flat, open ground near the camp to build on."`); return false; }
+    if (!v.build && !startBuilding(v, v.queue || 'house')) { v.order = null; if (Math.hypot(n.x - P.x, n.z - P.z) < 40) message(`${v.name}: "There's nowhere near the camp I can clear to build on."`); return false; }
     v.queue = null;
     return builderStep(n, dt);
   }
@@ -7501,7 +7563,7 @@ function save() {
     for (const [i, b] of world.allEdits()) edits.push(i, b);
     const bag = new Inventory(); bag.slots = inv.slots.map((s) => s && { ...s });
     for (const d of drops) bag.add(d.id, d.n);
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, fire: G.fire || undefined, fert: G.fert, chests: G.chests, books: G.books, conquered: G.conquered, builtSites: G.builtSites || undefined, quarried: G.quarried || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, fire: G.fire || undefined, fert: G.fert, chests: G.chests, books: G.books, conquered: G.conquered, farms: G.farms || undefined, cleared: G.cleared || undefined, builtSites: G.builtSites || undefined, quarried: G.quarried || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
       animals: keptAnimals(), money: money.state() }));
   } catch (_) { /* storage may be off (private window): the game still plays */ }
 }
@@ -8407,7 +8469,7 @@ function start() {
   GROW = (s0 && Array.isArray(s0.grow)) ? s0.grow : []; G.built = (s0 && s0.built) || 0;
   G.story = (s0 && s0.story && EMPIRES[s0.story.empire]) ? s0.story : null;
   G.fire = (s0 && s0.fire) || null; G.quarried = (s0 && s0.quarried) || {};
-  G.fert = (s0 && Array.isArray(s0.fert)) ? s0.fert : []; G.chests = (s0 && s0.chests) || {}; G.books = (s0 && s0.books) || {}; G.conquered = (s0 && s0.conquered) || {}; G.builtSites = (s0 && Array.isArray(s0.builtSites)) ? s0.builtSites : [];
+  G.fert = (s0 && Array.isArray(s0.fert)) ? s0.fert : []; G.chests = (s0 && s0.chests) || {}; G.books = (s0 && s0.books) || {}; G.conquered = (s0 && s0.conquered) || {}; G.farms = (s0 && s0.farms) || []; G.cleared = (s0 && s0.cleared) || []; G.builtSites = (s0 && Array.isArray(s0.builtSites)) ? s0.builtSites : [];
   // Townspeople: each city keeps a crowd of people round you as you walk its streets, doing their jobs.
   for (const C of MAPS[choice.map].cities) {
     const city = G.cities[C.id], alias = CITY_ALIAS[C.id];

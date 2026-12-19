@@ -354,6 +354,12 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   crops" / "cut wood" orders no longer block the workplace, a house not yet begun gives way to it, and `workWalk` puts a
   villager where they're going after 25 s of failing to get there. Talking to them says what they're doing or why not
   (`v.noSite`).
+- Test 29 (19 Dec): newcomers clear ground and settle at once (`nextToBuild`): a little shelter (`shelter`, 4 × 4, their
+  home) first, then the village farm if there is none and none is being made (sown as soon as it's built, `sowFarm`;
+  kept in `G.farms`, saved; a farmer takes over a farm nobody works), then their job's workplace. Refugees without a job
+  do the first two as well. `buildSite` tries ground somebody cleared first (`G.cleared`), then flat ground, then rough
+  ground within ±3 and later ±6 blocks, picking the site that needs the least digging and filling. Typing "clear some
+  ground" makes a villager level an 11 × 9 clearing near them (`clearing`: only `levelling`).
 
 ## The other two versions
 
