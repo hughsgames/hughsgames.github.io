@@ -31,7 +31,39 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '19 Dec 2026 · Polis World 2 (test 29)';
+const BUILD = '19 Dec 2026 · Polis World 2 (test 30)';
+
+// ---------- every block drops itself (December 19) ----------
+// Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
+// an ore gives the ore (break it down at the crafting table for coal, a gem, salt…). Plants still give their fruit
+// too. A block with no thing of its own gets one here, named by its number so it never changes ('block129').
+// Not water, bedrock, doors, beds, gates, the relic pedestal, treasure chests, the griffon's nest or growing crops.
+const NO_SELF = (b, info) => !info?.name || b === 0 || b === 20 || IS_WATERY[b] || info.door || info.shape === 'door' || info.shape === 'gate' ||
+  /^(Bed|Relic Pedestal|Flash-Flood Hole|Treasure Chest|Empty Chest|Griffon's Nest|Burning Furnace|Air)$/.test(info.name) || /Sprouts$|^Young |^Growing |^Ripe /.test(info.name);
+const SELF = new Map();   // block → the thing that is that block
+for (const [id, it] of Object.entries(ITEM)) if (it.block !== undefined && !SELF.has(it.block)) SELF.set(it.block, id);
+for (let b = 1; b < BLOCKS.length; b++) {
+  const info = BLOCKS[b];
+  if (SELF.has(b) || NO_SELF(b, info)) continue;
+  // The same block under another number (stairs turned another way) shares its thing.
+  const d = info.drop, fam = d && ITEM[d]?.block !== undefined && BLOCKS[ITEM[d].block]?.name === info.name;
+  if (fam) { SELF.set(b, d); continue; }
+  const id = 'block' + b;
+  ITEM[id] = { id, name: info.name, block: b };
+  SELF.set(b, id);
+}
+// …and each block whose own drop used to be something else can be broken down into it at the crafting table.
+for (let b = 1; b < BLOCKS.length; b++) {
+  const info = BLOCKS[b], self = SELF.get(b), d = info?.drop;
+  if (!self || !d || d === self || !ITEM[d] || NO_SELF(b, info) || IS_CROSS[b] || info.cut || info.shape !== 'cube') continue;
+  if (ITEM[d].block !== undefined && BLOCKS[ITEM[d].block]?.name === info.name) continue;
+  if (RECIPES.some((r) => r.out === d && r.inputs.length === 1 && r.inputs[0][0].includes(self))) continue;
+  const back = RECIPES.find((r) => r.out === self && r.inputs.length === 1 && r.inputs[0][0].includes(d));   // (nine melon slices make a melon: a melon breaks into nine)
+  RECIPES.push({ id: d + RECIPES.length, out: d, n: back ? Math.max(1, Math.floor(back.inputs[0][1] / back.n)) : 1, cat: 'Basics', inputs: [[[self], 1]], note: `Break ${info.name.toLowerCase()} down into ${ITEM[d].name.toLowerCase()}.`, furnace: false });
+}
+
+/// What a palm's bunches hold: açaí berries on a jungle palm, dates on any other (December 19).
+const palmFruit = (x, z) => { const bi = world.biomeAt ? world.biomeAt(Math.floor(x), Math.floor(z)) : -1; return bi === 5 || bi === 14 ? 'acaiBerry' : 'dates'; };
 
 // Every sound in the game is made here in the browser; there are no sound files to download.
 const sound = new Sound();
@@ -118,7 +150,7 @@ const WORLD_VERSION = 15;   // 15: the World Bank, in the middle of the map sout
 const LOG_LEAVES = { 7: 8, 9: 10, 11: 12, 24: 25, 124: 125, 126: 127, 128: 129, 130: 131, 132: 133, 157: 158, [B2.mangroveLog]: B2.mangroveLeaves };   // every kind of trunk, and its own leaves
 /// Anything leafy that a tree carries. Trees don't always wear their own leaves: an olive is oak wood under silvery
 /// spruce-like leaves, and an apple tree mixes apple boughs with plain oak leaves. Any of these counts.
-const LEAFY = new Uint8Array(1024); for (const b of [8, 10, 12, 25, 125, 127, 129, 131, 133, 134, 158, B2.mangroveLeaves]) LEAFY[b] = 1;
+const LEAFY = new Uint8Array(1024); for (const b of [8, 10, 12, 25, 125, 127, 129, 131, 133, 134, 158, B2.mangroveLeaves, B2.palmCrown]) LEAFY[b] = 1;   // (a palm's crown of fronds counts as its leaves)
 /// Things that grow on a tree and come down with it: cocoa pods, açaí, hives, cocoons, vines, and the waterblock
 /// moss round an ironwood's rain pool.
 const ON_TREE = new Uint8Array(1024); for (const b of [135, 136, 139, 140, 141, 142, 159, 160]) ON_TREE[b] = 1;
@@ -762,12 +794,18 @@ function finishBreak(j) {
   settle(j.x, j.y + 1, j.z);
   burst(j.x + 0.5, j.y + 0.5, j.z + 0.5, info.side);
   const drops = [];
-  // A cactus is mostly water: it gives melon slices (only now and then a piece of cactus), and a melon gives several.
+  // A cactus gives itself and a melon slice (it's mostly water); a melon gives itself (break it into nine slices to eat).
   const farmed = harvestDrops(j, drops);   // (a crop from your own field)
   if (farmed) { /* drops chosen */ }
-  else if (j.b === 13) { drops.push(['melonSlice', 1 + (Math.random() < 0.5 ? 1 : 0)]); if (Math.random() < 0.25) drops.push(['cactus', 1]); }
-  else if (j.b === B2.melon) drops.push(['melonSlice', 3 + Math.floor(Math.random() * 5)]);
-  else if (j.gets && info.drop) drops.push([info.drop, 1]);
+  else if (j.b === 13) { drops.push(['cactus', 1], ['melonSlice', 1]); }
+  else if (j.gets) {
+    // The block itself, and a plant's fruit, seeds or leaves as well.
+    const self = SELF.get(j.b);
+    if (self) drops.push([self, 1]);
+    if (info.drop && (!self || ((IS_CROSS[j.b] || info.cut || info.shape === 'fronds') && info.drop !== self && ITEM[info.drop] && ITEM[info.drop].block === undefined))) drops.push([info.drop, 1]);
+    if (j.b === 129 && ITEM.teaLeaves) drops.push(['teaLeaves', 1]);   // ginkgo leaves make a tea (December 19)
+    if (j.b === 25 || j.b === B2.palmCrown) drops.push([palmFruit(j.x, j.z), 1 + (Math.random() < 0.5 ? 1 : 0)]);
+  }
   // A door comes away whole, whichever half you break.
   if (info.door) { const oy = info.top ? j.y - 1 : j.y + 1; if (BLOCKS[world.get(j.x, oy, j.z)].door) setBlock(j.x, oy, j.z, 0); if (info.top && j.gets) drops.push([info.item || 'door', 1]); }
   if (j.b === 50 && !farmed) drops.push(['wheatSeeds', 1 + (Math.random() < 0.5 ? 1 : 0)]);
@@ -1058,7 +1096,7 @@ function fellTree(x, y, z, log) {
     if (d < maxD && leaves.length + extras.length < maxLeaves) for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) lq.push([cx + dx, cy + dy, cz + dz, d + 1]);
   }
   // A few logs with no leaves at all are something you built, not a tree: those stay put.
-  if (leaves.length < (log === 24 ? 2 : 3)) { fellWhy = `only ${leaves.length} leaves`; return; }
+  if (leaves.length < (log === 24 ? 1 : 3)) { fellWhy = `only ${leaves.length} leaves`; return; }
   // 3. A little world with just the tree in it, drawn with the same blocks, to topple over.
   let ext = 2;
   for (const c of [...logs, ...leaves, ...extras]) ext = Math.max(ext, Math.abs(c[0] - x), Math.abs(c[2] - z));
@@ -1087,7 +1125,8 @@ function fellTree(x, y, z, log) {
   const axis = new THREE.Vector3(away.y, 0, -away.x);
   // What comes down with it: fruit from fig and apple boughs, and whatever was growing on the trunk.
   const bonus = [];
-  for (const [, , , b] of leaves) if ((b === 133 || b === 134) && Math.random() < 0.12) bonus.push(BLOCKS[b].drop);
+  for (const [, , , b] of leaves) if ((b === 133 || b === 134) && Math.random() < 0.12) bonus.push(BLOCKS[b].drop); else if (b === 129 && ITEM.teaLeaves && Math.random() < 0.15) bonus.push('teaLeaves');
+  if (log === 24) for (let k = 2 + Math.floor(Math.random() * 3); k > 0; k--) bonus.push(palmFruit(x, z));   // a palm's bunch of fruit
   for (const [, , , b] of extras) if (BLOCKS[b].drop && Math.random() < (b === 159 || b === 135 || b === 136 || b === 160 ? 0.15 : 1)) bonus.push(BLOCKS[b].drop);
   fx.push({ kind: 'tree', pivot, axis, t: 0, logs: logs.length, logItem: BLOCKS[log].drop, leaves: leaves.length, oak: log === 7, bonus, leafTile: BLOCKS[leaves[0][3]].side, base: [x + 0.5, y + 1, z + 0.5], dir: away });
   message(G.found.has('_tree') ? 'Timber!' : 'Timber! Cut a trunk and the whole tree comes down.');
@@ -7332,7 +7371,7 @@ try { D.free = localStorage.getItem('polis-world-free-build') === '1'; } catch (
 const selBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0xffd34d }));
 selBox.visible = false; scene.add(selBox);
 /// The item a block is built from (and what building it costs).
-const blockItem = (() => { const m = new Map(); for (const [id, it] of Object.entries(ITEM)) if (it.block && !m.has(it.block)) m.set(it.block, id); m.set(60, 'furnace'); m.set(1, 'dirt'); m.set(26, 'dirt'); m.set(51, 'dirt'); return (b) => m.get(b) ?? null; })();
+const blockItem = (() => { const m = new Map(SELF); m.set(60, 'furnace'); return (b) => m.get(b) ?? null; })();
 function rle(arr) { const out = []; for (let i = 0; i < arr.length;) { let j = i; while (j < arr.length && arr[j] === arr[i] && j - i < 65535) j++; out.push(arr[i], j - i); i = j; } return out; }
 function unrle(r, n) { const a = new Uint16Array(n); let k = 0; for (let i = 0; i < r.length; i += 2) for (let c = 0; c < r[i + 1]; c++) a[k++] = r[i]; return a; }
 function designCells(d) { if (!d._cells) d._cells = unrle(d.cells, d.w * d.h * d.d); return d._cells; }
@@ -8665,5 +8704,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, buildSite, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, SELF, RECIPES, fellTree, get drops() { return drops; }, get fx() { return fx; }, buildSite, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
 boot();

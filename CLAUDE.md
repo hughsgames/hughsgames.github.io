@@ -360,6 +360,14 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   do the first two as well. `buildSite` tries ground somebody cleared first (`G.cleared`), then flat ground, then rough
   ground within ±3 and later ±6 blocks, picking the site that needs the least digging and filling. Typing "clear some
   ground" makes a villager level an 11 × 9 clearing near them (`clearing`: only `levelling`).
+- Test 30 (19 Dec): **every block drops itself** ("every block drops itself" at the top of `game.js`). `SELF` maps each
+  block to the thing that is it; blocks without one get a thing named by number (`block1` grass, `block15` coal ore,
+  `block129` ginkgo leaves…: numbers so the ids never change), and anything whose old drop was something else (stone →
+  cobblestone, ores → coal or gems, grass → dirt) gets a one-to-one crafting recipe to break it down (a melon into nine
+  slices). Plants still give their fruit as well; not water, bedrock, doors, beds, gates, treasure chests, the nest or
+  growing crops (`NO_SELF`). `STONES` takes stone too. `blockItem` (the designer) uses `SELF`. Ginkgo leaves give tea
+  leaves; palms give dates, or açaí berries in jungle and mangrove (`palmFruit`), from their fronds and when felled. The
+  palm crown counts as leaves, so palms topple again (they hadn't since test 25).
 
 ## The other two versions
 

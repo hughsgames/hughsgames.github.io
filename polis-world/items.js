@@ -137,7 +137,7 @@ export const SPEED = [1, 2, 3.5, 5, 6.5, 9, 12];
 export const toolDamage = (t) => !t ? 1 : t.tool === 'sword' ? 3 + t.tier + (t.best ? 3 : 0) : t.tool === 'spear' ? 7 : t.tool === 'axe' ? 2 + t.tier : 1 + Math.floor(t.tier / 2);
 export const LOGS = ['oakLog', 'birchLog', 'spruceLog', 'palmLog', 'jungleLog', 'cherryLog', 'ginkgoLog', 'acaciaLog', 'figLog', 'ironwoodLog'];
 export const FUEL = ['coal', 'charcoal'];
-export const STONES = ['cobblestone', 'sandstone', 'limestone', 'granite'];
+export const STONES = ['cobblestone', 'stone', 'sandstone', 'limestone', 'granite'];
 
 // Recipes: [id, output, count, inputs [[items...], count], category, note, furnace?]
 export const RECIPES = [];
