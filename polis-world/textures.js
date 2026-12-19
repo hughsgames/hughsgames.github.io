@@ -15,8 +15,9 @@ export function paintHD(src, rows, R, T, style = 'painted') {
     const pal = palette(src, t);
     if (!pal.n) continue;   // an empty slot
     const tile = new Float32Array(R * R * 4);
-    // (In the 8-bit look, flowers are still painted petal by petal, then set in pixels twice as fine as the rest.)
-    const fn = style === 'pixel' ? (P.fine.has(t) ? (cc) => { P[t](cc); pixelate(cc, cc.R >= 80 ? 2 : 1); } : pixelSoft) : P[t] || generic, c = new Ctx(tile, R, t, pal, src);
+    // (In the 8-bit look every picture is in hard square pixels: the 10 × 10 originals as they are, and the flowers and
+    // leaves, painted petal by petal, set in 20 × 20 pixels.)
+    const fn = style === 'pixel' ? (P.fine.has(t) ? (cc) => { P[t](cc); pixelate(cc, Math.max(1, Math.round(cc.R / 20))); } : pixelHard) : P[t] || generic, c = new Ctx(tile, R, t, pal, src);
     fn(c);
     if (c.keepColours !== true && style !== 'pixel') matchMean(tile, R, pal, c.keepColours === 'tint');
     // The bumps: what the painter said stands up and sinks in, or else how light each pixel is.
@@ -929,6 +930,12 @@ function painters(T) {
 // ---------- Polis World 2: the original pixel art, with softened edges ----------
 /// Every pixel of the 10 × 10 original stays a square of its own colour (the 8-bit look), but where two pixels meet
 /// the colours blend over about a fifth of a pixel, so up close there are no hard jagged steps.
+/// The original 10 × 10 picture in hard square pixels, nothing smoothed (December 19: everything 8-bit).
+function pixelHard(c) {
+  const R = c.R, k = R / 10;
+  for (let y = 0; y < R; y++) for (let x = 0; x < R; x++) { const p = c.orig(Math.floor(x / k) * k, Math.floor(y / k) * k); c.set(x, y, [p[0], p[1], p[2]], p[3]); }
+  c.keepColours = true;
+}
 function pixelSoft(c) {
   const R = c.R, k = R / 10, band = 0.2;
   const src = []; for (let y = 0; y < 10; y++) for (let x = 0; x < 10; x++) src.push(c.orig(x * k, y * k));

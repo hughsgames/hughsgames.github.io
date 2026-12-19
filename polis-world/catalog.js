@@ -225,6 +225,14 @@ tile('bananaStem', (t, k) => k.each(t, (x, y, r) => { const sheath = (x + Math.f
 tile('bananaStemTop', (t, k) => k.each(t, (x, y, r) => { const d = Math.hypot(x - 4.5, y - 4.5); return [k.shade(k.hex(Math.floor(d) % 2 ? 0x8ab050 : 0x6a9040), 0.9 + r * 0.15)]; }));
 // December 19: silt; the pineapple as a block (its scaly skin, its top, its crown); long leaves for banana plants, palm
 // fronds and bamboo.
+// A shelf of clay tablets (December 19): pale baked-clay tablets lying in the cubbies, with little wedge marks.
+tile('tabletShelf', (t, k) => k.each(t, (x, y, r) => {
+  if (x === 0 || x === 9 || y === 0 || y === 4 || y === 5 || y === 9) return [k.shade(k.hex(0x7a5a3a), 0.9 + r * 0.1)];
+  const row = y < 5 ? y - 1 : y - 6, gap = (x === 4 || x === 5) && row === 0;
+  if (gap) return [k.shade(k.hex(0x3a2a1a), 0.9)];
+  const mark = (x + y * 3) % 4 === 0 && row > 0;
+  return [k.shade(k.hex(mark ? 0x8a6038 : 0xc89a62), (row === 0 ? 1.12 : 1) * (0.92 + r * 0.1))];
+}));
 tile('silt', (t, k) => k.each(t, (x, y, r) => [k.shade(k.hex(r > 0.82 ? 0xd8b868 : r < 0.15 ? 0x9a7a3a : 0xc0a050), 0.92 + r * 0.12)]));
 tile('pineappleSkin', (t, k) => k.each(t, (x, y, r) => { const A = (x + y) % 4, B = (x - y + 40) % 4; const rim = A === 0 || B === 0, eye = A === 2 && B === 2;
   return [k.shade(k.hex(rim ? 0x6a4418 : eye ? 0x4a3010 : B === 1 ? 0xa86a1c : 0xd8a830), 0.9 + r * 0.15)]; }));
@@ -407,6 +415,7 @@ export function addBlocks(def, T, BLOCKS) {
   // tree's crown of fronds.
   add('silt', 'Silt', T.silt, 0.4, 'shovel', 0, 'silt');
   add('palmCrown', 'Palm Crown', T.palmFrond, 0.3, 'axe', 0, 'palmFronds', 'fronds', true);
+  add('tabletShelf', 'Clay Tablet Shelf', [T.planks, T.tabletShelf, T.planks], 1.5, 'axe', 0);
   // December 13 (3): bamboo is a single solid cane now, a pole you bump into and can climb beside, with a leafy tip;
   // and the banana plant (Musa) grows the same way: a trunk of stacked stems, with its crown of leaves and fruit on top.
   // Break the bottom of either and everything above comes down with it (game.js, COLUMN).
@@ -633,6 +642,7 @@ export function addItems(it, r, ITEM) {
   r('barrel', 1, 'Decor', [['planks', 6], ['ironIngot', 1]], 'The Gauls invented the wooden barrel, and the Romans soon used it for wine instead of amphoras.');
   r('mill', 1, 'Decor', [['stone', 4], ['planks', 2]], 'A Roman mill: two millstones, one turning on the other, ground grain into flour.');
   r('bookShelf', 1, 'Decor', [['planks', 6], ['paperBook', 3]]);
+  r('tabletShelf', 1, 'Decor', [['planks', 6], ['clayTablet', 3]], 'Babylonian libraries kept clay tablets on shelves and in baskets. King Ashurbanipal of Assyria collected tens of thousands.');
   r('bambooShelf', 1, 'Decor', [['bambooPlanks', 6], ['bambooBook', 3]]);
   r('beehiveBox', 1, 'Decor', [['planks', 4], ['honeycomb', 1]], 'Egyptians kept bees in clay pipes stacked like logs, and carried them up the Nile on boats.');
   r('hayBale', 1, 'Basics', [['wheat', 9]]); r('wheat', 9, 'Basics', [['hayBale', 1]]);

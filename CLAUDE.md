@@ -331,6 +331,22 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   the morning. Villagers walk by `findPath` now (`workWalk`/`stepToward`; its key had overflowed on the 120 km map),
   climb out of trees, and after 25 s of failing to reach a spot they get there anyway. Building sites keep clear of
   everything built (`G.builtSites`, saved).
+- Test 27 (19 Dec): **everything 8-bit.** Block pictures are the 10 × 10 originals in hard pixels (`pixelHard` in
+  `textures.js`; flowers and leaves painted then set in 20 × 20 pixels), the atlas is sampled nearest up close, the world
+  is drawn about 360 pixels tall (`PIXEL_ROWS` in `graphics.js`) and shown in square pixels (`#view` is
+  `image-rendering: pixelated`), Balanced and Amazing finish with a 20-level, ordered-dither palette, and FXAA, MSAA and
+  the block bevel are off. The UI font is Pixelify Sans, carried in `fonts.js` as base64 (with the cuneiform signs from
+  Noto Sans Cuneiform, cut to just the ones used; re-cut with pyftsubset if `library.js` gets new ones). **Cracks**: ten
+  16 × 16 stages (`CRACKS`), a cut-out box that fits the block (`crackMesh`, made on first use: a mesh made at module
+  start never drew, cause not found). **Shelves** (`library.js`, "shelves of old writings" in `game.js`): book shelf,
+  bamboo shelf, scroll shelf (101) and the new clay tablet shelf (565) each hold four real texts in their own language
+  and script, a Translate button and a blank book (`G.books`, by `world.idx`, saved). **Soldiers** ("soldiers, and taking
+  a city"): the soldier role builds a barracks yard and trains; "March to war" (or typing it) makes every soldier follow
+  you (`v.order = 'war'`); a ruler asked to hand over the city with your army near calls out defenders
+  (`defendersFor`), `battleStep` has soldiers and defenders fight (knocked out until the battle ends); beat them all and
+  the city is yours (`G.conquered`, saved; `conqueredTalk`: daily tribute, or set it free). **Eggs**: wild hens no longer
+  lay; a tame one lays at most one egg a day (`layEgg`); before, every wild junglefowl laid each morning and the drops
+  flew into your inventory.
 
 ## The other two versions
 

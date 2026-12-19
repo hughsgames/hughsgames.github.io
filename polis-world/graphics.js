@@ -24,10 +24,11 @@ export function setWorldUnit(m) {
   for (const q of Object.values(QUALITY)) if (!q.metres) { q.metres = q.shadowR; q.shadowR = q.shadowR / m; }
 }
 
+export const PIXEL_ROWS = 360;
 export const QUALITY = {
   fast: { name: 'Fast', post: false, maxDpr: 1.25, msaa: 0, shadow: 1024, shadowR: 36, shadowEvery: 2, rays: 0, raysScale: 0, ssr: false, pano: 0, panoRows: 0, bevel: false, normals: false, minScale: 1 },
-  balanced: { name: 'Balanced', post: true, maxDpr: 1.5, msaa: 0, shadow: 2048, shadowR: 48, shadowEvery: 2, rays: 10, raysScale: 0.25, ssr: false, pano: 0, flare: true, panoRows: 32, bevel: true, normals: true, minScale: 0.6 },
-  amazing: { name: 'Amazing', post: true, maxDpr: 2, msaa: 4, shadow: 4096, shadowR: 64, shadowEvery: 1, rays: 20, raysScale: 0.5, ssr: true, pano: 0, flare: true, panoRows: 64, bevel: true, normals: true, minScale: 0.6 },
+  balanced: { name: 'Balanced', post: true, maxDpr: 1.5, msaa: 0, shadow: 2048, shadowR: 48, shadowEvery: 2, rays: 10, raysScale: 0.25, ssr: false, pano: 0, flare: true, panoRows: 32, bevel: false, normals: true, minScale: 0.6 },
+  amazing: { name: 'Amazing', post: true, maxDpr: 2, msaa: 0, shadow: 4096, shadowR: 64, shadowEvery: 1, rays: 20, raysScale: 0.5, ssr: true, pano: 0, flare: true, panoRows: 64, bevel: false, normals: true, minScale: 0.6 },
 };
 const STORE = 'polis-graphics';
 
@@ -317,7 +318,12 @@ export function createGraphics(renderer, { shared, sun }) {
       c = clamp((c - 0.5) * uContrast + 0.5, 0.0, 1.0);
       vec2 q = vUv - 0.5;
       c *= 1.0 - uVignette * dot(q, q) * 1.5;
-      c += (hash12(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) * (1.5 / 255.0);
+      // A small palette, ordered-dithered like an old games console (December 19: everything 8-bit).
+      vec2 bp = floor(gl_FragCoord.xy);
+      float b2 = fract(floor(bp.x * 0.5) / 2.0 + floor(bp.y * 0.5) * floor(bp.y * 0.5) * 0.75);
+      float b1 = fract(bp.x / 2.0 + bp.y * bp.y * 0.75);
+      float dith = b2 * 0.25 + b1;
+      c = floor(c * 20.0 + dith) / 20.0;
       gl_FragColor = vec4(c, 1.0);
     }`, { tScene: { value: null }, tBloom: { value: null }, tVol: { value: null }, uBloom: { value: 0.04 }, uExposure: { value: 1.1 }, uSat: { value: 1 }, uContrast: { value: 1 }, uVignette: { value: 0.2 },
     uTime: shared.uTime, uVolK: { value: 1 }, uTint: { value: new THREE.Color(1, 1, 1) }, uLevels: { value: 6 }, uTexel: { value: new THREE.Vector2() },
@@ -368,7 +374,8 @@ export function createGraphics(renderer, { shared, sun }) {
   const dyn = { ema: 1 / 60, t: 0, wait: 6 };
   function resize(w, h) {
     W = w; H = h;
-    dpr = Math.min(devicePixelRatio || 1, Q.maxDpr);
+    // The 8-bit look (December 19): the world is drawn about 360 pixels tall and shown in big square pixels.
+    dpr = Math.min(devicePixelRatio || 1, Q.maxDpr, PIXEL_ROWS / Math.max(1, H));
     renderer.setPixelRatio(dpr);
     renderer.setSize(W, H, false);
     allocTargets();
@@ -385,7 +392,7 @@ export function createGraphics(renderer, { shared, sun }) {
     shared.uPost.value = Q.post ? 1 : 0;
     volMat.defines.STEPS = Math.max(4, Q.rays); volMat.needsUpdate = true;
     panoMat.defines.STEPS = Q.pano >= 1024 ? 14 : 10; panoMat.needsUpdate = true;
-    compMat.defines = {}; if (Q.rays) compMat.defines.VOL = ''; if (Q.post) compMat.defines.BLOOM = ''; if (Q.flare) compMat.defines.FLARE = ''; if (Math.min(Q.msaa, maxSamples) === 0) compMat.defines.FXAA = ''; compMat.needsUpdate = true;
+    compMat.defines = {}; if (Q.rays) compMat.defines.VOL = ''; if (Q.post) compMat.defines.BLOOM = ''; if (Q.flare) compMat.defines.FLARE = ''; // (no smoothing of edges: the 8-bit look wants its pixels hard) compMat.needsUpdate = true;
     resize(W, H);
     allocPano();
     for (const f of listeners) f(Q, S.q);

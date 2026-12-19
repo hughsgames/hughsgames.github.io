@@ -16,13 +16,13 @@
   --ok: #6fcf6a;
   --no: #ff7a6b;
   --green: #4d9e3f;
-  --display: 'Cinzel', 'Trajan Pro', Georgia, serif;
-  --body: 'Nunito', ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
+  --display: 'Pixelify Sans', 'Cinzel', 'Trajan Pro', Georgia, serif;
+  --body: 'Pixelify Sans', 'Nunito', ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
   color-scheme: dark;
 }
 html, body { height: 100%; }
 body { margin: 0; background: #0d0f14; color: var(--ink); font-family: var(--body); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
-#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; filter: saturate(1.08) contrast(1.04); }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; filter: saturate(1.08) contrast(1.04); image-rendering: crisp-edges; image-rendering: pixelated; }
 /* A soft dark edge round the screen, like a camera lens, so the eye settles on the middle. */
 #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 58%, rgba(0, 0, 0, 0.28) 100%); }
 button { font: inherit; color: inherit; cursor: pointer; }
@@ -344,6 +344,23 @@ body.playing, body.playing canvas, body.playing #hud { cursor: none; }
 #dlgAsk[hidden] { display: none; }
 #dlgInput { flex: 1; min-width: 0; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(0, 0, 0, 0.35); color: inherit; font: inherit; font-weight: 700; }
 #dlgInput:focus { outline: none; border-color: var(--gold); }
+#library .panel { width: min(820px, 100%); max-height: 92vh; display: flex; flex-direction: column; gap: 8px; }
+#libBody { display: flex; gap: 12px; min-height: 0; flex: 1; }
+#libList { display: flex; flex-direction: column; gap: 6px; width: 200px; flex: none; overflow-y: auto; }
+#libList button { text-align: left; padding: 8px 10px; border-radius: 8px; border: 2px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.06); color: inherit; font: inherit; cursor: pointer; }
+#libList button.on { border-color: var(--gold); background: rgba(240, 200, 90, 0.16); }
+#libList button small { display: block; opacity: 0.7; font-size: 11px; }
+#libPage { flex: 1; overflow-y: auto; background: #efe3c4; color: #2a2014; border-radius: 6px; padding: 14px 18px; min-height: 300px; display: flex; flex-direction: column; gap: 8px; box-shadow: inset 0 0 0 3px #c8b07a; user-select: text; -webkit-user-select: text; }
+#libPage h3 { margin: 0; font-size: 20px; }
+#libWho { font-size: 13px; opacity: 0.75; }
+#libScript { font-family: 'Noto Sans Cuneiform', serif; font-size: 34px; line-height: 1.5; color: #5a3a1a; letter-spacing: 0.08em; }
+#libText { font-family: Georgia, 'Times New Roman', 'Hiragino Mincho ProN', 'Songti TC', 'PMingLiU', 'Noto Serif', 'Kohinoor Devanagari', 'Devanagari Sangam MN', serif; font-size: 21px; line-height: 1.6; white-space: pre-line; }
+#libText.cjk { font-size: 26px; letter-spacing: 0.06em; }
+#libEnglish { font-size: 16px; line-height: 1.5; white-space: pre-line; border-left: 4px solid #c8a050; padding-left: 10px; font-style: italic; }
+#libAbout { font-size: 13px; line-height: 1.45; opacity: 0.85; margin-top: auto; }
+#libTranslate { align-self: flex-start; color: #10140c; }
+#libWrite { flex: 1; min-height: 260px; resize: none; background: transparent; border: none; outline: none; color: #2a2014; font: 18px/1.6 Georgia, serif; user-select: text; -webkit-user-select: text; }
+@media (max-width: 640px) { #libBody { flex-direction: column; } #libList { width: auto; flex-direction: row; overflow-x: auto; } #libList button { flex: none; width: 140px; } }
 #chest .panel { width: min(470px, 100%); display: flex; flex-direction: column; gap: 8px; }
 #chestGrid, #chestInv { display: grid; grid-template-columns: repeat(9, 40px); gap: 2px; justify-content: center; }
 #chestGrid { grid-template-columns: repeat(8, 44px); }
@@ -471,6 +488,24 @@ img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
   <div id="dlgChoices"></div>
 </div>
 
+<div id="library" class="overlay" hidden>
+  <div class="panel">
+    <div class="phead"><h2 id="libTitle">Shelf</h2><button class="done" id="libDone">Done</button></div>
+    <div id="libBody">
+      <div id="libList"></div>
+      <div id="libPage">
+        <h3 id="libName"></h3>
+        <div id="libWho"></div>
+        <div id="libScript" hidden></div>
+        <div id="libText"></div>
+        <div id="libEnglish" hidden></div>
+        <div id="libAbout"></div>
+        <button id="libTranslate" class="go">Translate</button>
+        <textarea id="libWrite" maxlength="6000" placeholder="This book is empty. Write anything you like: a story, a diary, a map of where you hid your treasure…" hidden></textarea>
+      </div>
+    </div>
+  </div>
+</div>
 <div id="chest" class="overlay" hidden>
   <div class="panel">
     <div class="phead"><h2>Chest</h2><button class="done" id="chestDone">Done</button></div>

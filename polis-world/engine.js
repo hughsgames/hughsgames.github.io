@@ -364,7 +364,7 @@ export function atlasTextures(d) {
   const make = (data, srgb) => {
     const t = new THREE.DataTexture(data, d.w, d.h, THREE.RGBAFormat);
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearMipmapLinearFilter;   // (crisp pixels up close: the 8-bit look)
     t.generateMipmaps = true; t.flipY = false; t.needsUpdate = true;
     return t;
   };

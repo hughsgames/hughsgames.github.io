@@ -15,6 +15,8 @@ export const ROLES = {
   weaver: { title: 'Weaver', prop: 'loom', anim: 'weave', gift: [['redCloth', 1]], say: 'Give me wool and a loom and I\'ll weave cloth for clothes and blankets.' },
   miner: { title: 'Miner', tool: 'pick', anim: 'dig', gift: [['cobblestone', 4]], say: 'I\'ll dig a quarry and cut stone for building, step by step down into the rock. Who knows what ore I\'ll find!' },
   woodcutter: { title: 'Woodcutter', tool: 'axe', anim: 'hammer', gift: [['oakLog', 2]], say: 'I\'ll plant a wood and cut the trees as they grow, and for every tree I cut I\'ll plant another.' },
+  soldier: { title: 'Soldier', tool: 'spear', anim: 'hammer', gift: [],
+    say: 'I\'ll train in the barracks yard every day. When you are ready, tell your soldiers to march to war and lead us to a city: we\'ll take it for you!' },
 };
 export const REFUGEE_NAMES = ['Ama', 'Bion', 'Daria', 'Eshe', 'Gaius', 'Hesper', 'Ishara', 'Jun', 'Kiya', 'Leon', 'Mira', 'Nabu', 'Priya', 'Rhea', 'Sami', 'Talia', 'Omid', 'Lin', 'Tahu', 'Zara'];
 export const WHY = [

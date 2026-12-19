@@ -180,9 +180,10 @@ export const TOOLS = {
   tablet: [[-0.12, -0.74, 0.02, 0.12, -0.62, 0.18, CLAY]],
   scroll: [[-0.04, -0.74, 0.02, 0.04, -0.62, 0.28, 0xece2c4]],
   rod: [[-0.02, -0.7, -0.1, 0.02, -0.66, 1.9, DW]],
+  spear: [[-0.025, -0.7, -0.7, 0.025, -0.65, 1.3, W], [-0.045, -0.72, 1.3, 0.045, -0.63, 1.55, IRON]],
 };
 // How each tool is tipped in the hand (radians, toward the ground): a hoe points down at the soil, a rod up at the sky.
-const GRIP = { axe: 0.35, hoe: 1.15, sickle: 0.9, pick: 0.5, hammer: 0.35, chisel: 0.4, brush: 0.2, oar: 1.0, rod: -0.5, pipe: 1.5, tablet: 0, scroll: 0 };
+const GRIP = { spear: -0.15, axe: 0.35, hoe: 1.15, sickle: 0.9, pick: 0.5, hammer: 0.35, chisel: 0.4, brush: 0.2, oar: 1.0, rod: -0.5, pipe: 1.5, tablet: 0, scroll: 0 };
 const HAND = -0.68;
 /// The model of a tool, as it sits in the right hand (in the shoulder's frame).
 // The game can give the townspeople the very same tool models you hold (made from the item pictures in icons.js).

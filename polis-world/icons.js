@@ -1050,7 +1050,7 @@ export function paintItem(id, item) {
   return null;
 }
 /// Which picture is drawn for a tool name the townspeople use (people.js), so their tools match yours.
-export const PEOPLE_TOOL = { hammer: 'hammer', pick: 'ironPickaxe', chisel: 'chisel', brush: 'brush', hoe: 'hoe', sickle: 'sickle', oar: 'oar', rod: 'fishingRod' };
+export const PEOPLE_TOOL = { hammer: 'hammer', pick: 'ironPickaxe', chisel: 'chisel', brush: 'brush', hoe: 'hoe', sickle: 'sickle', oar: 'oar', rod: 'fishingRod', spear: 'bronzeSpear' };
 
 // ---------- real sizes ----------
 // How big each thing really is, in blocks (a block is about a metre): its longest side, or for a tool its length.
