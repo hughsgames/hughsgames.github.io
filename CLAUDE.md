@@ -378,6 +378,12 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   `planRoad` finds the cheapest way (Dijkstra over soil heights, steps of 1, old road cheap, round buildings) from a
   building's door to the square round the fire or the nearest road, two blocks wide; `layPaths` turns grass and earth to
   dirt path (173) two squares at a time; laid squares are `G.paths` (saved), and `roadsForAll` runs once a session.
+- Test 32 (19 Dec): **building the city**, the story's second half. After 'rebuild' come eight chapters (`STEPS` in
+  `story.js`: shelter → farm → jobs (`CITY_JOBS` workplaces) → stores (a well and a granary) → market → walls (palisade or
+  fort) → capital → city (`CITY_PEOPLE`) → done), each with a card of what to do, how (which villager order), and a little
+  history (`CHAPTERS`), shown once (`st.chapterShown`), and 2 stars when done. Checked in `updateStory` (`CITY_ORDER`)
+  from the villagers, `G.farms`, `G.capital` and `G.builtTypes` (counts of finished builds by type, saved). Old saves
+  that had finished the story (step 5, which was 'done') land on the first chapter, so they carry on.
 
 ## The other two versions
 

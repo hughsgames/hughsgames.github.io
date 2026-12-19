@@ -43,7 +43,7 @@ export const VILLAGE_NAMES = {
 /// The one who escaped, and the three who were taken.
 export const NEIGHBOURS = ['Ada', 'Tobi', 'Mira', 'Kofi', 'Lena', 'Otto', 'Suri', 'Pell', 'Nia', 'Brann', 'Ilsa', 'Rufus', 'Yara', 'Teo'];
 
-export const STEPS = ['ruins', 'survivor', 'camp', 'free', 'rebuild', 'done'];
+export const STEPS = ['ruins', 'survivor', 'camp', 'free', 'rebuild', 'shelter', 'farm', 'jobs', 'stores', 'market', 'walls', 'capital', 'city', 'done'];
 /// What the HUD says you should do now.
 export function goalText(st) {
   const n = st.captives ? st.captives.length - (st.freed || 0) : 3;
@@ -53,10 +53,34 @@ export function goalText(st) {
     camp: `Find the soldiers' camp of ${st.empireName}`,
     free: `Free the captives (${n} still held)`,
     rebuild: `Rebuild ${st.village}: ${Math.min(st.built || 0, REBUILD_BLOCKS)}/${REBUILD_BLOCKS} blocks, ${Math.min(st.people || 0, REBUILD_PEOPLE)}/${REBUILD_PEOPLE} villagers`,
-    done: `${st.village} lives again`,
+    shelter: `A roof for everyone: ${st.homes || 0}/${st.people || 0} homes`,
+    farm: `Plant the first fields of ${st.village}`,
+    jobs: `Give your people work: ${Math.min(st.jobs || 0, CITY_JOBS)}/${CITY_JOBS} workplaces`,
+    stores: `A well and a granary: ${st.well ? '✓' : '·'} well, ${st.granary ? '✓' : '·'} granary`,
+    market: `Build a market for ${st.village}`,
+    walls: `Build walls round ${st.village} (or a fort)`,
+    capital: `Build the capital of ${st.village}`,
+    city: `Grow into a city: ${Math.min(st.people || 0, CITY_PEOPLE)}/${CITY_PEOPLE} people`,
+    done: `The city of ${st.village}`,
   }[STEPS[st.step]] || '';
 }
 export const REBUILD_BLOCKS = 80, REBUILD_PEOPLE = 6;
+export const CITY_JOBS = 4, CITY_PEOPLE = 12;
+
+// ---------- building the city (December 19) ----------
+// After the village is rebuilt, the story goes on: chapter by chapter it walks you through turning it into a city,
+// the way real cities grew. Each chapter's card says what to do and how, and a little of the history.
+const HOW = 'Talk to one of your villagers (X), choose "I have orders for you", then "Build something…", and pick it from the list. Or type it to them, like';
+export const CHAPTERS = {
+  shelter: (st) => ['A roof over every head', `First, everyone in ${st.village} needs somewhere to sleep. Your villagers build their own little shelters as soon as they arrive: you only need to make sure they aren't busy following you around. (If one is, give them the order "Go back to your job".)\n\nThe first villages, about 10,000 years ago, were just a few round huts of mud, reeds and wood, built by the families who lived in them.`],
+  farm: (st) => ['The first fields', `People can't live in one place unless they can grow food there. A villager will clear ground and make a farm for ${st.village}, with rows of wheat, barley and maize and a channel of water through the middle. ${HOW} "build a farm".\n\nFarming is what made towns and cities possible at all: once people could grow more food than they needed, some of them could become builders, potters and smiths instead of farmers.`],
+  jobs: (st) => ['Work for everyone', `A city needs people who do different jobs. Give ${CITY_JOBS} of your villagers a job (talk to them and ask "Could you do a different job?"), and each will build a workplace: a forge, a quarry, a wood, a bakery, a sheep pen…\n\nIn the first cities, like Uruk in Sumer 5,000 years ago, there were bakers, brewers, potters, weavers, smiths and scribes, all trading what they made.`],
+  stores: (st) => ['Water and grain', `A growing town must never run out of water or food. Build a well, and a granary to keep the harvest dry and safe from mice. ${HOW} "build a well" and "build a granary".\n\nIn Egypt, the pharaohs filled huge granaries in good years, so there was bread when the Nile flood failed. The story of Joseph is about exactly that.`],
+  market: (st) => ['A market', `Now ${st.village} needs a market, where people come to buy and sell. ${HOW} "build a market".\n\nThe Greeks called their market square the agora and the Romans the forum. It wasn't only for shopping: people met friends there, heard the news, argued about politics and watched trials.`],
+  walls: (st) => ['Walls', `A rich town needs protecting. Build a wall of logs right round ${st.village}, with a gate on every side, or a stone fort. ${HOW} "build walls" or "build a fort".\n\nAlmost every ancient city had walls. The walls of Babylon were so wide that a chariot could drive along the top, and the walls of Uruk, the oldest city of all, were said to have been built by King Gilgamesh himself.`],
+  capital: (st) => ['The capital', `Every great city has one building that is its heart: a temple, a palace, a forum. Build the capital of ${st.village}: ask a villager to build "The capital of the village" (it's in their list of buildings), and pick its style, or one of your own designs.\n\nThe Parthenon in Athens, the Pantheon in Rome, the temples of Karnak, the pyramids of Tikal and the Forbidden City in Beijing were each built to show how great their city was.`],
+  city: (st) => ['From a village to a city', `${st.village} has everything a city needs, except people! Grow it to ${CITY_PEOPLE} people: refugees come to live in a place with work, food and walls. Look out for them on the roads, and feed them so they join you.\n\nThe first cities grew because people moved in from the countryside to find work, safety and a better life. They still do: today more than half the people in the world live in cities.`],
+};
 /// How much each captive's freedom costs, in obols (shown to the player in the empire's own money).
 export const RANSOM = 40;
 

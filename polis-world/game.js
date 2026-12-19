@@ -25,13 +25,13 @@ import { createNet, readCode, cleanName, MAX_GUESTS } from './net.js';
 import { ChunkWorld } from './world2.js';
 import { pickHome, citiesOf, mapPicture, CITY_NAME, declutter, fitMap } from './v2.js';
 import { MAPS, KM, SIZE as MAP_SIZE, planQ, HPB, PARTS, landAt, landView, sample, TREE as TREE_KINDS, growTree } from './geo.js';
-import { EMPIRES, VILLAGE_NAMES, NEIGHBOURS, STEPS, goalText, REBUILD_BLOCKS, REBUILD_PEOPLE, RANSOM, WANDERER_KINDS, WANDERER_NAMES, BARBARIANS, RUMOURS, HUNTER_TRADES, HUNTER_TIPS, FAMOUS } from './story.js';
+import { EMPIRES, VILLAGE_NAMES, NEIGHBOURS, STEPS, goalText, REBUILD_BLOCKS, REBUILD_PEOPLE, CHAPTERS, CITY_JOBS, CITY_PEOPLE, RANSOM, WANDERER_KINDS, WANDERER_NAMES, BARBARIANS, RUMOURS, HUNTER_TRADES, HUNTER_TIPS, FAMOUS } from './story.js';
 import { createFarLand2 } from './farland2.js';
 import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isFree } from './commerce.js';
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '19 Dec 2026 · Polis World 2 (test 31)';
+const BUILD = '19 Dec 2026 · Polis World 2 (test 32)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
@@ -4488,6 +4488,7 @@ function builderStep(n, dt) {
     if (B.type === 'capital') { G.capital = { site: B.site, style: B.style || (B.def ? 'design' : 'greek') }; addStars(2, `${v.name} built the capital of your village!`); }
     if (B.type === 'fort' || B.type === 'palisade') addStars(1, `${v.name} built ${bdef(B).name}!`);
     if (B.type !== 'clearing' && B.type !== 'palisade') planRoad(B.site[0] + Math.floor(bdef(B).w / 2), B.site[1] - 1);
+    (G.builtTypes ??= {})[B.type] = (G.builtTypes[B.type] || 0) + 1;
     G.built = (G.built || 0) + 1; if (B.type !== 'clearing' && B.type !== 'palisade') (G.builtSites ??= []).push([B.site[0], B.site[1], bdef(B).w, bdef(B).d]); if (G.builtSites.length > 80) G.builtSites.shift(); scheduleSave();
     if (Math.hypot(n.x - P.x, n.z - P.z) < 60) message(`${v.name} has finished building ${bdef(B).name}!`);
     if (!G.talked.has('_villageBuilt')) { G.talked.add('_villageBuilt'); addStars(1, `${v.name} built ${bdef(B).name}!`); }
@@ -5416,12 +5417,41 @@ function updateStory(dt) {
   if (step === 'rebuild') {
     st.people = G.villagers.length;
     if ((st.built || 0) >= REBUILD_BLOCKS && st.people >= REBUILD_PEOPLE) {
-      nextStep('done');
+      nextStep('shelter');
       addStars(5, `${st.village} lives again!`);
-      showCard(`${st.village} lives again!`, 'The end of the story… and a new beginning', `New houses stand where the ashes were, and ${st.people} people live in ${st.village} again. ${st.survivor} lights the first fire in the new village square, and everyone sings.\n\nYou are the founder of the new ${st.village}. The world is still out there, with all its wonders to find.`);
+      showCard(`${st.village} lives again!`, 'The end of the first story… and the start of the next', `New houses stand where the ashes were, and ${st.people} people live in ${st.village} again. ${st.survivor} lights the first fire in the new village square, and everyone sings.\n\nYou are the founder of the new ${st.village}. But why stop at a village? Next, the story will walk you through turning it into a real city, one chapter at a time: homes, fields, workshops, a market, walls and a capital.`);
     } else refreshGoal();
   }
+  // Building the city (December 19): a chapter at a time, each with its card of what to do and a little history.
+  if (CITY_ORDER.includes(step)) {
+    const bt = G.builtTypes || {}, mine = G.villagers;
+    st.people = mine.length;
+    st.homes = mine.filter((v) => v.homeBuilt).length;
+    st.jobs = mine.filter((v) => v.work && v.work.role === v.role).length;
+    st.well = !!bt.well; st.granary = !!bt.granary;
+    const done = {
+      shelter: st.people > 0 && st.homes >= st.people,
+      farm: !!(G.farms?.length || mine.some((v) => v.work?.type === 'farmstead') || bt.farm || bt.farmstead),
+      jobs: st.jobs >= CITY_JOBS,
+      stores: st.well && st.granary,
+      market: !!bt.market,
+      walls: !!(bt.palisade || bt.fort),
+      capital: !!G.capital,
+      city: st.people >= CITY_PEOPLE,
+    }[step];
+    if (done) {
+      const k = CITY_ORDER.indexOf(step), [title] = CHAPTERS[step](st);
+      addStars(step === 'city' ? 5 : 2, `Chapter done: ${title.toLowerCase()}!`);
+      nextStep(CITY_ORDER[k + 1] || 'done');
+      if (step === 'city') showCard(`The city of ${st.village}!`, 'The end of the story', `${st.village} was a heap of ashes when you found it. Now it is a city of ${st.people} people, with homes, fields, workshops, a market, walls and a capital. ${st.survivor} says the people want to call you its first ruler.\n\nThe story is over, but the world goes on: there are more cities to visit, more people to meet, and more to build.`);
+    } else {
+      // The chapter's card, once, when no other card is showing.
+      if (!(st.chapterShown ??= {})[step] && $('card').hidden) { st.chapterShown[step] = true; const [title, text] = CHAPTERS[step](st); showCard(`Chapter ${CITY_ORDER.indexOf(step) + 1}: ${title}`, `Building the city of ${st.village}`, text); scheduleSave(); }
+      refreshGoal();
+    }
+  }
 }
+const CITY_ORDER = ['shelter', 'farm', 'jobs', 'stores', 'market', 'walls', 'capital', 'city'];
 /// The survivor's footprints: small dark prints in the earth, left, right, left, from the clue in the ruins to where
 /// they are hiding. Drawn as flat marks on the ground (not blocks), only while you are following them.
 let prints = null;
@@ -5543,7 +5573,9 @@ function showStory() {
   if (st.step > 2) lines.push(`✓ You found the soldiers' camp of ${st.captain}.`);
   if (st.step > 3) lines.push(`✓ You freed ${andList(st.captives)}.`);
   if (st.step > 4) lines.push(`✓ You rebuilt ${st.village}.`);
+  for (const [k, c] of CITY_ORDER.entries()) if (st.step > STEPS.indexOf(c)) lines.push(`✓ Chapter ${k + 1}: ${CHAPTERS[c](st)[0].toLowerCase()}.`);
   lines.push('', st.step >= STEPS.indexOf('done') ? 'The story is over, but the world goes on!' : `Now: ${storyGoal()}.`);
+  if (CITY_ORDER.includes(STEPS[st.step])) lines.push('', CHAPTERS[STEPS[st.step]](st)[1].split('\n\n')[0]);
   showCard('Your story', st.village, lines.join('\n'));
   refreshGoal();
 }
@@ -7900,7 +7932,7 @@ function save() {
     for (const [i, b] of world.allEdits()) edits.push(i, b);
     const bag = new Inventory(); bag.slots = inv.slots.map((s) => s && { ...s });
     for (const d of drops) bag.add(d.id, d.n);
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, fire: G.fire || undefined, fert: G.fert, chests: G.chests, books: G.books, conquered: G.conquered, farms: G.farms || undefined, cleared: G.cleared || undefined, paths: G.paths || undefined, capital: G.capital || undefined, builtSites: G.builtSites || undefined, quarried: G.quarried || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, fire: G.fire || undefined, fert: G.fert, chests: G.chests, books: G.books, conquered: G.conquered, farms: G.farms || undefined, builtTypes: G.builtTypes || undefined, cleared: G.cleared || undefined, paths: G.paths || undefined, capital: G.capital || undefined, builtSites: G.builtSites || undefined, quarried: G.quarried || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
       animals: keptAnimals(), money: money.state() }));
   } catch (_) { /* storage may be off (private window): the game still plays */ }
 }
@@ -8806,7 +8838,7 @@ function start() {
   GROW = (s0 && Array.isArray(s0.grow)) ? s0.grow : []; G.built = (s0 && s0.built) || 0;
   G.story = (s0 && s0.story && EMPIRES[s0.story.empire]) ? s0.story : null;
   G.fire = (s0 && s0.fire) || null; G.quarried = (s0 && s0.quarried) || {};
-  G.fert = (s0 && Array.isArray(s0.fert)) ? s0.fert : []; G.chests = (s0 && s0.chests) || {}; G.books = (s0 && s0.books) || {}; G.conquered = (s0 && s0.conquered) || {}; G.farms = (s0 && s0.farms) || []; G.cleared = (s0 && s0.cleared) || []; G.paths = (s0 && s0.paths) || []; G.capital = (s0 && s0.capital) || null; PATHS.clear(); LAID.clear(); for (const k of G.paths) { PATHS.add(k); LAID.add(k); } G.builtSites = (s0 && Array.isArray(s0.builtSites)) ? s0.builtSites : [];
+  G.fert = (s0 && Array.isArray(s0.fert)) ? s0.fert : []; G.chests = (s0 && s0.chests) || {}; G.books = (s0 && s0.books) || {}; G.conquered = (s0 && s0.conquered) || {}; G.farms = (s0 && s0.farms) || []; G.builtTypes = (s0 && s0.builtTypes) || {}; G.cleared = (s0 && s0.cleared) || []; G.paths = (s0 && s0.paths) || []; G.capital = (s0 && s0.capital) || null; PATHS.clear(); LAID.clear(); for (const k of G.paths) { PATHS.add(k); LAID.add(k); } G.builtSites = (s0 && Array.isArray(s0.builtSites)) ? s0.builtSites : [];
   // Townspeople: each city keeps a crowd of people round you as you walk its streets, doing their jobs.
   for (const C of MAPS[choice.map].cities) {
     const city = G.cities[C.id], alias = CITY_ALIAS[C.id];
