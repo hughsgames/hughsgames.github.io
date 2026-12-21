@@ -446,6 +446,13 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   warning (`ALARM`); the young keep near their mothers (`m.mom`) and dash about playing; they shake in the rain, stretch
   on waking, gazelles and ibex spring as they flee (`STOT`, `lifeTouches`); hunters creep up low (`m.creep`) and only
   charge from 8 m, the prey bolting only then, and give up a chase after 14 s (`m.chaseT`).
+- Test 39 (21 Dec): **leaves with no tree** wither and fall: after any tree comes down (`fellTree`, a villager's
+  `fellOne`, or the player breaking a log), `decayLeavesNear` steps out from every log in a box round it through leaves
+  (diagonals too, six steps at most) and queues the leaves it can't reach (`leafDecay`, `updateLeafDecay`: gone over
+  0.4–4.4 s). **Animals stuck in trees**: `addMob` used `world.groundY`, which counts a crown as ground, so animals were
+  set down in the treetops; now they're put on the soil (`groundSpot`, `soilY`), and four times a second any animal
+  standing on leaves or a branch (except `ARBOREAL` ones: monkeys, gibbons, birds) is set down on the ground nearby
+  (`unstickFromTree`).
 
 ## The other two versions
 

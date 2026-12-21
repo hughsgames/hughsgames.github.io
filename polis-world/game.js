@@ -31,7 +31,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '21 Dec 2026 · Polis World 2 (test 38)';
+const BUILD = '21 Dec 2026 · Polis World 2 (test 39)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
@@ -890,7 +890,7 @@ function finishBreak(j) {
   }
   const above = world.get(j.x, j.y + 1, j.z);
   if (IS_CROSS[above] && !IS_WATERY[above]) { if (above === 56) dropItem('torch', 1, j.x + 0.5, j.y + 1.5, j.z + 0.5); if (above === 58) dropItem('campfire', 1, j.x + 0.5, j.y + 1.5, j.z + 0.5); setBlock(j.x, j.y + 1, j.z, 0); }
-  if (LOG_LEAVES[j.b]) fellTree(j.x, j.y, j.z, j.b);
+  if (LOG_LEAVES[j.b]) { fellTree(j.x, j.y, j.z, j.b); decayLeavesNear(j.x, j.y, j.z, 6); }   // (and leaves left with no wood near them fall)
   settle(j.x, j.y + 1, j.z);
   burst(j.x + 0.5, j.y + 0.5, j.z + 0.5, info.side);
   const drops = [];
@@ -1325,6 +1325,48 @@ function fellTree(x, y, z, log) {
   fx.push({ kind: 'tree', pivot, axis, t: 0, logs: logs.length, logItem: BLOCKS[log].drop, leaves: leaves.length, oak: log === 7, bonus, leafTile: BLOCKS[leaves[0][3]].side, base: [x + 0.5, y + 1, z + 0.5], dir: away });
   message(G.found.has('_tree') ? 'Timber!' : 'Timber! Cut a trunk and the whole tree comes down.');
   G.found.add('_tree');
+  decayLeavesNear(x, y, z, ext + 2);
+}
+// ---------- leaves with no tree (December 21) ----------
+// A tree's crown can reach further than the felling finds (a long branch, a gap in the leaves), and those leaves were
+// left hanging in the air. Now, once a tree is down, any leaves round where it stood that are more than six steps (through
+// other leaves) from any wood wither and fall over the next few seconds, like real leaves on a broken branch.
+const leafDecay = [];
+function decayLeavesNear(x, y, z, r = 8) {
+  r = Math.min(r, 14);
+  const R2 = r + 7, Y0 = y - 2, Y1 = y + 40, W2 = R2 * 2 + 1, HH = Y1 - Y0 + 1;
+  const dist = new Int8Array(W2 * W2 * HH).fill(-1), q = [];
+  const at = (dx, cy, dz) => ((cy - Y0) * W2 + dz + R2) * W2 + dx + R2;
+  const leafAt = [];
+  for (let cy = Y0; cy <= Y1; cy++) for (let dz = -R2; dz <= R2; dz++) for (let dx = -R2; dx <= R2; dx++) {
+    const b = world.get(x + dx, cy, z + dz);
+    if (TREE_LOGS.has(b) || COLUMN.has(b)) { dist[at(dx, cy, dz)] = 0; q.push([dx, cy, dz]); }
+    else if (LEAFY[b] && Math.abs(dx) <= r && Math.abs(dz) <= r) leafAt.push([dx, cy, dz]);
+  }
+  // Steps out from the wood through leaves (diagonals too), up to six.
+  for (let i = 0; i < q.length; i++) {
+    const [dx, cy, dz] = q[i], d = dist[at(dx, cy, dz)];
+    if (d >= 6) continue;
+    for (let ey = -1; ey <= 1; ey++) for (let ez = -1; ez <= 1; ez++) for (let ex = -1; ex <= 1; ex++) {
+      const nx = dx + ex, ny = cy + ey, nz = dz + ez;
+      if (Math.abs(nx) > R2 || Math.abs(nz) > R2 || ny < Y0 || ny > Y1) continue;
+      const k = at(nx, ny, nz);
+      if (dist[k] !== -1 || !LEAFY[world.get(x + nx, ny, z + nz)]) continue;
+      dist[k] = d + 1; q.push([nx, ny, nz]);
+    }
+  }
+  for (const [dx, cy, dz] of leafAt) if (dist[at(dx, cy, dz)] === -1) leafDecay.push([x + dx, cy, z + dz, 0.4 + Math.random() * 4]);
+}
+function updateLeafDecay(dt) {
+  for (let i = leafDecay.length - 1; i >= 0; i--) {
+    const q = leafDecay[i];
+    if ((q[3] -= dt) > 0) continue;
+    leafDecay.splice(i, 1);
+    const [lx, ly, lz] = q, b = world.get(lx, ly, lz);
+    if (!LEAFY[b]) continue;
+    setBlock(lx, ly, lz, 0);
+    if (Math.random() < 0.3 && Math.hypot(lx - P.x, lz - P.z) < 40) burst(lx + 0.5, ly + 0.5, lz + 0.5, BLOCKS[b].side);
+  }
 }
 function settle(x, y, z) {
   while (y < H - 1) {
@@ -1658,7 +1700,10 @@ function addMob(kind, x, z, young = false, vr) {
   if (vr === undefined) vr = pickVariant(kind, world.landAt?.(Math.floor(x), Math.floor(z)));
   if (vr && !VARIANTS[kind]?.[vr]) vr = null;
   const { g, legs, wings, head, body, tail, autoHead, legH } = makeAnimal(kind, vr);
-  const y = world.groundY(Math.floor(x), Math.floor(z));
+  // (December 21) On the real ground, under the trees: the plain ground height counts a tree's crown as ground, and
+  // animals were set down in the treetops, where they were stuck.
+  if (!ARBOREAL.has(kind)) { const sp = groundSpot(x, z, 6); if (sp) { x = sp[0]; z = sp[1]; } }
+  const y = ARBOREAL.has(kind) ? world.groundY(Math.floor(x), Math.floor(z)) : soilY(Math.floor(x), Math.floor(z)) || world.groundY(Math.floor(x), Math.floor(z));
   const hd = Math.random() * Math.PI * 2;
   const m = { kind, vr, x, z, y, home: [x, z], tx: x, tz: z, wait: Math.random() * 3, hp: SPECIES[kind].hp, g, legs, wings, head, body, tail, autoHead, legH: legH || 0.4, hd, v: 0, spd: 0, phase: Math.random() * 6, flee: 0, dead: false, young, age: 0, bred: -999, seed: Math.random() * 100 };
   g.rotation.y = hd;
@@ -1668,6 +1713,16 @@ function addMob(kind, x, z, young = false, vr) {
   entityGroup.add(g);
   mobs.push(m);
   return m;
+}
+/// Animals that live in trees (monkeys, gibbons, birds) may be up there; anyone else standing on leaves or a branch
+/// climbs down to the ground below, or the nearest clear ground.
+const ARBOREAL = new Set(['monkey', 'gibbon', 'parrot', 'toucan', 'macaw', 'sloth']);
+function unstickFromTree(m) {
+  if (m.dead || m.fly || m.ridden || m.guard || ARBOREAL.has(m.kind) || m.inSea) return;
+  const fx = Math.floor(m.x), fz = Math.floor(m.z), under = world.get(fx, Math.floor(m.y - 0.5), fz);
+  if (!isTree(under)) return;
+  const sp = groundSpot(m.x, m.z, 6);
+  if (sp) { m.x = sp[0]; m.z = sp[1]; m.y = sp[2]; m.tx = m.x; m.tz = m.z; m.v = 0; if (!m.tame) m.home = [m.x, m.z]; m.g.position.set(m.x, m.y, m.z); }
 }
 /// Is there room for a body this wide and this tall to stand at (x, z) with its feet at y?
 /// Animals and people used to be tested at a single point — their middle — so a cow could stand with
@@ -2011,7 +2066,7 @@ function updateMobs(dt) {
   if (scanHunts) {
     huntScanTime = 0.25;
     playerByFire = heldItem()?.id === 'torch' || nearFire();
-    for (const m of mobs) m.protected = isKept(m) || !!m.follow;
+    for (const m of mobs) { m.protected = isKept(m) || !!m.follow; unstickFromTree(m); }
   }
   // Hold out something an animal likes and it won't bolt. It's the only way to get near a shy one —
   // a sea turtle makes for the water as soon as you come within five blocks, and a parrot takes off.
@@ -5418,6 +5473,7 @@ function fellOne(n, x, y, z, mine) {
   for (let cy = y + 1; cy <= top + 4; cy++) for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) if (world.get(x + dx, cy, z + dz) === leaf && mine(x + dx, z + dz)) setBlock(x + dx, cy, z + dz, 0);
   for (const [cx, cy, cz] of logs) setBlock(cx, cy, cz, 0);
   addHaul(n.v, BLOCKS[log].drop || 'oakLog', Math.min(8, logs.length));
+  decayLeavesNear(x, y, z, 6);
   if (Math.hypot(x - P.x, z - P.z) < 30) { sound.play('chop'); message(`${n.v.name} cut down a tree and planted a sapling in its place.`); }
 }
 /// A woodlot sapling takes most of a day to become a tree worth cutting.
@@ -9654,7 +9710,7 @@ function frame(now) {
       } else breaking = null;
     }
     updateBreaking(dt);
-    updateFx(dt); updateDrops(dt); updateBeams(dt); updateParticles(dt); updateFurnaces(dt);
+    updateFx(dt); updateDrops(dt); updateBeams(dt); updateLeafDecay(dt); updateParticles(dt); updateFurnaces(dt);
     updateMobs(dt); guardNests(dt); guardAtlantis(dt); updateTravellers(dt); updateNpcs(dt); try { battleStep(dt); } catch (err) { console.warn('battle', err); } updateHerds(dt); updateCities(dt); updateDiscovery(dt); updateVillage(dt); updateMoney(dt); updateStory(dt); updateWanderers(dt); updateLives(dt);
     updateFlow(dt); updateSwimmers(dt); updateRelics(dt); updateDesign(dt); updateSpray(dt);
     updateSurvival(dt); updateDaylight(dt); updateCityVisits(dt); updateGrowth(dt); updateCourts(dt); updatePets(dt); updateHeldThings(dt); updateArrows(dt); updateWeapons(dt); updateAutomatons(dt);
