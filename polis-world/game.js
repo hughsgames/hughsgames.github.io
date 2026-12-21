@@ -31,7 +31,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '21 Dec 2026 · Polis World 2 (test 37)';
+const BUILD = '21 Dec 2026 · Polis World 2 (test 38)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
@@ -2033,7 +2033,13 @@ function updateMobs(dt) {
       && !(prey === P && playerByFire) && Math.hypot(prey.x-m.x, prey.z-m.z) < 22 * U);
     if (m.hunting) {
       m.tx = prey.x; m.tz = prey.z; m.wait = 0;
-      if (prey !== P) { prey.escapeFrom = m; prey.escapeTime = 2; }
+      // (December 21) A hunter creeps up on an animal, low and slow, and only charges from close by; it gives up a chase
+      // that goes on too long. The prey runs once the charge begins.
+      const pd = Math.hypot(prey.x - m.x, prey.z - m.z);
+      m.creep = prey !== P && pd > 8 * U && !(m.chaseT > 0);
+      if (!m.creep) m.chaseT = (m.chaseT || 0) + dt;
+      if (m.chaseT > 14) { m.hunting = false; m.prey = null; m.sated = 25; m.chaseT = 0; m.creep = false; if (dP < 30 * U) message(`The ${sp0.name.toLowerCase()} gave up the chase, out of breath.`); }
+      else if (prey !== P && !m.creep) { prey.escapeFrom = m; prey.escapeTime = 2; }
       if (Math.hypot(prey.x-m.x, prey.z-m.z) < 1.5 * U && Math.abs(prey.y-m.y) < 1.8 * U
           && m.huntCooldown === 0 && clearHuntPath(m, prey, (x,y,z) => world.solid(x,y,z))) {
         m.huntCooldown = 1.8;
@@ -2088,7 +2094,8 @@ function updateMobs(dt) {
     let moving = false;
     const dx = m.tx - m.x, dz = m.tz - m.z, dist = Math.hypot(dx, dz);
     if (m.rush > 0) m.rush -= dt;
-    const fast = !m.calmRun && (m.angry > 0 || m.flee > 0 || m.toSea || m.hunting || m.escapeFrom || m.rush > 0);
+    if (!m.hunting) { m.creep = false; m.chaseT = Math.max(0, (m.chaseT || 0) - dt * 2); }
+    const fast = !m.calmRun && !m.creep && (m.angry > 0 || m.flee > 0 || m.toSea || m.hunting || m.escapeFrom || m.rush > 0);
     if (m.wait > 0) { m.wait -= dt; m.v = Math.max(0, m.v - dt * 6 * U); }
     else if (dist < 0.25) {
       m.v = Math.max(0, m.v - dt * 6 * U);
@@ -2115,7 +2122,7 @@ function updateMobs(dt) {
       }
     } else {
       // Speed up and slow down gently, and turn in a curve rather than spinning on the spot.
-      const top = (fast ? (sp0.fast ?? sp0.speed * 1.9) * 1.15 : sp0.speed * (m.calmRun ? 1.9 : 1.25)) * U;
+      const top = (fast ? (sp0.fast ?? sp0.speed * 1.9) * 1.15 : m.creep ? sp0.speed * 0.7 : sp0.speed * (m.calmRun ? 1.9 : 1.25)) * U;
       const want = Math.min(top, dist * (fast ? 3 : 1.6) + 0.35 * U);
       m.v += Math.max(-dt * 7 * U, Math.min(dt * (fast ? 9 : 2.6) * U, want - m.v));
       const goal = Math.atan2(dx, dz), diff = Math.atan2(Math.sin(goal - m.hd), Math.cos(goal - m.hd)), rate = (fast ? 6 : 2.6) * dt;
@@ -2144,6 +2151,7 @@ function updateMobs(dt) {
     m.y = m.y < floor ? Math.min(floor, m.y + dt * 6 * U) : Math.max(floor, m.y - dt * 10 * U);
     const lie = habits(m, sp0, dt, moving);
     animateBody(m, sp0, dt, lie, dP);
+    lifeTouches(m, sp0, dt);
     doTrick(m, sp0, dt, dP, lie);
     if (m.young) { m.age += dt; const k = Math.min(m.age / 300, 1); m.g.scale.setScalar((0.55 + 0.45 * k) * U); if (k >= 1) m.young = false; }
   }
@@ -2384,10 +2392,101 @@ function habits(m, sp0, dt, moving) {
   // Turtles, crocodiles and hippos keep to the water: on land for long, and they head back in.
   if (habit === 'swim' && calm && !m.inSea && !m.toSea && !m.tame) { m.swimT = (m.swimT ?? 8 + Math.random() * 20) - dt; if (m.swimT <= 0) { m.swimT = 20 + Math.random() * 40; goToSea(m); } }
   // The big hunters doze through the heat of the day (from late morning to late afternoon), if they've nothing to chase.
-  const h = (G.clock % 1440) / 60, doze = habit === 'rest' && calm && !moving && h > 11 && h < 16 && !m.tame;
+  const h = (G.clock % 1440) / 60;
+  const life = animalLife(m, sp0, dt, moving, calm, h, habit);
+  if (m.drinking > 0 || m.alert > 0) { const wantH = m.drinking > 0 ? 1.2 : -0.3; if (m.head) m.head.rotation.x += ((m.autoHead ? wantH * 0.45 : wantH) - m.head.rotation.x) * Math.min(dt * 5, 1); else if (m.body) m.body.rotation.x += ((m.drinking > 0 ? 0.16 : -0.05) - m.body.rotation.x) * Math.min(dt * 4, 1); }
+  const doze = (habit === 'rest' && calm && !moving && h > 11 && h < 16 && !m.tame) || life;
   if (doze) m.wait = Math.max(m.wait, 2);
   m.lieK = (m.lieK || 0) + ((doze ? 1 : 0) - (m.lieK || 0)) * Math.min(dt * 2, 1);
   return m.lieK > 0.02 ? m.lieK : 0;
+}
+// ---------- the lives of the animals (December 21) ----------
+// Every animal keeps its own day. Grazers and birds sleep at night, lying down together (one of a herd often stays
+// awake, keeping watch); the hunters sleep by day and wander further at night. Every so often an animal is thirsty and
+// walks to the nearest water to drink. Shy animals see you coming before they run: they stop eating, lift their heads,
+// turn to watch you, and one calls a warning. The young keep near their mothers, and now and then dash about playing.
+// In the rain, animals shake the water off. A gazelle running for its life springs high in the air ("stotting"), and a
+// hunting cat or wolf creeps up low before it charges (in updateMobs).
+const NOCTURNAL = new Set(['wolf', 'fox', 'jackal', 'hyena', 'jaguar', 'leopard', 'lion', 'tiger', 'lynx', 'snowLeopard', 'armadillo', 'pangolin', 'tapir', 'hippo', 'crocodile']);
+const NO_SLEEP_DOWN = new Set(['parrot', 'toucan', 'pelican', 'flamingo', 'ibis', 'crane', 'turtle', 'crocodile', 'monkey', 'gibbon']);
+const STOT = new Set(['gazelle', 'ibex', 'bezoar']);
+const ALARM = { deer: [700, 420, 0.25, 'sawtooth'], gazelle: [1300, 900, 0.12, 'square'], ibex: [1500, 1000, 0.15, 'square'], mouflon: [600, 500, 0.3, 'sawtooth'], guanaco: [1200, 800, 0.3, 'triangle'], junglefowl: [1600, 1100, 0.15, 'square'], monkey: [1400, 900, 0.2, 'square'], horse: [500, 900, 0.5, 'sawtooth'] };
+/// Sleep, thirst, watchfulness, the young: returns true while the animal is lying down.
+function animalLife(m, sp0, dt, moving, calm, h, habit) {
+  if (m.tame || m.ridden || m.fly || m.inSea || m.guard) { m.sleeping = false; m.drinking = 0; m.alert = 0; return false; }
+  const dP = Math.hypot(m.x - P.x, m.z - P.z);
+  // Sleep: by night for most, by day (late morning to late afternoon) for the night hunters.
+  const nightNow = h < 4.5 || h > 21.5, sleepTime = NOCTURNAL.has(m.kind) ? h > 9 && h < 17 : nightNow;
+  if (m.watch === undefined) m.watch = Math.random() < 0.2;   // (this one keeps watch while the herd sleeps)
+  if (m.sleeping && (!sleepTime || !calm || dP < 4 * U)) { m.sleeping = false; m.stretchT = 1.2; }   // waking: a stretch
+  if (!m.sleeping && sleepTime && calm && !moving && !m.water && !m.watch && dP > 8 * U && Math.random() < dt * 0.2) m.sleeping = true;
+  if (m.sleeping) { m.wait = Math.max(m.wait, 1); m.eating = false; return !NO_SLEEP_DOWN.has(m.kind); }
+  // Thirst: every few minutes, to the nearest water for a drink.
+  m.thirst = (m.thirst ?? Math.random() * 200) + dt;
+  if (calm && !m.water && m.thirst > 220 + (m.seed || 0) % 1 * 120 && dP > 6 * U) { m.water = findDrink(m) || false; if (!m.water) m.thirst = 100; }
+  if (m.water && calm) {
+    const [wx, wz] = m.water, d = Math.hypot(wx - m.x, wz - m.z);
+    if (m.drinking > 0) {
+      m.drinking -= dt; m.wait = Math.max(m.wait, 0.3); m.eating = false;
+      if (m.drinking <= 0) { m.water = null; m.thirst = 0; m.drinking = 0; }
+    } else if (d < 1.1 * U) { m.drinking = 4 + Math.random() * 3; m.v = 0; m.hd = Math.atan2(m.water[2] - m.x, m.water[3] - m.z); m.g.rotation.y = m.hd; }
+    else { m.tx = wx; m.tz = wz; if (m.wait > 0.2) m.wait = 0.2; m.eating = false; if (d > 40 * U) m.water = null; }
+  } else if (!calm) { m.drinking = 0; }
+  // Keeping an eye on you: a shy animal that sees you coming stops eating, lifts its head and turns to watch.
+  const shy = SHY[m.kind] || (habit === 'graze' ? 5 : 0);
+  if (shy && calm && !m.drinking && dP < shy * 1.9 * U && dP > shy * 0.9 * U) {
+    if (!(m.alert > 0)) { m.alert = 3 + Math.random() * 2; if (ALARM[m.kind] && !m.called && dP < 30) { m.called = true; sound.play('call', ALARM[m.kind]); } }
+  } else if (dP > shy * 2.4 * U) m.called = false;
+  if (m.alert > 0) {
+    m.alert -= dt; m.eating = false; m.wait = Math.max(m.wait, 0.4);
+    const goal = Math.atan2(P.x - m.x, P.z - m.z), diff = Math.atan2(Math.sin(goal - m.hd), Math.cos(goal - m.hd));
+    m.hd += Math.max(-dt * 2, Math.min(dt * 2, diff)); m.g.rotation.y = m.hd;
+  }
+  // The young: never far from their mother, and sometimes a mad dash about, playing.
+  if (m.young) {
+    if (!m.mom || m.mom.dead || m.mom.young) m.mom = mobs.find((o) => o !== m && o.kind === m.kind && !o.young && !o.dead && Math.hypot(o.x - m.x, o.z - m.z) < 25 * U) || null;
+    const mo = m.mom;
+    if (mo && calm) {
+      const d = Math.hypot(mo.x - m.x, mo.z - m.z);
+      if (mo.sleeping) { if (d > 1.6 * U) { m.tx = mo.x + 0.8 * U; m.tz = mo.z; } else { m.sleeping = true; } }
+      else if (d > 4 * U) { m.tx = mo.x + (Math.random() - 0.5) * 2 * U; m.tz = mo.z + (Math.random() - 0.5) * 2 * U; m.wait = 0; }
+      else if ((m.playT = (m.playT ?? 5 + Math.random() * 10) - dt) <= 0) { m.playT = 8 + Math.random() * 14; const a = Math.random() * Math.PI * 2; m.tx = mo.x + Math.sin(a) * 3.5 * U; m.tz = mo.z + Math.cos(a) * 3.5 * U; m.rush = 1.2; m.wait = 0; }
+    }
+  }
+  // Rain: a good shake now and then.
+  if (calm && !moving && W.now > 0.5 && !NO_SLEEP_DOWN.has(m.kind) && Math.random() < dt / 25) m.shakeT = 0.7;
+  return false;
+}
+/// Is there water at the top of this column, near height y0 (a river, a pond, the sea)?
+function wetAt(x, z, y0) {
+  for (let y = y0 + 3; y >= y0 - 8; y--) { const b = world.get(x, y, z); if (IS_WATER[b]) return true; if (b && !IS_CROSS[b]) return false; }
+  return false;
+}
+/// The nearest bank to drink from: [standX, standZ, waterX, waterZ], or null if there's no water near.
+function findDrink(m) {
+  const x0 = Math.floor(m.x), z0 = Math.floor(m.z), y0 = Math.floor(m.y);
+  for (let r = 2; r <= 28; r += 2) for (let k = 0; k < r * 4; k++) {
+    const a = k / (r * 4) * Math.PI * 2, x = Math.floor(x0 + Math.cos(a) * r), z = Math.floor(z0 + Math.sin(a) * r);
+    if (!wetAt(x, z, y0)) continue;
+    // A dry square beside it, not far below or above the animal, to stand on.
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const sx = x + dx, sz = z + dz;
+      if (wetAt(sx, sz, y0)) continue;
+      const g = world.groundY(sx, sz, y0 + 4);
+      if (Math.abs(g - y0) <= 4) return [sx + 0.5, sz + 0.5, x + 0.5, z + 0.5];
+    }
+  }
+  return null;
+}
+/// Little things on top of the walk: a stretch on waking, a shake in the rain, a gazelle's springing leaps, a hunter low
+/// to the ground.
+function lifeTouches(m, sp0, dt) {
+  const size = sizeOf(sp0), t = performance.now() / 1000;
+  if (m.stretchT > 0) { m.stretchT -= dt; const k = Math.sin((1 - m.stretchT / 1.2) * Math.PI); m.g.rotation.x = -0.18 * k; m.g.position.y -= 0.06 * size * k; }
+  else if (m.shakeT > 0) { m.shakeT -= dt; m.g.rotation.z = Math.sin(t * 45) * 0.14 * (m.shakeT / 0.7); }
+  else if (m.g.rotation.z) m.g.rotation.z = 0;
+  if (STOT.has(m.kind) && (m.flee > 0 || m.escapeFrom) && m.spd > 1) m.g.position.y += Math.abs(Math.sin(t * 7 + m.seed)) * 0.55 * size;
+  if (m.creep) m.g.position.y -= 0.14 * size;
 }
 /// A frightened sea turtle walks to the nearest water and swims out.
 function goToSea(m) {

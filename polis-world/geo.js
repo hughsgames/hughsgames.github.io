@@ -174,6 +174,7 @@ export const MAPS = {
     blurb: 'A sea of islands: Rome and Florence in Italy, Athens and Olympia in Greece, Carthage in Africa, Jerusalem in the east.',
     land: [
       { poly: [[-2, -2], [42, -2], [42, 5.5], [33, 6.2], [26, 5.2], [20, 5.6], [12, 4.6], [5, 6.0], [-2, 5.2]] },   // Europe
+      { poly: [[-2, 2], [10, 3.5], [11, 6.5], [6, 10.5], [1, 12], [-2, 12.5]] },   // (December 21) the west, where the neck of land from Yucatán arrives
       { poly: [[11, 4.5], [17.5, 4.8], [22, 11], [28.4, 15.6], [27.9, 17.6], [24.6, 16.8], [25.4, 21.4], [23.3, 22.4], [20.5, 16.8], [15.6, 11.8], [12.3, 8.4]] }, // Italy
       { poly: [[21.2, 23.4], [25.4, 23.7], [22.4, 26.6]] },                                                       // Sicily
       { poly: [[30.4, 5], [42, 5], [42, 13.5], [38.6, 14.8], [37.6, 15.6], [35.6, 16.4], [35.6, 20.6], [33.8, 21.4], [31.4, 19.6], [31.2, 17.4], [32.8, 15.4], [30.6, 12.2]] }, // Greece
@@ -219,7 +220,10 @@ export const MAPS = {
   yucatan: {
     name: 'Yucatán', seed: 53,
     blurb: 'Flat limestone jungle with hidden wells (cenotes), Maya pyramids, the Caribbean coast and highland volcanoes.',
-    land: [{ poly: [[-2, 7], [3, 5.2], [10, 4.2], [18, 3.6], [26, 4.2], [31, 5.6], [34.4, 9], [35.6, 15], [34.8, 21], [35.2, 27], [34, 33], [35.6, 42], [-2, 42]] }],
+    land: [{ poly: [[-2, 7], [3, 5.2], [10, 4.2], [18, 3.6], [26, 4.2], [31, 5.6], [34.4, 9], [35.6, 15], [34.8, 21], [35.2, 27], [34, 33], [35.6, 42], [-2, 42]] },
+      // December 21: one land. A broad neck of land runs north-east from Yucatán to join Europe, so you can walk (or ride)
+      // all the way from the Maya cities to Rome.
+      { poly: [[24, 4.4], [30, 2.6], [36, -1], [42, -2], [42, 9.5], [38, 12.5], [35.2, 13], [33, 8]] }],
     seas: [{ poly: [[-2, 7], [2.8, 9], [3.4, 15], [2.6, 21], [-2, 23]] }],     // the Gulf of Mexico
     rivers: [{ pts: [[18, 41], [22, 36.5], [27, 35.5], [31, 33.5], [34.4, 32]], w: 0.12, valley: 1.0 }],
     ranges: [
@@ -258,10 +262,11 @@ export const PARTS = [['yucatan', 0, 0], ['mediterranean', 40, 0], ['asia', 80, 
 // and the sea. Now its coast is the Mediterranean's own south coast: Alexandria looks out over the sea, the delta
 // meets it, and Sinai runs into the Levant. Saves made before then are moved across in game.js.)
 // The part of the world each land owns, [x0, z0, x1, z1] in km, in order of who wins where two overlap: Asia keeps its
-// Persian Gulf, Egypt owns its delta, and the Mediterranean the rest. Yucatán stops short, so open ocean lies between.
-const OWN = [['asia', 80, 0, 120, 40], ['egypt', 57, 33.5, 97, 71.5], ['mediterranean', 40, 0, 80, 40], ['yucatan', 0, 0, 36, 40]];
+// Persian Gulf, Egypt owns its delta, and the Mediterranean the rest. Yucatán reaches to Europe (December 21: one land, joined by a neck of land in the north; ocean south of it).
+const OWN = [['asia', 80, 0, 120, 40], ['egypt', 57, 33.5, 97, 71.5], ['mediterranean', 40, 0, 80, 40], ['yucatan', 0, 0, 40, 40]];
 // For finding the coast, lands that meet reach well across the edges they share (so no sea opens along a seam).
-const LANDS = [[0, 72, 0, 120, 40], [0, 57, 26, 97, 71.5], [0, 40, 0, 88, 40], [0, 47, 30, 80, 45], [0, 0, 0, 36, 40]];
+const LANDS = [[0, 72, 0, 120, 40], [0, 57, 26, 97, 71.5], [0, 40, 0, 88, 40], [0, 47, 30, 80, 45], [0, 0, 0, 36, 40], [0, 24, -4, 53, 15]];   // (the last: round the neck of land joining Yucatán to Europe)
+const NECK = [[36, 5.5], [44, 5], [50, 3.4], [56, 2.8], [63, 2.8]];   // km: the neck of land along the top of the world, from Yucatán to Italy
 const SEAM = 3, SHORE = 3;   // km: how far two lands blend into each other where they meet; how far a coast reaches out to sea
 const partOf = (id) => PARTS.find((q) => q[0] === id);
 MAPS.world = {
@@ -287,7 +292,10 @@ function sampleWorld(x, z) {
   let inside = -1e9; for (const r of LANDS) inside = Math.max(inside, sdRect(r, x, z));
   // (big bays and headlands as well as small ones, so no land looks like the square it was drawn in)
   const wander = Math.max(0, fbm(x, z, 0.05, 3, 229)) * 5 + (fbm(x, z, 0.12, 3, 223) * 0.5 + 0.5) * 3.2 + (fbm(x, z, 0.7, 2, 227) * 0.5 + 0.5) * 0.8;
-  const coast = smooth(0.3, SHORE, inside - wander);
+  let coast = smooth(0.3, SHORE, inside - wander);
+  // (December 21) Along the neck of land from Yucatán into Europe the coast keeps back, so the land joins up.
+  const [bd] = lineDist(x, z, NECK);
+  if (bd < 2.6) coast = Math.max(coast, smooth(2.6, 1.4, bd));
   // (December 19: out in the open ocean the floor falls away to deep water, nearly down to the bedrock: up to 58 m)
   if (coast <= 0) return { x, z, e: -35 - 23 * smooth(0.5, 6, wander - inside), sea: true, wob: 0, river: 99, snow: 0, land: -10, cenote: false, city: null, biome: BIOME.sea };
   // Each land near here, weighted by how far inside its own part of the world the point is (they blend at seams).

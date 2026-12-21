@@ -435,6 +435,17 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   soldier's kit, discipline, coordination, strength: `soldierPower`, used in `battleStep`), library (scriptorium), mint
   (give metal, take coins in the village's coin, `villageCoin`). New job: mint master (`moneyer`, only once there's a
   capital) and the mint. Soldiers take a weapon and armour in their talk (`v.kit`).
+- Test 38 (21 Dec): **one land.** A neck of land joins Yucatán's north-east to the west of Europe (a second land polygon
+  in each of those maps, Yucatán's part of the world `OWN` now reaches x 40, a sixth `LANDS` rectangle, and `NECK`: a
+  line along the top of the world where the wandering coast keeps back), so all four lands join up. Only sea became
+  land: no old land changed, and no city's ground moved (checked on a 20 m grid round every city; a rectangle that
+  reached Florence had nudged its ring, hence `NECK`). **The lives of the animals** ("the lives of the animals" in
+  `game.js`, `animalLife` from `habits`): grazers and birds sleep at night lying down together (some keep watch,
+  `m.watch`), night hunters (`NOCTURNAL`) by day; thirst (`m.thirst`) sends them to drink at the nearest bank
+  (`findDrink`, `wetAt`); shy animals stop, lift their heads and turn to watch you before they run, and one calls a
+  warning (`ALARM`); the young keep near their mothers (`m.mom`) and dash about playing; they shake in the rain, stretch
+  on waking, gazelles and ibex spring as they flee (`STOT`, `lifeTouches`); hunters creep up low (`m.creep`) and only
+  charge from 8 m, the prey bolting only then, and give up a chase after 14 s (`m.chaseT`).
 
 ## The other two versions
 
