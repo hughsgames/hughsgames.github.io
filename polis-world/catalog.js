@@ -578,6 +578,7 @@ export function addItems(it, r, ITEM) {
   it('bronzeSickle', 'Bronze Sickle', { tool: 'craft', tier: 2, art: ['sickle', 0xcf8d40] }); it('ironSickle', 'Iron Sickle', { tool: 'craft', tier: 3, art: ['sickle', 0xb5bcc4] });
   it('bronzeSpear', 'Bronze Spear', { tool: 'spear', tier: 3, art: ['spear', 0xcf8d40] }); it('macedonianPike', 'Macedonian Pike', { tool: 'spear', tier: 4, art: ['pike', 0xb5bcc4] });
   it('sica', 'Sica Sword', { tool: 'sword', tier: 4, art: ['sica', 0xb5bcc4] }); it('bow', 'Bow and Arrows', { tool: 'bow', tier: 3, art: ['bow', 0x8a5a2a] });
+  it('javelin', 'Javelin', { tool: 'javelin', tier: 3, art: ['spear', 0x9a7a4a] });   // (December 21: thrown, then picked up again)
   it('bronzePlow', 'Bronze Plow', { tool: 'hoe', tier: 3, art: ['plow', 0xcf8d40] }); it('ironPlow', 'Iron Plow', { tool: 'hoe', tier: 4, art: ['plow', 0xb5bcc4] });
   it('shears', 'Shears', { tool: 'shears', tier: 3, art: ['shears', 0xb5bcc4] }); it('blowpipe', "Glassblower's Pipe", { tool: 'craft', tier: 1, art: ['pipe', 0x8a8f96] });
   // Armour and clothes (worn: body, head or legs).
@@ -748,6 +749,8 @@ export function addItems(it, r, ITEM) {
   r('bronzeSickle', 1, 'Tools', [['bronzeIngot', 2], ['stick', 1]]); r('ironSickle', 1, 'Tools', [['ironIngot', 2], ['stick', 1]]);
   r('bronzeSpear', 1, 'Tools', [['bronzeIngot', 1], ['stick', 3]]); r('macedonianPike', 1, 'Tools', [['ironIngot', 1], ['woodBeam', 1]], 'The sarissa was 6 metres long. A Macedonian phalanx bristled with them like a hedgehog.');
   r('sica', 1, 'Tools', [['ironIngot', 2], ['leather', 1]], 'The curved sica came from Thrace; Roman gladiators called Thraeces fought with it.');
+  r('javelin', 3, 'Tools', [['stick', 3], ['flint', 1]], 'A javelin is a light spear for throwing. Greek and Roman soldiers carried two or three; Roman legionaries threw their pila just before the charge.');
+  r('javelin', 4, 'Tools', [['stick', 4], ['bronzeIngot', 1]]); r('javelin', 4, 'Tools', [['stick', 4], ['ironIngot', 1]]);
   r('bow', 1, 'Tools', [['stick', 3], ['rope', 1], ['feather', 2]], 'Scythian archers shot from horseback with short, curved bows of wood, horn and sinew.');
   r('bronzePlow', 1, 'Tools', [['bronzeIngot', 3], ['woodBeam', 1]]); r('ironPlow', 1, 'Tools', [['ironIngot', 3], ['woodBeam', 1]], 'An iron-tipped plough, pulled by oxen, turned the soil so much faster that farms grew bigger.');
   r('shears', 1, 'Tools', [['ironIngot', 2]], 'Iron shears for wool came in about 1000 BCE. Before that, sheep were plucked by hand!');

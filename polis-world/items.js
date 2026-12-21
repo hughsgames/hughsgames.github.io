@@ -134,7 +134,7 @@ for (const k of Object.keys(ITEM)) ITEM[k].max = ITEM[k].tool || ITEM[k].relic |
 
 // Tier 6 is the gems: faster than ancient metal, and faster again at the job their gem suits.
 export const SPEED = [1, 2, 3.5, 5, 6.5, 9, 12];
-export const toolDamage = (t) => !t ? 1 : t.tool === 'sword' ? 3 + t.tier + (t.best ? 3 : 0) : t.tool === 'spear' ? 7 : t.tool === 'axe' ? 2 + t.tier : 1 + Math.floor(t.tier / 2);
+export const toolDamage = (t) => !t ? 1 : t.tool === 'sword' ? 3 + t.tier + (t.best ? 3 : 0) : t.tool === 'spear' ? 7 : t.tool === 'javelin' ? 6 : t.tool === 'bow' ? 4 : t.tool === 'axe' ? 2 + t.tier : 1 + Math.floor(t.tier / 2);
 export const LOGS = ['oakLog', 'birchLog', 'spruceLog', 'palmLog', 'jungleLog', 'cherryLog', 'ginkgoLog', 'acaciaLog', 'figLog', 'ironwoodLog'];
 export const FUEL = ['coal', 'charcoal'];
 export const STONES = ['cobblestone', 'stone', 'sandstone', 'limestone', 'granite'];

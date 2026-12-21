@@ -31,7 +31,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '21 Dec 2026 · Polis World 2 (test 36)';
+const BUILD = '21 Dec 2026 · Polis World 2 (test 37)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
@@ -511,6 +511,7 @@ addEventListener('keydown', (e) => {
   // X builds, the same as right-click: places the block in your hand (or builds the design you're placing).
   // (Enter mustn't also press whichever button last had the focus, like one on the launch page.)
   if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !openPanel && !dialogueOpen) { e.preventDefault(); if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }
+  if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !openPanel && !dialogueOpen && !D.mode) { const B = buildingHere(); if (B) { showBuildingStats(B); return; } }   // (at one of the village's buildings: its records)
   if ((e.code === 'KeyX' || e.code === 'Enter' || e.code === 'NumpadEnter') && !openPanel && !dialogueOpen) { if (D.mode) designAction(); else useOrPlace(); }   // (Enter as well, December 19)
   // Q drops what's in your hand: one at a time, or the whole stack with Shift or Ctrl.
   if (e.code === 'KeyQ' && !openPanel && !dialogueOpen && !D.mode) throwHeld(e.shiftKey || e.ctrlKey || e.metaKey);
@@ -529,10 +530,11 @@ canvas.addEventListener('mousedown', (e) => {
   if (input.freeLook) { drag = { x: e.clientX, y: e.clientY, moved: false }; try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* still refused */ } }
   if (D.mode) { if (e.button === 2 && D.mode === 'place') { D.rot = (D.rot + 1) % 4; buildGhost(); } else if (e.button === 0) designAction(); return; }
   if (e.button === 0 && machines && machines.riding) { machineClick = true; return; }   // in a machine, a click fires its guns or its bow
+  if (e.button === 0 && weaponHeld()) { weaponDown(); return; }   // (a weapon never digs: a click uses it)
   if (e.button === 0) { const a = aimFrom(); if (a.who) { if (!hitPerson(a.who)) interact(a.who); } else input.mining = true; }
   if (e.button === 2) useOrPlace();
 });
-addEventListener('mouseup', (e) => { if (e.button === 0) input.mining = false; drag = null; });
+addEventListener('mouseup', (e) => { if (e.button === 0) { input.mining = false; if (weaponHeld()) weaponUp(); } drag = null; });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 let drag = null, edgeAt = null;
 /// Keep turning while the pointer rests near the edge of the window (looking round without the mouse lock).
@@ -738,6 +740,90 @@ const heldItem = () => inv.slots[selected];
 const CUT_STEMS = new Set([135, 136, 138, 160, B2.hangingVine, B2.kudzu, B2.deadVine].filter((b) => b != null));
 const NEEDS_TROWEL = (b) => (IS_CROSS[b] && !IS_WATERY[b] && b !== 56 && b !== 58 && b !== 142 && !CUT_STEMS.has(b)) || b === B2.pineapplePlant;
 const heldTool = () => { const s = heldItem(); return s ? ITEM[s.id].tool ? ITEM[s.id] : null : null; };
+
+// ---------- weapons (December 21) ----------
+// A weapon never digs: a click uses it. A sword slashes everything in front of you (click), or stabs one further away
+// (hold, then let go); a spear thrusts at the one you're aiming at, further than a sword can reach; a javelin is thrown
+// (and lies where it lands, to pick up again); a bow shoots an arrow.
+const WEAPON_KINDS = new Set(['sword', 'spear', 'javelin', 'bow']);
+if (ITEM.javelin) ITEM.javelin.max = 8;   // (javelins come in bundles)
+const weaponHeld = () => { const t = heldTool(); return t && WEAPON_KINDS.has(t.tool) ? t : null; };
+let weaponReady = 0, weaponHold = null;   // (performance.now() when the next blow can come)
+const REACH = { sword: 3.2, spear: 4.6, javelin: 3, bow: 3 };
+function weaponDown(sx, sy) {
+  const w = weaponHeld();
+  if (!w || performance.now() < weaponReady) return;
+  if (w.tool === 'sword') { weaponHold = performance.now(); return; }   // (slash or stab: decided when you let go)
+  if (w.tool === 'spear') { blow(w, 'thrust', sx, sy); return; }
+  if (w.tool === 'javelin') { throwJavelin(w); return; }
+  if (w.tool === 'bow') { shootArrow(); weaponReady = performance.now() + 700; P.attack = { kind: 'draw', t: 0.35, dur: 0.35 }; }
+}
+function weaponUp(sx, sy) {
+  const w = weaponHeld();
+  if (!w || w.tool !== 'sword' || weaponHold === null) { weaponHold = null; return; }
+  const held = (performance.now() - weaponHold) / 1000; weaponHold = null;
+  blow(w, held > 0.35 ? 'stab' : 'slash', sx, sy);
+}
+/// One blow: who it reaches, and how hard.
+function blow(w, kind, sx, sy) {
+  const base = toolDamage(w), pike = /pike/i.test(w.name) ? 1 : 0;
+  const reach = (REACH[w.tool] + (kind === 'stab' ? 0.9 : 0) + pike) * U;
+  weaponReady = performance.now() + (kind === 'slash' ? 450 : kind === 'stab' ? 600 : 750);
+  P.attack = { kind, t: kind === 'slash' ? 0.3 : 0.28, dur: kind === 'slash' ? 0.3 : 0.28 };
+  sound.play('swoosh');
+  const targets = [];
+  const a = aimFrom(sx, sy);
+  if (a.who && Math.hypot(a.who.x - P.x, a.who.z - P.z) <= reach + 0.6) targets.push(a.who);
+  if (kind === 'slash') {
+    // Everything in an arc in front of you (but not your own villagers or tame animals, unless you aim at them).
+    const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+    const hx = dir.x / (Math.hypot(dir.x, dir.z) || 1), hz = dir.z / (Math.hypot(dir.x, dir.z) || 1);
+    const inArc = (x, z) => { const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz); return d <= reach && d > 0.1 && (dx * hx + dz * hz) / d > 0.55; };
+    for (const m of mobs) if (!m.dead && !m.tame && !targets.includes(m) && inArc(m.x, m.z)) targets.push(m);
+    for (const n of npcs) if (n.kind !== 'villager' && n.kind !== 'refugee' && !(n.down > 0) && !targets.includes(n) && inArc(n.x, n.z) && isPerson(n)) targets.push(n);
+    void fx; void fz;
+  }
+  const dmg = Math.max(1, Math.round(base * (kind === 'stab' ? 1.5 : kind === 'slash' ? 0.8 : 1)));
+  for (const t of targets.slice(0, kind === 'slash' ? 3 : 1)) hitWith(t, dmg);
+  P.swing = 0.25;
+}
+/// A blow (or an arrow, or a javelin) landing on someone: an animal or a person.
+function hitWith(t, dmg) {
+  if (SPECIES[t.kind]) { hitMob(t, dmg); return; }
+  if (isPerson(t)) { hitPerson(t, dmg, 99); return; }
+  if (t.kind === 'jungle' && jungle) jungle.hit(t.c, dmg, P);
+}
+const javelins = [];
+function throwJavelin(w) {
+  const s = heldItem();
+  if (!s) return;
+  inv.remove(s.id, 1); refreshHotbar();
+  const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+  const m = new THREE.Mesh(JAVELIN_GEO, JAVELIN_MAT);
+  m.position.copy(camera.position).addScaledVector(dir, 0.7 * U);
+  scene.add(m);
+  javelins.push({ m, v: dir.multiplyScalar(24 * U).add(new THREE.Vector3(0, 2.5 * U, 0)), t: 0, id: s.id, dmg: toolDamage(w) });
+  weaponReady = performance.now() + 900; P.attack = { kind: 'throw', t: 0.35, dur: 0.35 };
+  sound.play('swoosh'); scheduleSave();
+  if (!G.talked.has('_javelin')) { G.talked.add('_javelin'); message('Thrown! Walk over your javelin where it lands to pick it up again.'); }
+}
+const JAVELIN_GEO = new THREE.BoxGeometry(0.06, 0.06, 1.6).translate(0, 0, -0.2), JAVELIN_MAT = new THREE.MeshLambertMaterial({ color: 0x8a6a42 });
+function updateWeapons(dt) {
+  if (P.attack && (P.attack.t -= dt) <= 0) P.attack = null;
+  for (let i = javelins.length - 1; i >= 0; i--) {
+    const j = javelins[i]; j.t += dt; j.v.y -= 9.8 * U * dt;
+    const p = j.m.position; p.addScaledVector(j.v, dt);
+    j.m.lookAt(p.clone().add(j.v)); j.m.rotateY(Math.PI);
+    const victim = mobs.find((m) => !m.dead && Math.abs(m.x - p.x) < 0.8 * U && Math.abs(m.z - p.z) < 0.8 * U && p.y > m.y && p.y < m.y + 1.8 * U)
+      || npcs.find((n) => isPerson(n) && n.kind !== 'villager' && !(n.down > 0) && Math.abs(n.x - p.x) < 0.6 * U && Math.abs(n.z - p.z) < 0.6 * U && p.y > n.y && p.y < n.y + 1.9 * U);
+    const ground = world.solid(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z));
+    if (victim || ground || j.t > 5) {
+      if (victim) hitWith(victim, j.dmg);
+      scene.remove(j.m); javelins.splice(i, 1);
+      placeThrown(j.id, 1, p.x, ground ? Math.floor(p.y) + 1.1 : p.y, p.z);   // (it lies where it fell)
+    }
+  }
+}
 
 /// How much longer than its hardness some blocks take (December 13): ores sit in tough rock, the volcanic and
 /// metamorphic stones are dense, and clay, gravel and snow are quick.
@@ -1120,6 +1206,7 @@ function useOrPlace(sx, sy) {
 }
 function tapAt(sx, sy) {
   if (D.mode) return;
+  if (weaponHeld() && !input.buildMode) { weaponDown(sx, sy); weaponUp(sx, sy); return; }
   const a = aimFrom(sx, sy);
   if (a.who) { interact(a.who); return; }
   const t = a.block;
@@ -2422,9 +2509,9 @@ function hearts(m) {
   };
   rise();
 }
-function hitMob(m) {
+function hitMob(m, dmgIn) {
   sound.play('hit');
-  const dmg = toolDamage(heldTool());
+  const dmg = dmgIn ?? toolDamage(heldTool());
   m.hp -= dmg; P.swing = 0.25;
   // Each animal answers in its own way: some fight back, some run, a parrot flies off, a turtle heads for the sea.
   const temper = SPECIES[m.kind].temper || 'flee';
@@ -4093,11 +4180,12 @@ function updateVillage(dt) {
     const got = new Map();
     // (only those with their workplace built and the tool of their trade: the others tell you what they need)
     const idle = G.villagers.filter((v) => v.role && ROLES[v.role]?.gift.length && !canProduce(v));
-    for (const v of G.villagers) if (v.role && ROLES[v.role] && canProduce(v)) for (const [id, k] of ROLES[v.role].gift) got.set(id, (got.get(id) || 0) + k);
-    for (const v of G.villagers) { if (canProduce(v)) for (const [id, k] of Object.entries(v.haul || {})) if (ITEM[id]) got.set(id, (got.get(id) || 0) + k); v.haul = {}; }
+    for (const [id, k] of villageDay(day)) got.set(id, (got.get(id) || 0) + k);   // (what they made, less their pay and their food)
+    const E = G.econ;
     const thinker = G.villagers.find((v) => v.role === 'philosopher' && canProduce(v));
     if (thinker) { const [say, who] = SAYINGS[day % SAYINGS.length]; setTimeout(() => toast(`${thinker.name} the philosopher has been thinking about this: "${say}" (${who})`), 5000); }
     if (idle.length) setTimeout(() => toast(`${idle.map((v) => v.name).join(', ')} couldn't work yesterday: talk to ${idle.length > 1 ? 'them' : idle[0].name} to find out what ${idle.length > 1 ? 'they need' : 'is needed'}.`), thinker ? 10000 : 5000);
+    if (E.short > 0.01) setTimeout(() => toast(`The village went hungry: ${fmtR(E.short)} short of the ${fmtR(E.need)} rations everyone eats in a day. Hungry people make only half as much. (More farmers, a baker, or a granary full of grain would help.)`), 7500);
     // Tame farm animals kept by your camp give wool, milk, eggs or mushrooms.
     for (const m of mobs) { const gft = PET_GIFT[PET[m.kind]]; if (m.tame && !m.dead && !m.young && gft && isKept(m)) got.set(gft[0], (got.get(gft[0]) || 0) + gft[1]); }
     if (got.size) {
@@ -4108,9 +4196,181 @@ function updateVillage(dt) {
     }
   }
 }
+// ---------- the village's food, pay and records (December 21) ----------
+// Everyone eats a ration a day (a loaf of bread, or two sheaves of grain; a soldier in training eats half as much
+// again). Until the village has a mint, people are paid in kind: each keeps a share of what they make (a skilled worker
+// a quarter, anyone else a fifth). Once a mint is striking coins, wages come out of the treasury instead (in obols,
+// like Athens: a labourer 4 a day, a skilled worker or a soldier 6), and they keep nothing back. What's left of the food
+// goes into the granary, if there is one, until it holds five days' food; the rest comes to you.
+const GRAINS = new Set(['wheat', 'barley', 'maize', 'rice']);
+const rationOf = (id) => GRAINS.has(id) ? 0.5 : ITEM[id]?.food && ITEM[id].block === undefined ? Math.min(2, ITEM[id].food / 5) : 0;
+const WAGE = { farmer: 4, shepherd: 4, woodcutter: 4, miner: 4, brickmaker: 4, potter: 5, weaver: 5, baker: 5, smith: 6, scholar: 6, philosopher: 6, architect: 6, moneyer: 6, soldier: 6 };
+const SHARE = (role) => (WAGE[role] || 0) >= 6 ? 0.25 : 0.2;
+const EATS = (v) => v.role === 'soldier' ? 1.5 : 1;
+const METAL = { silverIngot: 60, goldIngot: 600, bronzeIngot: 8, copperIngot: 6 };   // obols struck from one bar
+const COIN_OF = { greek: 'athens', roman: 'rome', egyptian: 'alexandria', maya: 'teotihuacan', chinese: 'wei' };
+const villageCoin = () => { const c = COIN_OF[homeStyle(G.camp.spawn[0], G.camp.spawn[1])] || 'athens'; return MONEY[c] ? c : 'athens'; };
+const fmtR = (r) => (Math.round(r * 10) / 10).toString();
+const itemsText = (o) => Object.entries(o || {}).filter(([, k]) => k > 0).map(([id, k]) => `${k} ${ITEM[id]?.name.toLowerCase() || id}`).join(', ') || 'nothing';
+const mintAtWork = () => G.villagers.find((v) => v.role === 'moneyer' && canProduce(v));
+const granaryBuilt = () => allBuildings().some((b) => b.type === 'granary');
+const rationsIn = (o) => Object.entries(o || {}).reduce((s2, [id, k]) => s2 + rationOf(id) * k, 0);
+/// One day of the village: what it made, what it paid and ate, what went into the granary, and what's left for you.
+function villageDay(day) {
+  const E = { day, made: {}, kept: {}, need: 0, eaten: 0, fromStore: 0, short: 0, wages: 0, coins: false, struck: 0, toStore: {}, toYou: {} };
+  const pool = new Map(), put = (m, id, k) => m.set(id, (m.get(id) || 0) + k);
+  // The mint strikes coins from the metal it has (two bars a day at most).
+  const mm = mintAtWork();
+  if (mm) {
+    G.mint ??= { metal: {} };
+    let bars = 2;
+    for (const id of ['silverIngot', 'goldIngot', 'bronzeIngot', 'copperIngot']) while (bars > 0 && (G.mint.metal[id] || 0) > 0) { G.mint.metal[id]--; bars--; E.struck += METAL[id]; }
+    G.treasury = (G.treasury || 0) + E.struck;
+  }
+  // Pay: coins if the treasury can pay everyone, otherwise a share of what each makes.
+  const workers = G.villagers.filter((v) => v.role && (canProduce(v) || (v.role === 'soldier' && atWork(v))));
+  const bill = workers.reduce((s2, v) => s2 + (WAGE[v.role] || 0), 0);
+  if (mm && bill > 0 && (G.treasury || 0) >= bill) { G.treasury -= bill; E.wages = bill; E.coins = true; }
+  for (const v of G.villagers) {
+    v.yield = {}; v.kept = {};
+    if (!v.role || !ROLES[v.role] || !canProduce(v)) { v.haul = {}; continue; }
+    const made = new Map();
+    for (const [id, k] of ROLES[v.role].gift) put(made, id, k);
+    for (const [id, k] of Object.entries(v.haul || {})) if (ITEM[id]) put(made, id, k);
+    v.haul = {};
+    for (const [id, k0] of made) {
+      const k = v.hungry ? Math.ceil(k0 / 2) : k0, keep = E.coins ? 0 : Math.floor(k * SHARE(v.role));
+      v.yield[id] = k; if (keep) v.kept[id] = keep;
+      E.made[id] = (E.made[id] || 0) + k; if (keep) E.kept[id] = (E.kept[id] || 0) + keep;
+      put(pool, id, k - keep);
+      if (/Scroll$|Book$/.test(id)) G.libraryCount = (G.libraryCount || 0) + k;
+    }
+  }
+  // Food: from today's food first, then from the granary.
+  E.need = G.villagers.reduce((s2, v) => s2 + EATS(v), 0);
+  let left = E.need;
+  const store = new Map(Object.entries(G.store || {}));
+  const eatFrom = (m, fromStore) => {
+    for (const id of [...m.keys()].filter((id) => rationOf(id) > 0).sort((a, b) => rationOf(b) - rationOf(a)))
+      while (left > 0.01 && m.get(id) > 0) { m.set(id, m.get(id) - 1); left -= rationOf(id); E.eaten += rationOf(id); if (fromStore) E.fromStore += rationOf(id); }
+  };
+  eatFrom(pool, false); if (left > 0.01) eatFrom(store, true);
+  E.short = Math.max(0, left);
+  // Not enough? That many people go hungry (and make half as much tomorrow).
+  let hungry = Math.ceil(E.short - 0.01);
+  for (const v of [...G.villagers].reverse()) { v.hungry = hungry > 0; if (v.hungry) hungry--; }
+  // What's left: the granary keeps five days' food; the rest is yours.
+  if (granaryBuilt()) {
+    let room = E.need * 5 - rationsIn(Object.fromEntries(store));
+    for (const id of [...pool.keys()].filter((id) => rationOf(id) > 0)) while (room > 0 && pool.get(id) > 0) { pool.set(id, pool.get(id) - 1); put(store, id, 1); room -= rationOf(id); E.toStore[id] = (E.toStore[id] || 0) + 1; }
+  }
+  G.store = Object.fromEntries([...store].filter(([, k]) => k > 0));
+  const got = new Map([...pool].filter(([, k]) => k > 0));
+  E.toYou = Object.fromEntries(got);
+  G.econ = E;
+  return got;
+}
+/// Every building the villagers have put up (and, for a world from before these were kept, the ones we can still tell).
+function allBuildings() {
+  const out = [...(G.buildings || [])], seen = new Set(out.map((b) => b.site[0] + ',' + b.site[1]));
+  const add = (type, site, w, d) => { const k = site[0] + ',' + site[1]; if (seen.has(k) || !BUILDINGS[type]) return; seen.add(k); out.push({ type, site, w: w ?? BUILDINGS[type].w, d: d ?? BUILDINGS[type].d }); };
+  for (const v of G.villagers) if (v.work?.site) add(v.work.type, v.work.site);
+  for (const f of G.farms || []) add('farmstead', f);
+  if (G.capital?.site) add('capital', G.capital.site, 13, 13);
+  for (const q of G.builtSites || []) if (q[2] === 5 && q[3] === 5) add('granary', [q[0], q[1]]);   // (the only five-by-five that isn't somebody's workplace)
+  return out;
+}
+/// The building you're looking at, or standing in or right by.
+function buildingHere() {
+  const a = aimFrom(), list = allBuildings();
+  const inIt = (b, x, z, y) => x >= b.site[0] - 1 && x <= b.site[0] + b.w && z >= b.site[1] - 1 && z <= b.site[1] + b.d && (b.site[2] === undefined || y === undefined || (y >= b.site[2] - 4 && y <= b.site[2] + 14));
+  if (a.block) { const b = list.find((q) => inIt(q, a.block.x, a.block.z, a.block.y)); if (b) return b; }
+  return list.find((q) => inIt(q, Math.floor(P.x), Math.floor(P.z), Math.floor(P.y))) || null;
+}
+const workersOf = (B) => G.villagers.filter((v) => v.work?.site && v.work.site[0] === B.site[0] && v.work.site[1] === B.site[1]);
+const STAT_NAME = { farmstead: 'The farm', farm: 'The farm', granary: 'The granary', barracks: 'The barracks', scriptorium: 'The library', mint: 'The mint', stoa: 'The stoa', drawingOffice: "The architect's office", capital: 'The capital' };
+function payText(v) {
+  if (!WAGE[v.role]) return 'no pay';
+  if (G.econ?.coins) return `${WAGE[v.role]} obols a day`;
+  if (v.role === 'soldier') return 'paid in grain: their rations';
+  return `keeps ${SHARE(v.role) === 0.25 ? '1 in 4' : '1 in 5'} of what they make (no coins yet)`;
+}
+function personLine(v) {
+  const made = itemsText(v.yield);
+  return `• ${v.name} (${ROLES[v.role]?.title || 'refugee'}): ${canProduce(v) ? `made ${made} yesterday` : `not working: ${whyIdle(v)}`}. Eats ${EATS(v)} ration${EATS(v) > 1 ? 's' : ''} a day. Pay: ${payText(v)}.${v.hungry ? ' Hungry!' : ''}`;
+}
+const KIT_NONE = 'a wooden practice spear';
+const kitText = (v) => { const k = v.kit || {}; return [k.weapon ? ITEM[k.weapon]?.name.toLowerCase() : KIT_NONE, k.body && ITEM[k.body]?.name.toLowerCase(), k.head && ITEM[k.head]?.name.toLowerCase()].filter(Boolean).join(', '); };
+const soldiersAt = () => G.villagers.filter((v) => v.role === 'soldier' && atWork(v));
+const discipline = (v) => Math.min(100, Math.round(15 + (v.trained || 0) * 1.7 * (atWork(v) ? 1 : 0.5)));
+const coordination = (v) => Math.min(100, Math.round(10 + (v.trained || 0) * 1.1 + 6 * Math.max(0, soldiersAt().length - 1)));
+/// How hard a soldier hits in a battle: their weapon, their discipline and how well they fight together.
+const soldierPower = (v) => { const w = v.kit?.weapon ? toolDamage(ITEM[v.kit.weapon]) : 1; return (2 + (w - 1) * 0.5) * (0.7 + discipline(v) / 250 + coordination(v) / 300) * (v.kit?.body ? 1.15 : 1); };
+/// Press Enter at one of the village's buildings: how it's doing.
+function showBuildingStats(B) {
+  const E = G.econ, people = G.villagers.length, need = G.villagers.reduce((s2, v) => s2 + EATS(v), 0), coin = MONEY[villageCoin()];
+  const lines = [], btns = [];
+  const header = `${people} people live in the village and eat ${fmtR(need)} rations a day. A ration is a loaf of bread, or two sheaves of grain (wheat, barley, maize or rice); a soldier in training eats one and a half.`;
+  const close = ['Close', () => closeDialogue()];
+  const w = workersOf(B);
+  switch (B.type) {
+    case 'farmstead': case 'farm': {
+      const [sx, sz] = B.site, growing = GROW.filter((q) => q[3] === 'plant' && q[0] >= sx && q[0] < sx + B.w && q[2] >= sz && q[2] < sz + B.d).length;
+      const made = {}; for (const v of w) for (const [id, k] of Object.entries(v.yield || {})) made[id] = (made[id] || 0) + k;
+      const rations = rationsIn(made);
+      lines.push(`Crops growing now: ${growing}. Harvested since it was built: ${w[0] ? (w[0].work.harvested || 0) : 0} plants.`);
+      lines.push(`Yesterday's harvest: ${itemsText(made)}: enough to feed ${fmtR(rations)} people for a day.`);
+      lines.push(...(w.length ? w.map(personLine) : ['Nobody works this farm yet: give a villager the job of farmer.']));
+      lines.push(header);
+      break;
+    }
+    case 'granary': {
+      const r = rationsIn(G.store);
+      lines.push(`In store: ${itemsText(G.store)}.`, `That's ${fmtR(r)} rations: food for the whole village for ${need ? fmtR(r / need) : '—'} days. It keeps up to five days' food (${fmtR(need * 5)} rations) and the rest of the harvest comes to you.`);
+      if (E) lines.push(`Yesterday: ${itemsText(E.toStore)} went in, and the village ate ${fmtR(E.fromStore)} rations from it.${E.short > 0.01 ? ` Even so, they were ${fmtR(E.short)} rations short.` : ''}`);
+      lines.push(header, 'Granaries kept people alive through bad years. In Egypt the pharaohs filled great granaries; in China the "ever-normal granaries" bought grain when it was cheap and sold it when it was dear.');
+      if (r > need * 2) btns.push([`Take some food (leaving 2 days' worth)`, () => { let spare = r - need * 2; const got = {}; for (const id of Object.keys(G.store).sort((a, b) => rationOf(b) - rationOf(a))) while (spare >= rationOf(id) && G.store[id] > 0) { G.store[id]--; spare -= rationOf(id); got[id] = (got[id] || 0) + 1; give(id, 1); } closeDialogue(); message(`You took ${itemsText(got)} from the granary.`); scheduleSave(); }]);
+      break;
+    }
+    case 'barracks': {
+      const sol = soldiersAt();
+      lines.push(sol.length ? `${sol.length} soldier${sol.length > 1 ? 's' : ''} train here:` : 'No soldiers train here yet: give a villager the job of soldier.');
+      for (const v of sol) lines.push(`• ${v.name}: ${kitText(v)}. Discipline ${discipline(v)}%, coordination ${coordination(v)}% (drilled ${v.trained || 0} times). Strength in battle ${soldierPower(v).toFixed(1)}. Eats 1½ rations a day. Pay: ${G.econ?.coins ? '6 obols a day' : 'paid in grain'}.`);
+      lines.push('Discipline grows with every drill; coordination grows too, and with every soldier who trains beside them. Give a soldier a weapon or armour (talk to them) to make them stronger.', 'A Greek hoplite was paid about a drachma (6 obols) a day; Roman legionaries trained so hard that people said their drills were bloodless battles, and their battles bloody drills.');
+      break;
+    }
+    case 'scriptorium': {
+      const made = {}; for (const v of w) for (const [id, k] of Object.entries(v.yield || {})) made[id] = (made[id] || 0) + k;
+      lines.push(`Books and scrolls written here so far: ${G.libraryCount || 0}. Yesterday: ${itemsText(made)}.`);
+      lines.push(...(w.length ? w.map(personLine) : ['No scholar works here yet.']));
+      lines.push('Every book had to be copied out by hand. The great Library of Alexandria may have held hundreds of thousands of scrolls.');
+      break;
+    }
+    case 'mint': {
+      const t = G.treasury || 0, bill = G.villagers.filter((v) => v.role && WAGE[v.role] && (canProduce(v) || (v.role === 'soldier' && atWork(v)))).reduce((s2, v) => s2 + WAGE[v.role], 0);
+      lines.push(`The treasury: ${t} obols (${Math.floor(t / coin.v)} ${t / coin.v >= 2 ? coin.units : coin.unit}). Wages cost ${bill} obols a day.`);
+      lines.push(`Metal waiting to be struck: ${itemsText(G.mint?.metal)}. A bar of silver makes 60 obols, gold 600, bronze 8, copper 6; the mint strikes two bars a day.`);
+      if (E) lines.push(`Yesterday: ${E.struck} obols struck; ${E.coins ? `${E.wages} obols paid out in wages.` : "wages were paid in kind, because the treasury couldn't pay everyone."}`);
+      lines.push(...(w.length ? w.map(personLine) : ['No mint master works here yet.']));
+      lines.push('The first coins were struck in Lydia, about 2,600 years ago, from electrum, a mix of gold and silver. Before coins, people were paid in grain, and traded silver by weight.');
+      const metal = inv.slots.filter((s2) => s2 && METAL[s2.id]);
+      if (metal.length) btns.push(['Give the mint your metal', () => { for (const s2 of metal) { G.mint.metal[s2.id] = (G.mint.metal[s2.id] || 0) + s2.n; inv.remove(s2.id, s2.n); } refreshHotbar(); closeDialogue(); message('The mint master will strike your metal into coins, two bars a day.'); scheduleSave(); }]);
+      if (t > bill * 2) btns.push([`Take coins from the treasury (leaving 2 days' wages)`, () => { const take = t - bill * 2, n = Math.floor(take / coin.v); if (n > 0) { G.treasury -= n * coin.v; money.gift(villageCoin(), n, 'Your mint'); } closeDialogue(); scheduleSave(); }]);
+      break;
+    }
+    default: {
+      const made = {}; for (const v of w) for (const [id, k] of Object.entries(v.yield || {})) made[id] = (made[id] || 0) + k;
+      lines.push(`Yesterday it made: ${itemsText(made)}.`);
+      lines.push(...(w.length ? w.map(personLine) : ['Nobody works here.']));
+      lines.push(header);
+    }
+  }
+  if (E && !['granary', 'barracks', 'scriptorium', 'mint'].includes(B.type)) lines.push(`Yesterday the village made ${itemsText(E.made)}; people kept ${itemsText(E.kept)} as their pay, ate ${fmtR(E.eaten)} rations, and you got ${itemsText(E.toYou)}.`);
+  showDialogue(STAT_NAME[B.type] || cap((BUILDINGS[B.type]?.name || B.name || 'a building').replace(/^an? /, '')), 'The village records', lines.join('\n'), [...btns, close]);
+}
 function villageTalk(who, page) {
   const v = who.v, go = (p) => () => villageTalk(who, p), bye = ['Goodbye', () => closeDialogue(who)];
-  const jobs = Object.entries(ROLES).map(([k, r]) => [r.title, go('job:' + k)]);
+  const jobs = Object.entries(ROLES).filter(([k]) => k !== 'moneyer' || G.capital).map(([k, r]) => [r.title, go('job:' + k)]);   // (coins come late: a mint once there's a capital)
   if (page.startsWith('job:')) {
     const role = page.slice(4), r = ROLES[role], first = !v.role;
     if (v.role !== role) { v.role = role; v.spot = null; setUpWork(who); }
@@ -4193,8 +4453,18 @@ function villageTalk(who, page) {
     showDialogue(v.name, r.title, `To do my work I need ${tool[0]}. Bring me one and I'll get started!${how}`, [['I\'ll find one', () => closeDialogue(who)], ['Back', go('start')]], ask);
     return;
   }
+  // A soldier's kit (December 21): a weapon, and armour for the body and the head.
+  const kitFor = (s2) => { const it = ITEM[s2.id]; if (!it) return null; if (WEAPON_KINDS.has(it.tool)) return 'weapon'; if (it.wear && (it.slot === 'body' || it.slot === 'head') && /armour|mail|cuirass|lorica|greaves|helmet/i.test(it.name + s2.id)) return it.slot; return null; };
+  const better = v.role === 'soldier' ? inv.slots.find((s2) => s2 && kitFor(s2) && v.kit?.[kitFor(s2)] !== s2.id) : null;
+  if (page === 'kit' && better) {
+    const slot = kitFor(better); v.kit ??= {};
+    const old = v.kit[slot]; if (old) give(old, 1);
+    inv.remove(better.id, 1); v.kit[slot] = better.id; refreshHotbar(); scheduleSave();
+    showDialogue(v.name, r.title, `${ITEM[better.id].name}! I'll train with it every day.${old ? ` Here, take back my old ${ITEM[old].name.toLowerCase()}.` : ''} Now I carry: ${kitText(v)}.`, [['Thank you', () => closeDialogue(who)]], ask);
+    return;
+  }
   const need = !canProduce(v) && r.gift.length ? ` But I can't make anything yet: ${whyIdle(v)}.` : '';
-  showDialogue(v.name, r.title, `Hello! ${r.say} Every morning I bring you ${r.gift.map(([id, k]) => `${k} ${ITEM[id].name.toLowerCase()}`).join(' and ')}.${need}${doing}`, [...(mine ? [[`Give ${v.name} your ${ITEM[mine.id].name.toLowerCase()}`, go('tool')]] : tool && !hasTool(v) ? [['What tool do you need?', go('needtool')]] : []), ['I have orders for you', go('orders')], ...(v.build ? [['Take my wood and stone', go('give')]] : []), ['Could you do a different job?', go('change')], bye], ask);
+  showDialogue(v.name, r.title, `Hello! ${r.say} Every morning I bring you ${r.gift.map(([id, k]) => `${k} ${ITEM[id].name.toLowerCase()}`).join(' and ')}.${need}${doing}`, [...(mine ? [[`Give ${v.name} your ${ITEM[mine.id].name.toLowerCase()}`, go('tool')]] : tool && !hasTool(v) ? [['What tool do you need?', go('needtool')]] : []), ...(better ? [[`Give ${v.name} your ${ITEM[better.id].name.toLowerCase()}`, go('kit')]] : []), ['I have orders for you', go('orders')], ...(v.build ? [['Take my wood and stone', go('give')]] : []), ['Could you do a different job?', go('change')], bye], ask);
 }
 
 // ---------- silt, saplings that grow, chests (December 19) ----------
@@ -4642,8 +4912,10 @@ function builderStep(n, dt) {
     if (B.type === 'fort' || B.type === 'palisade') addStars(1, `${v.name} built ${bdef(B).name}!`);
     if (B.type !== 'clearing' && B.type !== 'palisade') planRoad(B.site[0] + Math.floor(bdef(B).w / 2), B.site[1] - 1);
     (G.builtTypes ??= {})[B.type] = (G.builtTypes[B.type] || 0) + 1;
+    if (B.type !== 'clearing' && B.type !== 'palisade') (G.buildings ??= []).push({ type: B.type, site: B.site, w: bdef(B).w, d: bdef(B).d, name: bdef(B).name });
     G.built = (G.built || 0) + 1; if (B.type !== 'clearing' && B.type !== 'palisade') (G.builtSites ??= []).push([B.site[0], B.site[1], bdef(B).w, bdef(B).d]); if (G.builtSites.length > 80) G.builtSites.shift(); scheduleSave();
-    if (Math.hypot(n.x - P.x, n.z - P.z) < 60) message(`${v.name} has finished building ${bdef(B).name}!`);
+    if (Math.hypot(n.x - P.x, n.z - P.z) < 60) message(`${v.name} has finished building ${bdef(B).name}!${!G.talked.has('_records') && B.type !== 'shelter' && B.type !== 'house' ? ' (Stand by it and press Enter to see its records.)' : ''}`);
+    if (B.type !== 'shelter' && B.type !== 'house') G.talked.add('_records');
     if (!G.talked.has('_villageBuilt')) { G.talked.add('_villageBuilt'); addStars(1, `${v.name} built ${bdef(B).name}!`); }
     if (v.order === 'build') v.order = null;
     if (v.queue && !(v.queue === 'house' && v.homeBuilt)) { const q = v.queue; v.queue = null; if (q === 'house' && !v.order) { n.buildT = 2; } else if (startBuilding(v, q)) v.order = 'build'; } else v.queue = null;
@@ -4681,10 +4953,10 @@ function builderStep(n, dt) {
 // dries them in rows; the smith works bellows, anvil and quench in an open forge; the baker kneads and bakes; the
 // weaver weaves cloth on a loom and stacks the bolts. What they make is added to what they bring you each morning.
 const WORKPLACE = { soldier: 'barracks', farmer: 'farmstead', miner: 'quarry', woodcutter: 'woodlot', shepherd: 'pen', brickmaker: 'brickyard', potter: 'pottery', smith: 'forge', baker: 'bakery', weaver: 'weavingShed',
-  scholar: 'scriptorium', philosopher: 'stoa', architect: 'drawingOffice' };
+  scholar: 'scriptorium', philosopher: 'stoa', architect: 'drawingOffice', moneyer: 'mint' };
 // (December 21) Nobody makes anything without their workplace and the tool of their trade: you give them the tool.
 const JOB_TOOLS = {
-  farmer: ['a hoe or a plough', (id) => ITEM[id]?.tool === 'hoe'],
+  farmer: ['a hoe or a plough', (id) => id === 'hoe' || ITEM[id]?.tool === 'hoe'],
   miner: ['a pickaxe', (id) => ITEM[id]?.tool === 'pickaxe'],
   woodcutter: ['an axe', (id) => ITEM[id]?.tool === 'axe'],
   smith: ['a hammer', (id) => id === 'hammer'],
@@ -4696,6 +4968,7 @@ const JOB_TOOLS = {
   scholar: ['a pen: a reed pen, a quill or a stylus', (id) => ['reedPen', 'quillPen', 'stylus'].includes(id)],
   philosopher: ['something to write on: a wax tablet, a scroll or a book', (id) => ['waxTablet', 'clayTablet', 'papyrusScroll', 'parchmentScroll', 'paperBook', 'bambooBook'].includes(id)],
   architect: ['a set square', (id) => id === 'setSquare'],
+  moneyer: ['a hammer', (id) => id === 'hammer'],
 };
 const hasTool = (v) => !JOB_TOOLS[v.role] || (v.tools || []).some((id) => JOB_TOOLS[v.role][1](id));
 const atWork = (v) => !WORKPLACE[v.role] || v.work?.role === v.role;
@@ -4725,6 +4998,7 @@ Object.assign(BUILDINGS, {
   barracks: { name: 'a barracks yard', w: 9, d: 7, work: true, say: 'A barracks yard, fenced, with straw targets to practise on.' },
   scriptorium: { name: 'a scriptorium', w: 6, d: 5, work: true, say: 'A scriptorium: a writing room with shelves of scrolls and books, a desk and a lamp to write by.' },
   stoa: { name: 'a stoa', w: 9, d: 4, work: true, say: 'A stoa: a long porch of marble columns where people walk, sit and talk. Zeno taught under one in Athens, so his followers were called Stoics.' },
+  mint: { name: 'a mint', w: 5, d: 5, work: true, say: 'A mint of stone: a furnace to melt the metal, an anvil with the coin dies, and a strongbox for the treasury.' },
   drawingOffice: { name: "an architect's office", w: 6, d: 5, work: true, say: "An architect's office: drawing tables for the plans, a model column, and blocks of cut stone to check." },
   weavingShed: { name: 'a weaving shed', w: 6, d: 5, work: true, say: 'A weaving shed with a loom, dye vats, and shelves for the cloth.' },
 });
@@ -4805,6 +5079,11 @@ const WORK_PLANS = {
     for (let dx = 0; dx < 9; dx += 2) for (let y = 0; y < 3; y++) P2(dx, y, 0, 44);   // the columns along the front
     for (let dx = 0; dx < 9; dx++) for (let y = 0; y < 3; y++) P2(dx, y, 3, 42);      // the back wall
     for (const dx of [2, 4, 6]) P2(dx, 0, 2, B2.marbleSlab ?? B2.stoneSlab ?? 42);    // benches
+  },
+  mint(P2) {
+    SHED(P2, 5, 5, B2.stoneSlab ?? 22, 22);
+    for (let y = 0; y < 3; y++) for (let k = 1; k < 4; k++) { P2(k, y, 4, 55); P2(0, y, k, 55); P2(4, y, k, 55); }   // stone walls
+    P2(1, 0, 3, 59); P2(2, 0, 2, B2.ironBlock ?? 97); P2(3, 0, 3, B2.chest ?? 23);              // furnace, anvil, strongbox
   },
   drawingOffice(P2) {
     SHED(P2, 6, 5, 23, 23);
@@ -4998,6 +5277,11 @@ const WORKS = {
     { cell: [1, 1], face: [8, 1], anim: 'reach', t: 4 },                                                     // walking up and down, thinking
     { cell: [7, 1], face: [0, 1], anim: 'reach', t: 4, do: () => { if ((W.made = (W.made || 0) + 1) % 4 === 0) addHaul(n.v, 'parchmentScroll', 1); } },
     { cell: [4, 1], face: [4, 2], anim: 'knead', t: 7 },
+  ]),
+  mint: (n, W, site) => cycleWork(n, W, site, [
+    { cell: [1, 2], face: [1, 3], anim: 'pull', t: 4, do: () => lightKiln(W, site[0] + 1, site[2], site[1] + 3, 15) },   // melting the metal
+    { cell: [2, 1], face: [2, 2], anim: 'hammer', t: 6 },                                                    // striking the coins
+    { cell: [3, 2], face: [3, 3], anim: 'reach', t: 3 },                                                     // into the strongbox
   ]),
   drawingOffice: (n, W, site) => cycleWork(n, W, site, [
     { cell: [2, 1], face: [2, 2], anim: 'knead', t: 8 },                                                     // drawing a plan
@@ -5393,7 +5677,7 @@ function findNear(n, test, R) {
   return best;
 }
 /// What a villager makes of what you type to them.
-const BUILD_WORDS = [[/shelter|\bhut\b/i, 'shelter'], [/clearing/i, 'clearing'], [/capital|palace|town hall|forum|citadel|parliament/i, 'capital'], [/\bfort\b|fortress|castle|stronghold/i, 'fort'], [/palisade|\bwalls\b|village wall|city wall|wall (round|around)|stockade/i, 'palisade'], [/market|bazaar|stalls/i, 'market'], [/granary|grain store|storehouse/i, 'granary'], [/quarry|\bmine\b/i, 'quarry'], [/wood ?lot|\ba wood\b|grove|plantation|forest/i, 'woodlot'], [/sheep|\bpen\b|\bfold\b|paddock/i, 'pen'], [/brick ?yard/i, 'brickyard'], [/pottery|potter/i, 'pottery'], [/forge|smithy/i, 'forge'], [/bakery|bakehouse/i, 'bakery'], [/weav/i, 'weavingShed'], [/scriptorium|library|writing room/i, 'scriptorium'], [/\bstoa\b|academy|porch|colonnade/i, 'stoa'], [/architect|drawing office|office/i, 'drawingOffice'], [/barracks|training/i, 'barracks'], [/farm|field/i, 'farmstead'], [/big house|mansion|villa|two.?stor/i, 'bigHouse'], [/tower|lookout/i, 'tower'], [/well/i, 'well'], [/wall/i, 'wall'], [/farm|field/i, 'farm'], [/barn|stable|shed/i, 'barn'], [/temple|shrine|church/i, 'temple'], [/house|home|hut|cottage/i, 'house']];
+const BUILD_WORDS = [[/shelter|\bhut\b/i, 'shelter'], [/clearing/i, 'clearing'], [/capital|palace|town hall|forum|citadel|parliament/i, 'capital'], [/\bfort\b|fortress|castle|stronghold/i, 'fort'], [/palisade|\bwalls\b|village wall|city wall|wall (round|around)|stockade/i, 'palisade'], [/market|bazaar|stalls/i, 'market'], [/granary|grain store|storehouse/i, 'granary'], [/quarry|\bmine\b/i, 'quarry'], [/wood ?lot|\ba wood\b|grove|plantation|forest/i, 'woodlot'], [/sheep|\bpen\b|\bfold\b|paddock/i, 'pen'], [/brick ?yard/i, 'brickyard'], [/pottery|potter/i, 'pottery'], [/forge|smithy/i, 'forge'], [/bakery|bakehouse/i, 'bakery'], [/weav/i, 'weavingShed'], [/scriptorium|library|writing room/i, 'scriptorium'], [/\bstoa\b|academy|porch|colonnade/i, 'stoa'], [/architect|drawing office|office/i, 'drawingOffice'], [/\bmint\b|coin/i, 'mint'], [/barracks|training/i, 'barracks'], [/farm|field/i, 'farmstead'], [/big house|mansion|villa|two.?stor/i, 'bigHouse'], [/tower|lookout/i, 'tower'], [/well/i, 'well'], [/wall/i, 'wall'], [/farm|field/i, 'farm'], [/barn|stable|shed/i, 'barn'], [/temple|shrine|church/i, 'temple'], [/house|home|hut|cottage/i, 'house']];
 function villagerHears(who, text) {
   const v = who.v, t = text.trim().toLowerCase();
   if (!t) return 'Yes?';
@@ -5956,13 +6240,13 @@ function maxHp(w) {
 const isPerson = (w) => !!w && (w.kind === 'citizen' || (w.body && !SPECIES[w.kind] && !FISH[w.kind] && !['machine', 'jungle', 'relic'].includes(w.kind)));
 const hurtFolk = new Set();   // people whose hearts are showing (or who are getting better)
 function personName(w) { return w.name || (w.kind === 'citizen' ? 'The townsperson' : 'They'); }
-function hitPerson(w) {
+function hitPerson(w, dmgIn, reach = 4.2) {
   if (!isPerson(w)) return false;
-  if (Math.hypot(w.x - P.x, w.z - P.z) > 4.2 * U) return true;
+  if (Math.hypot(w.x - P.x, w.z - P.z) > reach * U) return true;
   if (w.down > 0) { message(`${personName(w)} is knocked out. Leave them be!`); return true; }
   if (w.type === 'barbarian') { hitBarbarian(w); w.hp = Math.max(0, w.hp); w.max = 8; showHearts(w); return true; }
   w.max ??= maxHp(w); w.hp ??= w.max;
-  const dmg = Math.max(1, toolDamage(heldTool()));
+  const dmg = dmgIn ?? Math.max(1, toolDamage(heldTool()));
   w.hp = Math.max(0, w.hp - dmg); w.hitAt = G.clock; w.calmT = 0;
   sound.play('hit'); P.swing = 0.25;
   burst(w.x, w.y + 1.2 * U, w.z, T.redCloth);
@@ -6213,7 +6497,7 @@ function battleStep(dt) {
     if (foe.hp <= 0) { foe.down = 999; foe.foe = null;   // (out of the fight until it's over)
  if (foe.body) foe.body.g.rotation.x = -Math.PI / 2; if (Math.hypot(foe.x - P.x, foe.z - P.z) < 40) message(`${foe.name || 'A soldier'} is knocked out!`); }
   };
-  for (const n of army) fight(n, defenders, 2 + (n.v.trained || 0) * 0.02, 1.2, true);
+  for (const n of army) fight(n, defenders, soldierPower(n.v), 1.2, true);   // (December 21: weapon, armour, discipline, coordination)
   // The defenders go for your soldiers; if none are near, they come for you.
   for (const g of defenders) {
     const nearSoldier = army.some((n) => up(n) && Math.hypot(n.x - g.x, n.z - g.z) < 30);
@@ -6552,6 +6836,8 @@ function updateArrows(dt) {
     a.m.lookAt(a.m.position.clone().add(a.v));
     const p = a.m.position, hitM = mobs.find((m) => !m.dead && Math.abs(m.x - p.x) < 0.8 * U && Math.abs(m.z - p.z) < 0.8 * U && p.y > m.y && p.y < m.y + 1.8 * U);
     if (hitM) { hitM.hp -= 4; hitM.flee = 3; sound.play('hit'); if (hitM.hp <= 0) mobDies(hitM); scene.remove(a.m); arrows.splice(i, 1); continue; }
+    const hitP = npcs.find((n) => isPerson(n) && n.kind !== 'villager' && !(n.down > 0) && Math.abs(n.x - p.x) < 0.6 * U && Math.abs(n.z - p.z) < 0.6 * U && p.y > n.y && p.y < n.y + 1.9 * U);
+    if (hitP) { hitWith(hitP, 4); scene.remove(a.m); arrows.splice(i, 1); continue; }
     if (world.solid(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z)) || a.t > 6) { if (a.t > 6) scene.remove(a.m); else { a.v.set(0, 0, 0); a.stuck = (a.stuck || 0) + dt; } if (a.t > 6 || a.stuck > 4) { scene.remove(a.m); arrows.splice(i, 1); } }
   }
 }
@@ -6951,6 +7237,14 @@ function updateCamera(dt) {
     const bob = P.walk ? Math.sin(P.walk) : 0, sw = breaking ? Math.sin(performance.now() / 70) * 0.5 + 0.5 : P.swing > 0 ? Math.sin(P.swing / 0.25 * Math.PI) : 0;
     fpHand.position.set(0.3 + bob * 0.02, -0.3 - Math.abs(bob) * 0.025 - sw * 0.04, -0.9 - sw * 0.06);
     fpHand.rotation.set(0.25 - sw * 0.9, -0.18, sw * 0.15);
+    // A weapon's own moves (December 21): a thrust or a stab straight out, a slash across, a throw over the shoulder.
+    if (P.attack) {
+      const k = 1 - P.attack.t / P.attack.dur, out = Math.sin(k * Math.PI);
+      if (P.attack.kind === 'thrust' || P.attack.kind === 'stab') { fpHand.position.z -= out * 0.55; fpHand.position.x -= out * 0.12; fpHand.rotation.set(0.25 - out * 1.35, -0.18 + out * 0.1, 0); }
+      else if (P.attack.kind === 'slash') { fpHand.position.x = 0.45 - k * 0.8; fpHand.position.y += out * 0.12; fpHand.rotation.set(0.25 - out * 0.6, 0.9 - k * 1.8, -0.5 + k * 1.0); }
+      else if (P.attack.kind === 'throw') { fpHand.position.y += (k < 0.4 ? k : 0.4 - (k - 0.4)) * 0.4; fpHand.position.z -= (k > 0.4 ? (k - 0.4) * 0.9 : -k * 0.3); fpHand.rotation.x = 0.25 - (k > 0.4 ? 1.2 : -0.6) * out; }
+      else if (P.attack.kind === 'draw') { fpHand.position.z += out * 0.12; }
+    } else if (weaponHold !== null) { const held = Math.min(1, (performance.now() - weaponHold) / 350); fpHand.position.z += held * 0.15; fpHand.rotation.x = 0.25 + held * 0.4; }   // (drawing back to stab)
   }
   camera.lookAt(camera.position.clone().add(dir));
   if (shake > 0) { shake = Math.max(0, shake - dt); const s = shake * 0.3; camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; }
@@ -8164,7 +8458,7 @@ function save() {
     for (const [i, b] of world.allEdits()) edits.push(i, b);
     const bag = new Inventory(); bag.slots = inv.slots.map((s) => s && { ...s });
     for (const d of drops) bag.add(d.id, d.n);
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, fire: G.fire || undefined, fert: G.fert, chests: G.chests, books: G.books, conquered: G.conquered, farms: G.farms || undefined, ground: drops.some((d) => d.thrown) ? drops.filter((d) => d.thrown).map((d) => [d.id, d.n, +d.x.toFixed(2), +d.y.toFixed(2), +d.z.toFixed(2)]) : undefined, builtTypes: G.builtTypes || undefined, cleared: G.cleared || undefined, paths: G.paths || undefined, capital: G.capital || undefined, builtSites: G.builtSites || undefined, quarried: G.quarried || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, fire: G.fire || undefined, fert: G.fert, chests: G.chests, books: G.books, conquered: G.conquered, farms: G.farms || undefined, buildings: G.buildings?.length ? G.buildings : undefined, store: G.store, treasury: G.treasury || undefined, mint: G.mint, econ: G.econ, libraryCount: G.libraryCount || undefined, ground: drops.some((d) => d.thrown) ? drops.filter((d) => d.thrown).map((d) => [d.id, d.n, +d.x.toFixed(2), +d.y.toFixed(2), +d.z.toFixed(2)]) : undefined, builtTypes: G.builtTypes || undefined, cleared: G.cleared || undefined, paths: G.paths || undefined, capital: G.capital || undefined, builtSites: G.builtSites || undefined, quarried: G.quarried || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
       animals: keptAnimals(), money: money.state(), terrain: 2, keep: G.keep?.length ? G.keep : undefined }));
   } catch (_) { /* storage may be off (private window): the game still plays */ }
 }
@@ -9089,7 +9383,7 @@ function start() {
   GROW = (s0 && Array.isArray(s0.grow)) ? s0.grow : []; G.built = (s0 && s0.built) || 0;
   G.story = (s0 && s0.story && EMPIRES[s0.story.empire]) ? s0.story : null;
   G.fire = (s0 && s0.fire) || null; G.quarried = (s0 && s0.quarried) || {};
-  G.fert = (s0 && Array.isArray(s0.fert)) ? s0.fert : []; G.chests = (s0 && s0.chests) || {}; G.books = (s0 && s0.books) || {}; G.conquered = (s0 && s0.conquered) || {}; G.farms = (s0 && s0.farms) || []; G.builtTypes = (s0 && s0.builtTypes) || {}; groundLater = (s0 && Array.isArray(s0.ground)) ? s0.ground : []; G.cleared = (s0 && s0.cleared) || []; G.paths = (s0 && s0.paths) || []; G.capital = (s0 && s0.capital) || null; PATHS.clear(); LAID.clear(); for (const k of G.paths) { PATHS.add(k); LAID.add(k); } G.builtSites = (s0 && Array.isArray(s0.builtSites)) ? s0.builtSites : [];
+  G.fert = (s0 && Array.isArray(s0.fert)) ? s0.fert : []; G.chests = (s0 && s0.chests) || {}; G.books = (s0 && s0.books) || {}; G.conquered = (s0 && s0.conquered) || {}; G.farms = (s0 && s0.farms) || []; G.builtTypes = (s0 && s0.builtTypes) || {}; G.buildings = (s0 && s0.buildings) || []; G.store = (s0 && s0.store) || {}; G.treasury = (s0 && s0.treasury) || 0; G.mint = (s0 && s0.mint) || { metal: {} }; G.econ = (s0 && s0.econ) || null; G.libraryCount = (s0 && s0.libraryCount) || 0; groundLater = (s0 && Array.isArray(s0.ground)) ? s0.ground : []; G.cleared = (s0 && s0.cleared) || []; G.paths = (s0 && s0.paths) || []; G.capital = (s0 && s0.capital) || null; PATHS.clear(); LAID.clear(); for (const k of G.paths) { PATHS.add(k); LAID.add(k); } G.builtSites = (s0 && Array.isArray(s0.builtSites)) ? s0.builtSites : [];
   // Townspeople: each city keeps a crowd of people round you as you walk its streets, doing their jobs.
   for (const C of MAPS[choice.map].cities) {
     const city = G.cities[C.id], alias = CITY_ALIAS[C.id];
@@ -9264,7 +9558,7 @@ function frame(now) {
     updateFx(dt); updateDrops(dt); updateBeams(dt); updateParticles(dt); updateFurnaces(dt);
     updateMobs(dt); guardNests(dt); guardAtlantis(dt); updateTravellers(dt); updateNpcs(dt); try { battleStep(dt); } catch (err) { console.warn('battle', err); } updateHerds(dt); updateCities(dt); updateDiscovery(dt); updateVillage(dt); updateMoney(dt); updateStory(dt); updateWanderers(dt); updateLives(dt);
     updateFlow(dt); updateSwimmers(dt); updateRelics(dt); updateDesign(dt); updateSpray(dt);
-    updateSurvival(dt); updateDaylight(dt); updateCityVisits(dt); updateGrowth(dt); updateCourts(dt); updatePets(dt); updateHeldThings(dt); updateArrows(dt); updateAutomatons(dt);
+    updateSurvival(dt); updateDaylight(dt); updateCityVisits(dt); updateGrowth(dt); updateCourts(dt); updatePets(dt); updateHeldThings(dt); updateArrows(dt); updateWeapons(dt); updateAutomatons(dt);
     updateSound(dt); sound.tick();
     if (scenery) scenery.update(dt, { P, ...look });
     if (openPanel === 'inventory') dressPreview.render(dt);
@@ -9285,5 +9579,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, capitalPlan, palisadePlan, planRoad, layPaths, PATHS, PATH_QUEUE, roadsForAll, stillNeeds, SELF, RECIPES, fellTree, get drops() { return drops; }, get fx() { return fx; }, buildSite, soilY, updateVillage, save, toggleBeams, updateBeams, openStation, SELF, selectSlot, updateDrops, throwHeld, soilY, G2edits() { return G.edits; }, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, capitalPlan, palisadePlan, planRoad, layPaths, PATHS, PATH_QUEUE, roadsForAll, stillNeeds, SELF, RECIPES, fellTree, get drops() { return drops; }, get fx() { return fx; }, buildSite, soilY, weaponDown, weaponUp, showBuildingStats, allBuildings, buildingHere, villageDay, soldierPower, addMob, updateVillage, save, toggleBeams, updateBeams, openStation, SELF, selectSlot, updateDrops, throwHeld, soilY, G2edits() { return G.edits; }, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
 boot();

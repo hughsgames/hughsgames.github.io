@@ -22,6 +22,8 @@ export const ROLES = {
     say: 'I\'ll walk up and down a stoa, thinking about the big questions: what is good? What is fair? What is everything made of? Each morning I\'ll bring you something to think about.' },
   architect: { title: 'Architect', tool: 'square', anim: 'knead', gift: [['stoneBricks', 2]],
     say: 'I\'ll draw the plans and check that every wall is straight and true. While I\'m at work, everyone in the village builds faster.' },
+  moneyer: { title: 'Mint master', tool: 'hammer', anim: 'hammer', gift: [],
+    say: 'I\'ll strike coins in the mint: a blank of hot metal between two dies, one hard blow of the hammer, and there\'s the picture on both sides. Then everyone can be paid in coins instead of grain.' },
   soldier: { title: 'Soldier', tool: 'spear', anim: 'hammer', gift: [],
     say: 'I\'ll train in the barracks yard every day. When you are ready, tell your soldiers to march to war and lead us to a city: we\'ll take it for you!' },
 };

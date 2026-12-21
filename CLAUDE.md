@@ -421,6 +421,20 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   workplace. New tools: set square, baker's peel, spindle. New jobs: scholar (scriptorium, scrolls), philosopher (stoa,
   parchment and a real saying each morning, `SAYINGS`), architect (office; builders work 40% faster while one is at
   work, `architectAtWork`).
+- Test 37 (21 Dec): **weapons** ("weapons" in `game.js`): a weapon (`WEAPON_KINDS`: sword, spear, javelin, bow) never
+  digs; a click uses it (`weaponDown`/`weaponUp`): a sword slashes up to three in an arc in front (or, held and let go,
+  stabs one further off), a spear thrusts, a javelin (new item, stacks of 8) is thrown and lies where it lands, a bow
+  shoots; `blow` → `hitWith` (`hitMob(m, dmg)`, `hitPerson(w, dmg, reach)`). Arrows hit people too. The hand moves to
+  match (`P.attack`). **The village's food, pay and records** ("the village's food, pay and records"): each morning
+  `villageDay` works out what everyone made, their pay (a share of it until there's a mint, `SHARE`; then wages in
+  obols from the treasury, `WAGE`), the rations they eat (`rationOf`, `EATS`: a loaf or two sheaves of grain, soldiers
+  1½), what goes into the granary (up to five days' food, `G.store`) and what's left for you; short of food, people go
+  hungry (`v.hungry`) and make half as much. Saved: `store`, `treasury`, `mint`, `econ`, `buildings` (every finished
+  building, `G.buildings`; `allBuildings` also finds workplaces, farms, the capital and old granaries). **Enter** at a
+  building (`buildingHere`) shows its records (`showBuildingStats`): farm, granary (take spare food), barracks (each
+  soldier's kit, discipline, coordination, strength: `soldierPower`, used in `battleStep`), library (scriptorium), mint
+  (give metal, take coins in the village's coin, `villageCoin`). New job: mint master (`moneyer`, only once there's a
+  capital) and the mint. Soldiers take a weapon and armour in their talk (`v.kit`).
 
 ## The other two versions
 

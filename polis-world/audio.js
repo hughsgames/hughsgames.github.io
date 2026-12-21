@@ -298,6 +298,7 @@ export class Sound {
         if (type === 'sawtooth') this.tone(f0 * 0.5, { type: 'triangle', dur, gain: 0.08, slideTo: f1 * 0.5 });
         break;
       }
+      case 'swoosh': this.noise(r(1500, 1900), { dur: 0.18, gain: 0.35, q: 0.9, sweepTo: r(500, 700) }); break;   // a blade or a spear through the air
       case 'jump': this.tone(330, { type: 'sine', dur: 0.12, gain: 0.16, slideTo: 480 }); break;
       case 'land': this.noise(320, { dur: 0.13, gain: 0.45, q: 0.7, sweepTo: 130 }); break;
       case 'splash':
