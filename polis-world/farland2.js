@@ -5,9 +5,11 @@
 // cut out in the middle where the finer one (or the real blocks) take over, and made again in the background as you
 // walk; and a third, very coarse, so the great mountains stand on the horizon 20 km away. Nothing here is saved or touched by the game: it's only a picture.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { keepCells } from './geo.js';
 
 export function createFarLand2({ mapId, scene, holeNear }) {
   const worker = new Worker(new URL('./chunkworker.js', import.meta.url), { type: 'module' });
+  worker.postMessage({ kind: 'keep', cells: keepCells() });
   const center = new THREE.Vector3();
   const levels = [
     { step: 4, n: 320, hole: holeNear, mesh: null, at: null, busy: false },

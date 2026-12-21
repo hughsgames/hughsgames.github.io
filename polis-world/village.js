@@ -15,6 +15,13 @@ export const ROLES = {
   weaver: { title: 'Weaver', prop: 'loom', anim: 'weave', gift: [['redCloth', 1]], say: 'Give me wool and a loom and I\'ll weave cloth for clothes and blankets.' },
   miner: { title: 'Miner', tool: 'pick', anim: 'dig', gift: [['cobblestone', 4]], say: 'I\'ll dig a quarry and cut stone for building, step by step down into the rock. Who knows what ore I\'ll find!' },
   woodcutter: { title: 'Woodcutter', tool: 'axe', anim: 'hammer', gift: [['oakLog', 2]], say: 'I\'ll plant a wood and cut the trees as they grow, and for every tree I cut I\'ll plant another.' },
+  // December 21: the thinkers and planners of a city.
+  scholar: { title: 'Scholar', tool: 'scroll', anim: 'knead', gift: [['papyrusScroll', 1]],
+    say: 'I\'ll copy and write books in a scriptorium: histories, maps, poems and the laws. Every great library began with a single scroll.' },
+  philosopher: { title: 'Philosopher', tool: 'scroll', anim: 'reach', gift: [['parchmentScroll', 1]],
+    say: 'I\'ll walk up and down a stoa, thinking about the big questions: what is good? What is fair? What is everything made of? Each morning I\'ll bring you something to think about.' },
+  architect: { title: 'Architect', tool: 'square', anim: 'knead', gift: [['stoneBricks', 2]],
+    say: 'I\'ll draw the plans and check that every wall is straight and true. While I\'m at work, everyone in the village builds faster.' },
   soldier: { title: 'Soldier', tool: 'spear', anim: 'hammer', gift: [],
     say: 'I\'ll train in the barracks yard every day. When you are ready, tell your soldiers to march to war and lead us to a city: we\'ll take it for you!' },
 };

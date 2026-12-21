@@ -298,7 +298,7 @@ function sampleWorld(x, z) {
     const w = smooth(-SEAM, SEAM, sdOwn(i, x, z) + jig);
     if (w < 0.002) continue;
     const [id] = OWN[i], q = partOf(id);
-    got.push({ w, c: sample(MAPS[id], x - q[1], z - q[2]) }); W += w;
+    got.push({ w, id, c: sample(MAPS[id], x - q[1], z - q[2]) }); W += w;
   }
   if (!got.length) return { x, z, e: -35, sea: true, wob: 0, river: 99, snow: 0, land: -10, cenote: false, city: null, biome: BIOME.sea };
   got.sort((a, b) => b.w - a.w);
@@ -306,6 +306,8 @@ function sampleWorld(x, z) {
   c.e = got.reduce((s, g) => s + g.c.e * g.w, 0) / W;
   c.river = Math.min(...got.filter((g) => g.w / W > 0.3).map((g) => g.c.river));
   c.wob = got.reduce((s, g) => s + g.c.wob * g.w, 0) / W;
+  // December 21: more dramatic ground (see `drama`), blended across the seams like everything else.
+  if (!c.sea && c.e > 0.5) { let dd = 0; for (const g of got) dd += drama(x, z, g.id, g.c, inside - wander) * g.w; c.e += dd / W; }
   // A city keeps its own ground, whichever land it stands nearest the edge of.
   const city = got.find((g) => g.c.city);
   if (city) { c.city = city.c.city; c.e = city.c.e; }
@@ -316,6 +318,86 @@ function sampleWorld(x, z) {
   c.x = x; c.z = z;
   if (c.city) c.city = WORLD_CITY.get(c.city.id);
   return c;
+}
+
+// ---------- dramatic ground (December 21) ----------
+// On top of each land's plains, hills and mountain ranges: big rolling hills, knife-edge ridges, mountains half as high
+// again, and in some lands mesas cut into steps (the deserts of Egypt and western Asia) or steep towers of limestone
+// (southern China, like Guilin, and the hills of the Maya lowlands). None of it reaches the cities, the rivers, the
+// lakes, the cenotes or the coast; and nowhere near where a player had built before it came (`setKeep`).
+const DRAMA = {
+  mediterranean: { hills: 55, ridge: 40, crag: 14, mtn: 0.5 },
+  asia: { hills: 62, ridge: 50, crag: 16, mtn: 0.45, terrace: (x, z) => smooth(12.5, 9.5, x) * smooth(28, 24, z), karst: (x, z) => smooth(19, 22, x) * smooth(23, 27, z) * smooth(36, 33, x), karstH: 115 },
+  egypt: { hills: 10, ridge: 12, crag: 4, mtn: 0.5, terrace: (x, z, c) => smooth(1.2, 3.5, c.river) * smooth(1, 3, z), mesa: 40 },
+  yucatan: { hills: 22, ridge: 14, crag: 6, mtn: 0.5, karst: (x, z) => smooth(16, 20, z) * smooth(30, 26, z) * (0.15 + 0.85 * smooth(-0.05, 0.12, fbm(x, z, 0.12, 2, 77))), karstH: 42 },
+};
+/// Steep-sided limestone towers, scattered on a jittered grid (Guilin's karst hills): their height here.
+function karst(x, z, s) {
+  const C = 0.33, i0 = Math.floor(x / C), j0 = Math.floor(z / C);
+  let h = 0;
+  for (let j = j0 - 1; j <= j0 + 1; j++) for (let i = i0 - 1; i <= i0 + 1; i++) {
+    if (hash2(i, j, s + 121) > 0.5) continue;
+    const cx = (i + 0.2 + 0.6 * hash2(i, j, s + 122)) * C, cz = (j + 0.2 + 0.6 * hash2(i, j, s + 123)) * C;
+    const r = 0.04 + 0.06 * hash2(i, j, s + 124), d = Math.hypot(x - cx, z - cz) + fbm(x, z, 9, 2, s + 125) * 0.012;
+    if (d < r) h = Math.max(h, (0.5 + 0.5 * hash2(i, j, s + 126)) * (1 - Math.pow(smooth(r * 0.55, r, d), 1.5)));
+  }
+  return h;
+}
+/// How much higher the ground is at (x, z) km in the world, for land `id` whose own sample there is `c`.
+function drama(x, z, id, c, inland) {
+  const D = DRAMA[id];
+  if (!D || c.cenote || c.city) return 0;
+  let fade = smooth(0.3, 2.2, inland) * smooth(0.2, 1.4, c.land) * smooth(0.3, 1.3, c.river);
+  for (const C of MAPS.world.cities) { const d = Math.hypot(x - C.x, z - C.z); if (d < C.r + 2.2) fade *= smooth(C.r + 0.6, C.r + 2, d); }
+  if (fade < 0.001) return 0;
+  const keep = keepAt(x * KM, z * KM);
+  if (keep > 0.999) return 0;
+  const q = partOf(id), lx = x - q[1], lz = z - q[2], s = MAPS[id].seed;
+  let d = Math.pow(fbm(x, z, 0.16, 4, s + 101) * 0.5 + 0.5, 1.7) * D.hills;                                  // big rolling hills
+  d += Math.pow(1 - Math.abs(noise(x * 0.42, z * 0.42, s + 103)), 5) * (fbm(x, z, 0.09, 2, s + 105) * 0.5 + 0.5) * D.ridge;   // ridges
+  d += Math.abs(fbm(x, z, 0.9, 3, s + 109)) * (D.crag || 0);                                                 // crags and gullies
+  d += (c.mtn || 0) * D.mtn;                                                                                  // taller mountains
+  const tw = D.terrace ? D.terrace(lx, lz, c) : 0;
+  if (tw > 0.001) {
+    d += smooth(0.04, 0.16, fbm(x, z, 0.32, 3, s + 107)) * (D.mesa || 30) * tw;                              // flat-topped mesas
+    const e1 = c.e + d, st = 9, t = e1 / st, f = t - Math.floor(t);
+    d += ((Math.floor(t) + smooth(0.7, 1, f)) * st - e1) * tw;                                               // cut into steps
+  }
+  const kw = D.karst ? D.karst(lx, lz) : 0;
+  if (kw > 0.001) d += karst(x, z, s) * kw * D.karstH;
+  let e = c.e + d * fade * (1 - keep);
+  if (e > 760) e = 760 + 220 * (1 - Math.exp(-(e - 760) / 220));   // (the very highest peaks squeezed in under the sky)
+  return e - c.e;
+}
+// The ground players had already built on when the ground changed keeps its old shape: the game hands over the 64 m
+// squares with anything built in them (saved with the world), and the new ground blends in over the next 200 m or so.
+const KC = 64;
+let OLDG = null, OLD_LIST = [], OLD_NEAR = null;
+const keepMemo = new Map();
+export function setKeep(cells) {
+  OLD_LIST = Array.isArray(cells) ? cells : [];
+  OLDG = OLD_LIST.length ? new Set(OLD_LIST.map(([i, j]) => i * 1e6 + j)) : null;
+  OLD_NEAR = OLDG ? new Set() : null;
+  if (OLDG) for (const [i, j] of OLD_LIST) for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) OLD_NEAR.add((Math.floor(i / 8) + di) * 1e6 + Math.floor(j / 8) + dj);
+  keepMemo.clear();
+}
+export const keepCells = () => OLD_LIST;
+function keepCorner(ci, cj) {
+  const k = ci * 1e6 + cj;
+  let w = keepMemo.get(k);
+  if (w !== undefined) return w;
+  let best = 1e9;
+  for (let dj = -5; dj < 5; dj++) for (let di = -5; di < 5; di++) if (OLDG.has((ci + di) * 1e6 + cj + dj)) best = Math.min(best, Math.hypot((di + 0.5) * KC, (dj + 0.5) * KC));
+  w = 1 - smooth(100, 300, best);
+  keepMemo.set(k, w);
+  return w;
+}
+function keepAt(bx, bz) {
+  if (!OLDG) return 0;
+  const fx = bx / KC, fz = bz / KC, i = Math.floor(fx), j = Math.floor(fz);
+  if (!OLD_NEAR.has(Math.floor(i / 8) * 1e6 + Math.floor(j / 8))) return 0;
+  const tx = fx - i, tz = fz - j;
+  return (keepCorner(i, j) * (1 - tx) + keepCorner(i + 1, j) * tx) * (1 - tz) + (keepCorner(i, j + 1) * (1 - tx) + keepCorner(i + 1, j + 1) * tx) * tz;
 }
 
 // ---------- the land at one spot ----------
@@ -340,7 +422,7 @@ export function sample(map, x, z) {
     e += map.ruggedness * inland * (fbm(x, z, 0.45, 5, s + 4) * 0.5 + 0.5);
   }
   // Mountains.
-  let snow = 0;
+  let snow = 0, mtn = 0;
   for (const R of map.ranges) {
     const [d] = lineDist(x, z, R.pts);
     if (d < R.r) {
@@ -352,7 +434,7 @@ export function sample(map, x, z) {
       const peaks = Math.pow(ridge, 2.2);
       const add = R.h * k * (0.18 + 0.82 * peaks * (0.55 + 0.45 * k)) * (land > 0 ? smooth(0, 1.5, land) : 0);
       if (add > 0 && R.snow) snow = R.snow;
-      e += add;
+      e += add; mtn += add;
     }
   }
   // Rivers cut down to the sea, with a valley either side.
@@ -388,7 +470,7 @@ export function sample(map, x, z) {
     }
   }
   const sea = e < 0;
-  const c = { x, z, e, sea, wob, river, snow, land, cenote, city };
+  const c = { x, z, e, sea, wob, river, snow, land, cenote, city, mtn };
   c.biome = cenote ? BIOME.jungle : map.climate(c);
   // Great forests: patches of open country grown over with woods (not in Egypt, where nothing grows past the river).
   if (map.id !== 'egypt' && !city && river > 0.6 && (c.biome === BIOME.fields || c.biome === BIOME.scrub || c.biome === BIOME.steppe || c.biome === BIOME.savanna)) {

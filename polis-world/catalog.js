@@ -711,6 +711,11 @@ export function addItems(it, r, ITEM) {
   r('saffronCloth', 1, 'Decor', [['woolCloth', 1], ['saffron', 1]]); r('indigoCloth', 1, 'Decor', [['woolCloth', 1], ['indigoLeaves', 2]]);
   r('malachiteCloth', 1, 'Decor', [['woolCloth', 1], ['malachite', 1]]); r('tyrianCloth', 1, 'Decor', [['woolCloth', 1], ['murex', 3]]);
   r('dyedCloth', 1, 'Decor', [['woolCloth', 1], ['blueberries', 2]]);
+  r('setSquare', 1, 'Tools', [['stick', 2], ['rope', 1], ['copperIngot', 1]], 'An architect checks corners with a set square and walls with a plumb line: a weight on a string always hangs straight down. Roman builders called them the norma and the perpendiculum.');
+  r('setSquare', 1, 'Tools', [['stick', 2], ['rope', 1], ['ironIngot', 1]]);
+  r('bakersPeel', 1, 'Tools', [['planks', 2], ['stick', 1]], 'Bakers in Rome and Egypt used a wooden peel to push loaves into the hot oven and pull them out again without burning their hands.');
+  r('spindle', 1, 'Tools', [['stick', 1], ['clay', 1]], 'For thousands of years, all thread was spun on a drop spindle: a stick with a weight called a whorl, twirled to twist wool or flax into thread.');
+  r('spindle', 1, 'Tools', [['stick', 1], ['cobblestone', 1]]);
   r('craftingTable', 1, 'Basics', [['planks', 4]], 'Carpenters in ancient Egypt and Rome worked at wooden benches like this, with saws, chisels, mallets and bow drills. Tools, furniture and boats are made at a crafting table.');
   r('rotatingBeam', 2, 'Building', [['planks', 3], ['ironIngot', 1]], 'Put them across a gateway in your walls, one above the other, and press X to swing them open or shut. City gates were barred with great beams of wood.');
   r('rotatingBeam', 2, 'Building', [['planks', 3], ['bronzeIngot', 1]]); r('rotatingBeam', 1, 'Building', [['planks', 3], ['rope', 1]]);

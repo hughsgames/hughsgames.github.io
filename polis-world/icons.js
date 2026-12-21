@@ -229,6 +229,29 @@ const TOOL_ART = {
     p.stroke([rot(-1.3, 4.4), rot(1.3, 4.4)], 1.2, () => ramp(MAT.iron)(0.4));      // the peen
     p.stroke([rot(-2.2, 1.1), rot(2.2, 1.1)], 0.7, () => ramp(MAT.iron)(0.26));    // the eye the handle passes through
   },
+  // December 21, the villagers' tools. An architect's set square, with a plumb line hanging from it.
+  setSquare(p) {
+    p.stroke([[6, 6], [6, 27]], 3.2, woodPaint(0xb88a50));
+    p.stroke([[6, 27], [27, 27]], 3.2, woodPaint(0xb88a50));
+    p.stroke([[7.5, 23], [23, 23]], 1, () => ramp(MAT.darkWood)(0.4));                   // marks along the arm
+    for (const x of [11, 15, 19]) p.stroke([[x, 25.8], [x, 27.8]], 0.8, () => ramp(MAT.darkWood)(0.3));
+    p.stroke([[22, 7], [22, 17]], 0.7, () => ramp(MAT.cord)(0.7));                      // the plumb line
+    p.ball(22, 18.6, 2.1, 2.4, ballPaint(0x6a6a72));                                     // and its lead weight
+  },
+  // A baker's peel: a long handle and a broad flat blade, to slide loaves in and out of a hot oven.
+  bakersPeel(p) {
+    p.stroke([[4, 29], [15.5, 17.5]], 2.6, woodPaint(0x9a6a3c));
+    const c = [21.5, 11.5], a = -Math.PI / 4, rot = (x, y) => [c[0] + x * Math.cos(a) - y * Math.sin(a), c[1] + x * Math.sin(a) + y * Math.cos(a)];
+    p.poly([[-5, -4], [-3, -6.5], [5, -7], [8, -4.5], [8.5, 0], [8, 4.5], [5, 7], [-3, 6.5], [-5, 4]].map(([x, y]) => rot(x, y)), litPoly(0xc89a5e, 14, 4, 30, 20, 0.35, 1));
+    p.stroke([rot(-3, -3), rot(5, -3)], 0.8, () => ramp(0x8a5a2a)(0.5)); p.stroke([rot(-3, 2), rot(5, 2)], 0.8, () => ramp(0x8a5a2a)(0.5));   // the grain
+  },
+  // A drop spindle: a stick with a clay whorl, wool wound on it and a thread spinning off.
+  spindle(p) {
+    p.stroke([[16, 3], [16, 29]], 1.8, woodPaint(0x9a6a3c));
+    p.ball(16, 11.5, 5.5, 5, ballPaint(0xf2ece0, false));                                // the wool wound on
+    p.ball(16, 22, 6.5, 2.4, ballPaint(0xb5643a));                                       // the clay whorl
+    p.stroke([[18.5, 8], [24, 4], [27, 2]], 0.8, () => ramp(0xf2ece0)(0.8));             // the thread
+  },
   // A gardener's trowel (December 19): a short wooden handle, a bronze ferrule, and a pointed scoop of a blade,
   // dished down the middle, for lifting a plant out of the ground with its roots.
   trowel(p) {
@@ -1035,7 +1058,7 @@ const THING_ART = {
 };
 
 // New tool items: what builders, farmers, painters and fishers use (you can make them too).
-export const TOOL_ITEMS = { trowel: 'trowel', hammer: 'hammer', hoe: 'hoe', sickle: 'sickle', chisel: 'chisel', brush: 'brush', fishingRod: 'rod', oar: 'oar' };
+export const TOOL_ITEMS = { setSquare: 'setSquare', bakersPeel: 'bakersPeel', spindle: 'spindle', trowel: 'trowel', hammer: 'hammer', hoe: 'hoe', sickle: 'sickle', chisel: 'chisel', brush: 'brush', fishingRod: 'rod', oar: 'oar' };
 
 /// The picture for an item, or null if this file doesn't paint one (then the game's original picture is used).
 export function paintItem(id, item) {
@@ -1061,7 +1084,7 @@ export function paintItem(id, item) {
   return null;
 }
 /// Which picture is drawn for a tool name the townspeople use (people.js), so their tools match yours.
-export const PEOPLE_TOOL = { hammer: 'hammer', pick: 'ironPickaxe', chisel: 'chisel', brush: 'brush', hoe: 'hoe', sickle: 'sickle', oar: 'oar', rod: 'fishingRod', spear: 'bronzeSpear' };
+export const PEOPLE_TOOL = { square: 'setSquare', hammer: 'hammer', pick: 'ironPickaxe', chisel: 'chisel', brush: 'brush', hoe: 'hoe', sickle: 'sickle', oar: 'oar', rod: 'fishingRod', spear: 'bronzeSpear' };
 
 // ---------- real sizes ----------
 // How big each thing really is, in blocks (a block is about a metre): its longest side, or for a tool its length.

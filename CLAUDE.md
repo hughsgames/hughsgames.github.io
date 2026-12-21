@@ -406,6 +406,21 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   quarter turn about the end by the wall, away from you, drawn for half a second (`beamAnims`), and back again
   (`beamSwing` picks the pivot and side by score). Closed ones bar the way from the ground up (`SHAPED[b].wall`, used by
   `collides`).
+- Test 36 (21 Dec): **dramatic ground** (`drama` in `geo.js`, added in `sampleWorld` after the lands are blended, so
+  biomes and sites don't change): big hills, ridges and crags per land (`DRAMA`), mountains half as high again (each
+  land's sample now returns its mountains as `mtn`; peaks squeezed in under 980 m), stepped mesas in Egypt's desert and
+  western Asia, limestone towers (`karst`) in southern China and the south of Yucatán. It fades to nothing round every
+  city (inside `C.r + 0.6`: city plans come out the same), along rivers, at coasts, lakes and cenotes. **Old worlds keep
+  their old ground** where anything was: `oldGround(save)` lists the 64 m squares with edits, the home, the player, the
+  villagers, tame animals and the story's places, once, at the first load (`terrain: 2`, `keep` in the save); `setKeep`
+  blends new ground in from 100 to 300 m away (`keepAt`, memoised by corner), and every chunk worker gets the list
+  (`{ kind: 'keep' }`, sent by `world2.js` and `farland2.js`; guests get the host's `keep`). Check with a script that
+  samples old and new `geo.js` in Node: cities unchanged, no loose water, kept squares unchanged. **Villagers need their
+  workplace and the tool of their trade** to bring anything (`JOB_TOOLS`, `canProduce`; you give the tool in their talk:
+  "Give … your …", or "What tool do you need?" with its recipe; kept in `v.tools`); without it they wait at their
+  workplace. New tools: set square, baker's peel, spindle. New jobs: scholar (scriptorium, scrolls), philosopher (stoa,
+  parchment and a real saying each morning, `SAYINGS`), architect (office; builders work 40% faster while one is at
+  work, `architectAtWork`).
 
 ## The other two versions
 
