@@ -623,6 +623,7 @@ export function addItems(it, r, ITEM) {
   if (ITEM.greenAlgae) Object.assign(ITEM.greenAlgae, { food: 1 });
   wear('scuteArmour', 'Armadillo Scute Armour', 'body', { shirt: 0xb88a7a, sleeves: 0x8a6a5a, pants: 0x5a4a3e, belt: 0x6b4a2b }, ['armour', 0xb88a7a, 0x8a6a5a]);
   wear('pangolinArmour', 'Pangolin Scale Armour', 'body', { shirt: 0x9a7448, sleeves: 0x7a5a34, pants: 0x4a3a2a, belt: 0xe0b84a }, ['armour', 0x9a7448, 0xe0b84a]);
+  thing('porcupineQuill', 'Porcupine Quill', ['quill', 0x2a2420]);   // (test 41: from the crested porcupine)
   // ----- recipes -----
   const LOGS = ['oakLog', 'birchLog', 'spruceLog', 'palmLog', 'jungleLog', 'cherryLog', 'ginkgoLog', 'acaciaLog', 'figLog', 'mangroveLog'];
   const STONE = ['cobblestone', 'sandstone', 'limestone', 'granite', 'andesite', 'diorite', 'messyCobble'], FUEL = ['coal', 'charcoal'];

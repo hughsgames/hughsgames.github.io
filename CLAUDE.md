@@ -465,6 +465,23 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   Sea: a squid squirts ink (`puff`, a dark splat close up) and jets off; a pufferfish puffs up and its spines hurt;
   reef fish hide in coral; sardines whirl into a ball; sailfish leap; turtles surface to breathe; jellyfish glow at
   night (`seaAbility`, `updateSwimmers`). A hunting cheetah runs 1.7× for 6 s (`m.sprintT`).
+- Test 41 (22 Dec): **fifty more animals** (the end of `animals.js`: `WILD`, `HOME`, `GROUP`, `HABIT`; models at the end of
+  `MODELS` in `mcmobs.js`, with `snake()` and `ape()`; tricks, abilities and poses in "the fifty newcomers" in `game.js`).
+  Maya lands: howler and spider monkeys, ocelot, puma, peccary, tamandua, opossum (plays dead: `playDead`), spotted skunk
+  (handstand, then spray: `skunkSpray`, `G.stink` until you wash), agouti, boa (squeezes: `P.heldUntil` slows you),
+  rattlesnake, quetzal, harpy eagle, ocellated turkey, king vulture. Africa and the Mediterranean: giraffe, zebra,
+  baboon, crested porcupine (new item `porcupineQuill`), honey badger, onager, oryx, caracal, hedgehog, hare, beaver,
+  wisent, Egyptian vulture, golden eagle, little owl (`headTurn`), white stork, tortoise, Nile monitor, chameleon (takes
+  the colour of the ground: `camouflage`), monk seal. Asia: orangutan (leaf umbrella in the rain: `umbrella`), sloth bear,
+  mongoose (fights snakes), blackbuck, golden takin, saiga, marmot (whistles, and they all hide: `m.hidden`, skipped by
+  `huntingTarget`), slow loris, Komodo dragon (venom), muntjac (barks), fruit bat, clouded leopard. Sea (`FISH`,
+  `seaLife`): dolphins swim with you and push you up when you're out of breath, sharks circle you (closer when you're
+  hurt) and dolphins chase them off, an octopus inks and changes colour. An ability's `tick(m, dt, dP)` runs every frame.
+  **More realistic**: animals are drawn life size (`REAL`, back height in metres, `lifeSize` measures each kind's own
+  model once; `m.sz` scales the model, the young and the stride; animals you ride keep their size); males and females
+  (`sexes()` in `VARIANTS` for lion, deer, peacock, junglefowl, duck, mouflon, aurochs, ibex, bezoar, blackbuck, saiga,
+  quetzal, muntjac: a herd has a male or two and mostly females, mates are a male and a female, the young are either);
+  more prey and predators in `ecology.js`.
 
 ## The other two versions
 

@@ -595,6 +595,247 @@ export const VARIANTS = {
       fact: 'White tigers are Bengal tigers born with pale fur and blue eyes. Only about one in ten thousand is white.' },
   },
 };
+// ---------- fifty more (December 22, test 41) ----------
+/// A snake: a body in an S, a head, a tail (a rattle, for a rattlesnake).
+function snake(q) {
+  const w = q.w || 3, L = q.len || 24, col = q.col, o = { mark: q.mark || 'band', c2: q.c2, belly: q.belly, n: 0.1 };
+  const [hw, hh, hd] = q.head || [4, 2, 4];
+  const cubes = [
+    C('body', [-w / 2, 0, -L * 0.45], [w, w, L * 0.45], col, o),
+    C('body', [-w * 1.5, 0, -L * 0.45 - w], [w * 2, w, w], col, o),
+    C('body', [-w * 1.5, 0, -L * 0.85], [w, w, L * 0.4 - w], col, o),
+    C('head', [-hw / 2, 0, 0], [hw, hh, hd], q.headC ?? col, { face: { ey: 0, ex: Math.max(0.5, hw / 2 - 1.5), eye: q.eye ?? 0x1a1a1a, white: false }, mark: o.mark, c2: o.c2 }),
+    C('tail', [-w * 1.5 + 0.5, 0, -L * 0.85 - (q.tailLen || 6)], [w - 1, w - 1, q.tailLen || 6], col, { mark: o.mark, c2: o.c2, tip: q.tip, tipN: q.tipN || 2 }),
+  ];
+  return { cubes, pivots: { head: [0, 1, 0.5], tail: [-w, 1, -L * 0.85] }, legH: 0, scale: q.scale };
+}
+/// An ape: upright, short legs, long arms that reach the ground.
+function ape(q) {
+  const col = q.col, [bw, bh, bd] = q.body, lh = q.legH, ah = q.armH;
+  const cubes = [
+    C('body', [-bw / 2, lh - 1, -bd / 2], [bw, bh, bd], col, { n: q.n ?? 0.2, belly: q.belly }),
+    C('leg0', [-bw / 2 + 0.5, 0, -1.5], [3, lh + 1, 3], q.legC ?? col), C('leg1', [bw / 2 - 3.5, 0, -1.5], [3, lh + 1, 3], q.legC ?? col),
+    C('leg2', [-bw / 2 - 3, lh + bh - 1 - ah, -1.5], [3, ah, 3], col, { n: 0.2 }), C('leg3', [bw / 2, lh + bh - 1 - ah, -1.5], [3, ah, 3], col, { n: 0.2 }),
+  ];
+  const [hw, hh, hd] = q.head, hy = lh + bh - 1;
+  cubes.push(C('head', [-hw / 2, hy, -hd / 2], [hw, hh, hd], col, { face: q.face, frontC: q.faceC, n: 0.16 }));
+  if (q.extra) for (const e of q.extra(hy, hd / 2)) cubes.push(e);
+  return { cubes, pivots: { head: [0, hy, 0], leg2: [-bw / 2 - 1.5, hy, 0], leg3: [bw / 2 + 1.5, hy, 0] }, legH: lh, scale: q.scale };
+}
+const quills = (n, w, len, top, rnd = (i) => ((i * 7919) % 13) / 13) => {
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(C('body', [-w / 2 + rnd(i) * w, top - 1, -len / 2 + (i / n) * len], [0.7, 3 + rnd(i + 3) * 5, 0.7], i % 3 ? 0x2a2420 : 0xf2ece0, { tip: 0xf2ece0, tipN: 1, n: 0.05 }));
+  return out;
+};
+Object.assign(MODELS, {
+  // ----- the Maya lands -----
+  howlerMonkey: () => quad({ body: [6, 6, 10], legH: 7, legW: 2, frontLegH: 8, col: 0x2a1e18, n: 0.14, head: [6, 6, 5], headY: 13, faceC: 0x3a2e28,
+    face: { ey: 2, ex: 1, eye: 0x6a4010, nose: 0x1a1410, nw: 2, ny: 4 }, extra: (hy, hz) => [C('head', [-2, hy - 2, hz + 1], [4, 3, 3], 0x2a1e18, { n: 0.2 })],
+    tail: [1, 1, 12, 0x2a1e18], tailY: 14, scale: 1.1 }),
+  spiderMonkey: () => quad({ body: [5, 6, 9], legH: 9, legW: 2, frontLegH: 11, col: 0x5a4030, back: 0x2a1e18, n: 0.12, head: [5, 5, 4], headY: 16, faceC: 0xd8b898,
+    face: { ey: 2, ex: 1, eye: 0x2a1a10, nose: 0x8a6a58, nw: 2, ny: 4 }, ears: [1, 1, 1, 0x5a4030, 'side'], tail: [1, 1, 17, 0x3a2a20], tailY: 15, scale: 1.1 }),
+  ocelot: () => cat({ w: 6, h: 6, len: 14, legH: 7, legW: 2, col: 0xd8b070, mark: 'rosettes', c2: 0x1e1812, c3: 0xb8823a, hw: 5, hh: 5, hd: 4, tailLen: 8, tailTip: 0x1e1812, legMark: true }),
+  puma: () => cat({ w: 8, h: 8, len: 20, legH: 10, legW: 3, col: 0xb88a58, belly: 0xe8dcc8, hw: 6, hh: 6, hd: 5, tailLen: 15, tailTip: 0x2a1e14, tipN: 3, muzzle: 0xece4d8, eye: 0xc89a30 }),
+  peccary: () => quad({ body: [8, 8, 13], legH: 5, legW: 2, col: 0x4a4440, back: 0x2a2624, n: 0.18,
+    extra: (hy, hz, hw, hh, hd, top, by) => [C('body', [-4.5, by + 2, 3.5], [9, 6.5, 1.5], 0xd8d0c0), C('body', [-0.5, top, -5], [1, 2, 10], 0x1a1816)],
+    head: [7, 7, 6], headY: 5, face: { ey: 2, ex: 2, eye: 0x1a1a1a }, snout: [4, 3, 2, 0x3a3430], snoutY: 0, snoutFace: { nostrils: 0x1a1210, ny: 1 },
+    ears: [2, 2, 1, 0x3a3430], tail: [1, 2, 1], tailY: 11 }),
+  tamandua: () => quad({ body: [6, 6, 12], legH: 4, legW: 2, col: 0xe2c890, legC: 0x1e1a16, n: 0.1,
+    extra: (hy, hz, hw, hh, hd, top, by) => [C('body', [-3.3, by + 0.5, -3], [6.6, 5.8, 7], 0x1e1a16)],
+    head: [3, 3, 4], headY: 6, face: { ey: 1, ex: 0.5, eye: 0x1a1a1a }, snout: [2, 2, 5, 0xd8c090], snoutY: 0, snoutFace: { nose: 0x1a1a1a, ny: 0, nw: 2 },
+    ears: [1, 1, 1, 0xe2c890], tail: [2, 2, 10, 0xd8c090], tailY: 8, tailTip: 0x3a3028 }),
+  opossum: () => quad({ body: [5, 5, 9], legH: 3, legW: 2, col: 0x9a9690, back: 0x5a5650, n: 0.2, legC: 0x2a2a2a,
+    head: [4, 4, 4], headY: 4, headC: 0xf2eee6, face: { ey: 2, ex: 1, eye: 0x101010 }, snout: [2, 2, 3, 0xf2e6e0], snoutY: 0, snoutFace: { nose: 0xe89a9a, ny: 0, nw: 2 },
+    ears: [1, 2, 1, 0x2a2a2a], tail: [1, 1, 9, 0xe8c8c0], tailY: 6 }),
+  skunk: () => quad({ body: [4, 4, 8], legH: 2, legW: 2, col: 0x1a1a1a, mark: 'stripes', c2: 0xf2f0ea, n: 0.06,
+    extra: (hy, hz, hw, hh) => [C('head', [-0.5, hy + hh - 2, hz + 4], [1, 1, 0.3], 0xf2f0ea)],
+    head: [4, 4, 4], headY: 3, face: { ey: 1, ex: 1, eye: 0x101010 }, snout: [2, 2, 2, 0x1a1a1a], snoutY: 0, snoutFace: { nose: 0x3a3a3a, ny: 0, nw: 1 },
+    ears: [1, 1, 1, 0x1a1a1a], tail: [4, 4, 6, 0x1a1a1a], tailY: 6, tailTip: 0xf2f0ea, tipN: 2 }),
+  agouti: () => quad({ body: [5, 6, 9], legH: 5, frontLegH: 4, legW: 2, col: 0xb07a3a, back: 0x7a5228, belly: 0xd8b078, n: 0.14,
+    head: [4, 4, 5], headY: 6, face: { ey: 1, ex: 1, eye: 0x101010, nose: 0x3a2418, nw: 2, ny: 3 }, ears: [1, 1, 1, 0x7a5228] }),
+  boa: () => snake({ len: 32, w: 3, col: 0x9a8a62, c2: 0x5a3a22, belly: 0xe8dcb8, mark: 'patches', head: [3, 2, 4], headC: 0x8a7a52, scale: 1 }),
+  rattlesnake: () => snake({ len: 20, w: 2.5, col: 0xb8a070, c2: 0x5a4a30, belly: 0xe8dcb8, mark: 'band', head: [4, 2, 3], tip: 0xe0d0a8, tipN: 3 }),
+  quetzal: () => bird({ body: [3, 5, 4], legH: 1, col: 0x1aa87a, belly: 0xd82a2a, legC: 0x3a3a3a, head: [3, 3, 3], headLow: -1, eyeY: 1, beak: [1, 1, 1, 0xe8c030],
+    crest: [2, 0x1aa87a], wing: [1, 4, 4], wingC: 0x1a9a6a, wingTip: 0x1a5a4a, tail: [1, 1, 16, 0x22b884], tailDrop: 3, scale: 1 }),
+  harpyEagle: () => bird({ body: [7, 9, 7], legH: 3, legW: 2, col: 0x5a5a5a, belly: 0xf2f0ea, legC: 0xe8c838, head: [5, 5, 5], headC: 0x9a9a9a, crest: [3, 0x2a2a2a], eyeY: 2,
+    beak: [2, 2, 2, 0x2a2a2a], wing: [1, 7, 7], wingC: 0x3a3a3a, tail: [4, 1, 6, 0x4a4a4a], tailDrop: 6 }),
+  turkey: () => bird({ body: [7, 7, 10], legH: 6, col: 0x2a6a7a, back: 0x3a8a8a, legC: 0xd86a8a, neck: [2, 4, 2], neckC: 0x3a6ad8, head: [3, 3, 3], headC: 0x3a6ad8, wattle: 0xe87a2a,
+    beak: [1, 1, 2, 0xe8c880], wing: [1, 5, 8], wingC: 0x2a5a6a, wingTip: 0xc87a2a, tail: [6, 4, 4, 0x3a6a8a], tailMark: 'spots', tailC2: 0x2a6ad8, tailDrop: -2 }),
+  kingVulture: () => bird({ body: [7, 7, 9], legH: 3, col: 0xf2ece0, legC: 0x8a8a8a, neck: [3, 3, 3], neckC: 0xd87a2a, head: [3, 3, 4], headC: 0xd84a2a, crest: [1, 0xe8c030],
+    beak: [2, 2, 2, 0xe85a2a], beakTip: 0x1a1a1a, wing: [1, 6, 8], wingC: 0xe8e2d4, wingTip: 0x1a1a1a, tail: [5, 2, 3, 0x1a1a1a] }),
+  // ----- Africa, Egypt and the Mediterranean -----
+  giraffe: () => quad({ body: [12, 12, 20], legH: 26, legW: 3, col: 0xecc488, mark: 'patches', c2: 0x8a4a1e, n: 0.05, sock: 0xf2e8d8, sockN: 3,
+    neck: [5, 30, 5], neckFwd: 3, neckC: 0xe0b070, mane: 0x6a3a1a, head: [5, 5, 8], headBack: 0, face: { ey: 2, ex: 1.5, eye: 0x101010, nostrils: 0x6a4a2a, ny: 3 },
+    ears: [2, 1, 1, 0xecc488, 'side'], horns: [[-2, 0, 1, 1, 3, 1]], hornC: 0x5a3a1a, headMark: 'patches', tail: [1, 14, 1], tailHang: true, tailY: 36, tailTip: 0x1a1a1a, tipN: 4 }),
+  zebra: () => quad({ body: [10, 10, 20], legH: 11, legW: 4, col: 0xf2f0ea, mark: 'stripes', c2: 0x1a1a1a, legMark: 'stripes', n: 0.04, neck: [6, 9, 7], neckFwd: 1, mane: 0x1a1a1a,
+    head: [6, 6, 9], headBack: 0, headMark: 'stripes', face: { ey: 1, ex: 2, eye: 0x101010, nostrils: 0x3a3a3a, ny: 4 }, ears: [2, 3, 1, 0xf2f0ea], earZ: 0,
+    extra: (hy, hz, hw, hh, hd) => [C('head', [-3.2, hy - 0.2, hz + hd - 3], [6.4, 3, 3.2], 0x2a2a2a)], tail: [2, 10, 2, 0xf2f0ea], tailHang: true, tailY: 21, tailTip: 0x1a1a1a, tipN: 4 }),
+  baboon: () => quad({ body: [8, 7, 12], legH: 7, frontLegH: 9, legW: 2, col: 0xb8b0a0, n: 0.14, head: [6, 6, 5], headY: 13, faceC: 0xd88a7a,
+    face: { ey: 2, ex: 1, eye: 0x6a4010 }, snout: [3, 3, 4, 0xd88a7a], snoutY: 0, snoutFace: { nostrils: 0x8a4a40, ny: 1 },
+    extra: (hy, hz, hw, hh, hd, top, by) => [C('body', [-5, by + 1, 1], [10, 10, 6], 0xd0c8b8, { n: 0.2 })], tail: [1, 1, 10, 0xb8b0a0], tailY: 15 }),
+  porcupine: () => quad({ body: [7, 6, 10], legH: 3, legW: 2, col: 0x2a2420, n: 0.2, extra: (hy, hz, hw, hh, hd, top) => quills(16, 6, 10, top),
+    head: [4, 4, 4], headY: 3, face: { ey: 1, ex: 1, eye: 0x101010 }, snout: [2, 2, 2, 0x3a3028], snoutY: 0, snoutFace: { nose: 0x1a1a1a, ny: 0, nw: 2 }, tail: [2, 2, 2] }),
+  honeyBadger: () => quad({ body: [6, 5, 11], legH: 3, legW: 2, col: 0x1a1a1a, n: 0.1,
+    extra: (hy, hz, hw, hh, hd, top, by) => [C('body', [-3.2, top - 2, -5.6], [6.4, 2.2, 11.2], 0xd8d4cc, { n: 0.16 }), C('head', [-2.6, hy + hh - 1, hz - 0.1], [5.2, 1.2, 4.2], 0xd8d4cc)],
+    head: [5, 4, 4], headY: 4, face: { ey: 1, ex: 1, eye: 0x101010 }, snout: [3, 2, 2, 0x1a1a1a], snoutY: 0, snoutFace: { nose: 0x3a3a3a, ny: 0, nw: 2 },
+    ears: [1, 1, 1, 0x1a1a1a, 'side'], tail: [2, 2, 3, 0x1a1a1a], tailY: 7 }),
+  onager: () => quad({ body: [9, 9, 19], legH: 11, legW: 3, col: 0xc8a478, belly: 0xf2ece0, n: 0.08, sock: 0xe8dcc8, sockN: 3, neck: [5, 8, 6], neckFwd: 1, mane: 0x4a3a2a,
+    head: [5, 6, 9], face: { ey: 1, ex: 1.5, eye: 0x101010, nostrils: 0x3a2a1a, ny: 4 }, ears: [2, 4, 1, 0xc8a478], earZ: 0,
+    extra: (hy, hz, hw, hh, hd, top) => [C('head', [-2.7, hy - 0.2, hz + hd - 3], [5.4, 3, 3.2], 0xf2ece0), C('body', [-0.7, top - 0.4, -9], [1.4, 0.8, 18], 0x5a4030)],
+    tail: [1, 8, 1, 0xc8a478], tailHang: true, tailY: 19, tailTip: 0x3a2a1a, tipN: 3 }),
+  oryx: () => quad({ body: [9, 9, 16], legH: 12, legW: 3, col: 0xf2f0ea, n: 0.05, sock: 0x4a3a2a, sockN: 6, neck: [4, 6, 4], neckFwd: 1, head: [5, 5, 8],
+    face: { ey: 2, ex: 1.5, eye: 0x101010, nose: 0x2a2a2a, nw: 2, ny: 4 }, ears: [2, 1, 1, 0xf2f0ea, 'side'],
+    extra: (hy, hz, hw, hh, hd) => [C('head', [-2.6, hy + 1, hz + hd - 0.5], [5.2, 1.5, 0.7], 0x3a3a3a), C('head', [-2.6, hy + 1.5, hz + 3], [5.2, 1, 3], 0x3a3a3a)],
+    horns: [[-1.5, 0, -1, 1, 10, 1]], hornC: 0x2a2a2a, tail: [1, 6, 1, 0x3a3a3a], tailHang: true, tailY: 20 }),
+  caracal: () => cat({ w: 6, h: 6, len: 14, legH: 9, legW: 2, col: 0xc89a62, belly: 0xf2e8d8, hw: 5, hh: 5, hd: 4, earH: 4, earC: 0x2a1e18, earTip: 0x1a1a1a, tailLen: 6, tailTip: 0x2a1e18,
+    extra: (hy, hz) => [C('head', [-2.5, hy + 9, hz + 1], [1, 2, 1], 0x1a1a1a), C('head', [1.5, hy + 9, hz + 1], [1, 2, 1], 0x1a1a1a)] }),
+  hedgehog: () => quad({ body: [5, 4, 6], legH: 1, legW: 1, col: 0x7a6a52, mark: 'spots', c2: 0xe8e0d0, n: 0.28, belly: 0xc8b8a0,
+    head: [3, 3, 3], headY: 1, headC: 0xc8b8a0, face: { ey: 1, ex: 0.5, eye: 0x101010 }, snout: [2, 1, 2, 0xc8b8a0], snoutY: 0, snoutFace: { nose: 0x1a1a1a, ny: 0, nw: 1 } }),
+  hare: () => quad({ body: [5, 6, 9], legH: 5, frontLegH: 4, legW: 2, col: 0xb08a5a, belly: 0xf2ece0, back: 0x8a6a42, n: 0.14, head: [4, 4, 5], headY: 8,
+    face: { ey: 1, ex: 1, eye: 0xb8862a }, ears: [1, 6, 1, 0xb08a5a], earTip: 0x1a1a1a, tail: [2, 2, 1, 0xf2f0ea], tailY: 9 }),
+  beaver: () => quad({ body: [7, 6, 12], legH: 2, legW: 2, col: 0x6a4428, n: 0.12, head: [5, 5, 5], headY: 3, face: { ey: 2, ex: 1.5, eye: 0x101010 },
+    snout: [3, 2, 1, 0x4a3020], snoutY: 0, extra: (hy, hz, hw, hh, hd) => [C('head', [-1, hy - 0.5, hz + hd + 0.2], [2, 1.5, 0.5], 0xe8902a)],
+    ears: [1, 1, 1, 0x4a3020, 'side'], tail: [5, 1, 7, 0x2a2a2a], tailY: 3 }),
+  bison: () => quad({ body: [14, 13, 22], legH: 11, legW: 5, col: 0x5a3a22, n: 0.16, hump: [12, 5, 9], humpZ: 5,
+    extra: (hy, hz, hw, hh, hd, top, by) => [C('body', [-7.5, by - 1, 4], [15, 15, 7], 0x3a2414, { n: 0.22 }), C('head', [-2, hy - 3, hz + 3], [4, 3, 3], 0x2a1a10)],
+    head: [9, 8, 6], headY: 14, face: { ey: 2, ex: 2.5, eye: 0x101010 }, snout: [6, 3, 1, 0x2a1a10], snoutY: 0, ears: [1, 2, 2, 0x3a2414, 'side'],
+    horns: [[0, -1, 2, 2, 2, 2], [1, 0, 2, 1, 3, 1]], hornC: 0x2a2a2a, tail: [2, 10, 1], tailHang: true, tailY: 22, tailTip: 0x1a1a1a, scale: 1.1 }),
+  vulture: () => bird({ body: [6, 7, 8], legH: 3, col: 0xf2ece0, legC: 0xe8c8a0, head: [3, 3, 4], headC: 0xf2d040, crest: [2, 0xf2ece0], beak: [1, 1, 3, 0xe8c040], beakTip: 0x2a2a2a,
+    wing: [1, 6, 7], wingTip: 0x1a1a1a, tail: [3, 1, 5, 0xf2ece0], tailDrop: 5 }),
+  eagle: () => bird({ body: [6, 8, 7], legH: 3, legW: 2, col: 0x5a3a20, back: 0x4a2e18, legC: 0xe8c838, head: [4, 4, 4], headC: 0xc89a50, beak: [2, 2, 2, 0x3a3a3a], beakTip: 0xe8c838,
+    wing: [1, 7, 7], wingC: 0x4a2e18, tail: [4, 1, 6, 0x3a2a18], tailDrop: 6 }),
+  owl: () => {
+    const c = 0x8a7458, pale = 0xe8dcc8;
+    const cubes = [
+      C('body', [-2.5, 2, -2], [5, 5, 4], c, { mark: 'spots', c2: pale, belly: pale }),
+      C('leg0', [-1.5, 0, -0.5], [1, 3, 1], 0xd8ccb8), C('leg1', [0.5, 0, -0.5], [1, 3, 1], 0xd8ccb8),
+      C('head', [-2.5, 7, -2], [5, 4, 4], c, { mark: 'spots', c2: pale, face: { ey: 1, ex: 0.5, eye: 0x101010, big: true, whiteC: 0xe8c020 } }),
+      C('head', [-0.5, 7.5, 2], [1, 1, 1], 0xa8a080), C('head', [-2.5, 10, 2], [5, 0.6, 0.3], pale),
+      C('wing0', [-3.5, 3, -1.5], [1, 4, 3.5], 0x7a6448, { tip: 0x5a4a34, tipN: 1 }), C('wing1', [2.5, 3, -1.5], [1, 4, 3.5], 0x7a6448, { tip: 0x5a4a34, tipN: 1 }),
+      C('tail', [-1.5, 2, -3], [3, 2, 1.5], 0x7a6448),
+    ];
+    return { cubes, pivots: { head: [0, 7, 0], tail: [0, 3, -2] }, legH: 2, scale: 1 };
+  },
+  stork: () => bird({ body: [6, 6, 9], legH: 14, col: 0xf2f0ea, legC: 0xd8402a, neck: [2, 8, 2], head: [3, 3, 3], eyeY: 1, beak: [1, 1, 6, 0xd8402a],
+    wing: [1, 5, 7], wingTip: 0x1a1a1a, tail: [4, 2, 2, 0xf2f0ea] }),
+  tortoise: () => {
+    const shell = 0xb89a5a, dark = 0x5a3a1a, skin = 0x9a8a62;
+    const cubes = [
+      C('body', [-5, 2, -6], [10, 6, 12], shell, { mark: 'patches', c2: dark, belly: 0xd8c890, n: 0.06 }),
+      C('body', [-3.5, 8, -4], [7, 2, 8], 0xa88a4a, { mark: 'patches', c2: dark }),
+      C('head', [-1.5, 2.5, 5], [3, 3, 4], skin, { face: { ey: 1, ex: 0.5, eye: 0x101010 } }),
+      C('leg0', [-5.5, 0, -5], [2.5, 3, 2.5], skin), C('leg1', [3, 0, -5], [2.5, 3, 2.5], skin),
+      C('leg2', [-5.5, 0, 2.5], [2.5, 3, 2.5], skin), C('leg3', [3, 0, 2.5], [2.5, 3, 2.5], skin),
+      C('tail', [-0.5, 2, -7.5], [1, 1, 2], skin),
+    ];
+    return { cubes, pivots: { head: [0, 4, 5] , tail: [0, 3, -6] }, legH: 3, scale: 1 };
+  },
+  monitor: () => quad({ body: [6, 4, 14], legH: 2, legW: 2, legInset: -1.5, col: 0x3a3a2a, mark: 'band', c2: 0xc8b040, belly: 0xd8c890, n: 0.12,
+    head: [4, 3, 6], headY: 2, headIn: 0, face: { ey: 0, ex: 1, eye: 0xd8a020 }, extra: (hy, hz, hw, hh, hd) => [C('head', [-0.5, hy + 0.5, hz + hd], [1, 0.4, 2], 0xd84a6a)],
+    tail: [3, 3, 18, 0x3a3a2a], tailY: 4, tailMark: 'band', tailC2: 0xc8b040, scale: 1.2 }),
+  chameleon: () => quad({ body: [3, 5, 6], legH: 3, legW: 1, col: 0x6ac84a, mark: 'band', c2: 0x4a9a3a, belly: 0xd8e88a, n: 0.08,
+    head: [3, 4, 4], headY: 5, headIn: 0, face: { ey: 1, ex: 0.5, eye: 0x2a2a2a, white: false },
+    extra: (hy, hz) => [C('head', [-1, hy + 4, hz], [2, 2, 3], 0x5ab83a), C('head', [-2, hy + 1.5, hz + 2], [1, 1.5, 1.5], 0x8ad86a), C('head', [1, hy + 1.5, hz + 2], [1, 1.5, 1.5], 0x8ad86a)],
+    tail: [1, 1, 6, 0x6ac84a], tailY: 5, tailMark: 'band', tailC2: 0x4a9a3a }),
+  monkSeal: () => {
+    const c = 0x5a5a5a;
+    const cubes = [
+      C('body', [-4.5, 0, -10], [9, 7, 16], c, { belly: 0xd8d4c8, back: 0x3a3a3a, n: 0.08 }),
+      C('body', [-3, 0, -16], [6, 5, 6], c, { belly: 0xd8d4c8 }),
+      C('head', [-3, 1, 5], [6, 6, 6], 0x6a6a6a, { face: { ey: 3, ex: 1, eye: 0x101010, nose: 0x2a2a2a, ny: 5 } }),
+      C('leg0', [-6.5, 0, 1], [2, 1, 4], 0x4a4a4a), C('leg1', [4.5, 0, 1], [2, 1, 4], 0x4a4a4a),
+      C('leg2', [-3, 0, -20], [2, 1, 4], 0x4a4a4a), C('leg3', [1, 0, -20], [2, 1, 4], 0x4a4a4a),
+    ];
+    return { cubes, pivots: { head: [0, 4, 5], leg0: [-5.5, 1, 3], leg1: [5.5, 1, 3], leg2: [-2, 1, -16], leg3: [2, 1, -16] }, legH: 1, scale: 1.1 };
+  },
+  // ----- Asia -----
+  orangutan: () => ape({ body: [10, 11, 7], legH: 7, armH: 18, col: 0xb8541e, head: [7, 7, 6], faceC: 0x5a4a3a, face: { ey: 3, ex: 1.5, eye: 0x1a1a1a, mouth: 0x3a2a20, my: 6 },
+    extra: (hy, hz) => [C('head', [-6, hy + 0.5, hz - 2], [12, 6, 2], 0x6a5a4a)], scale: 1.05 }),
+  slothBear: () => quad({ body: [12, 11, 20], legH: 9, legW: 5, col: 0x1a1614, n: 0.24,
+    extra: (hy, hz, hw, hh, hd, top, by) => [C('body', [-6.5, by + 2, 3], [13, 11, 6], 0x1e1a18, { n: 0.26 }), C('body', [-3, by + 4, 9.1], [6, 3, 1], 0xf2ece0)],
+    head: [7, 7, 6], headY: 14, face: { ey: 2, ex: 1.5, eye: 0x1a1a1a }, snout: [4, 3, 4, 0xc8bcb0], snoutY: 0, snoutFace: { nose: 0x1a1a1a, ny: 0, nw: 2 },
+    ears: [2, 2, 1, 0x1a1614], tail: [2, 2, 1], tailY: 18 }),
+  mongoose: () => quad({ body: [4, 4, 10], legH: 3, legW: 1, col: 0x8a7a62, mark: 'spots', c2: 0x5a4e3e, n: 0.2, head: [4, 3, 4], headY: 4, face: { ey: 1, ex: 1, eye: 0xc8702a },
+    snout: [2, 2, 2, 0x7a6a52], snoutY: 0, snoutFace: { nose: 0x2a2a2a, ny: 0, nw: 1 }, ears: [1, 1, 1, 0x8a7a62, 'side'], tail: [2, 2, 9, 0x8a7a62], tailY: 5, tailTip: 0x3a3028 }),
+  blackbuck: () => quad({ body: [7, 8, 14], legH: 13, legW: 2, col: 0x2a2420, back: 0x1a1614, belly: 0xf2f0ea, n: 0.06, neck: [3, 6, 3], neckFwd: 1, head: [4, 4, 7],
+    face: { ey: 1, ex: 1, eye: 0x101010, nose: 0x1a1a1a, ny: 3 }, extra: (hy, hz) => [C('head', [-2.2, hy + 2, hz + 4.5], [4.4, 1, 1], 0xf2f0ea), C('head', [-2.2, hy - 0.2, hz + 4], [4.4, 1.4, 3.4], 0xf2f0ea)],
+    horns: [[-1.5, 0, 0, 1, 4, 1], [-1, 3, -1, 1, 3, 1], [-1.5, 5, -2, 1, 3, 1], [-1, 7, -2, 1, 2, 1]], hornC: 0x2a2a2a, ears: [2, 2, 1, 0x2a2420, 'side'], tail: [1, 3, 1, 0xf2f0ea], tailHang: true, tailY: 20 }),
+  takin: () => quad({ body: [13, 12, 20], legH: 10, legW: 5, col: 0xe8b850, back: 0xd8a040, n: 0.14, hump: [10, 3, 8], humpZ: 5, legC: 0x6a5a40,
+    head: [9, 9, 8], headY: 14, face: { ey: 2, ex: 2.5, eye: 0x101010 }, snout: [7, 5, 2, 0x2a1e14], snoutY: -1, snoutFace: { nostrils: 0x0a0806, ny: 2 },
+    horns: [[0, 0, 2, 3, 2, 2], [2, -2, 0, 2, 3, 2], [3, -3, -2, 2, 2, 2]], hornC: 0x2a2a2a, ears: [2, 2, 1, 0xd8a040, 'side'], tail: [2, 3, 1], tailHang: true, tailY: 21 }),
+  saiga: () => quad({ body: [8, 8, 14], legH: 10, legW: 2, col: 0xd8b888, belly: 0xf2ece0, n: 0.1, head: [5, 5, 7], headY: 15, face: { ey: 2, ex: 1.5, eye: 0x101010 },
+    snout: [5, 4, 3, 0xc8a878], snoutY: -2, snoutFace: { nostrils: 0x5a4a3a, ny: 3 }, horns: [[-1.5, 0, 1, 1, 5, 1]], hornC: 0xe8dcb8, ears: [2, 2, 1, 0xd8b888], tail: [1, 2, 1], tailHang: true, tailY: 17 }),
+  marmot: () => quad({ body: [6, 6, 10], legH: 2, legW: 2, col: 0x9a7a52, back: 0x6a5236, belly: 0xc8a878, n: 0.16, head: [5, 4, 4], headY: 5, face: { ey: 1, ex: 1.5, eye: 0x101010 },
+    snout: [3, 2, 1, 0x6a5236], snoutY: 0, snoutFace: { nose: 0x1a1a1a, ny: 0, nw: 1 }, ears: [1, 1, 1, 0x6a5236], tail: [2, 2, 5, 0x5a4228], tailY: 4 }),
+  slowLoris: () => quad({ body: [4, 4, 6], legH: 3, legW: 1, col: 0xc8a070, back: 0x8a5a3a, n: 0.14, head: [4, 4, 3], headY: 4,
+    face: { ey: 1, ex: 0.5, eye: 0x6a3a10, big: true, patch: 0x5a3a20 }, snout: [2, 1, 1, 0xe8dcc8], snoutY: 0, snoutFace: { nose: 0x3a2a20, ny: 0, nw: 1 }, ears: [1, 1, 1, 0x8a5a3a] }),
+  komodo: () => quad({ body: [9, 6, 18], legH: 4, legW: 3, legInset: -2, col: 0x6a5a48, belly: 0x8a7a62, n: 0.18, head: [6, 4, 8], headY: 3, headIn: 0,
+    face: { ey: 1, ex: 1.5, eye: 0xd8a020, mouth: 0x3a2a20, my: 3 }, extra: (hy, hz, hw, hh, hd) => [C('head', [-0.5, hy + 0.5, hz + hd], [1, 0.4, 3], 0xe8c040)],
+    tail: [5, 4, 18, 0x6a5a48], tailY: 5, scale: 1.2 }),
+  muntjac: () => quad({ body: [6, 6, 12], legH: 8, legW: 2, col: 0xb8642e, belly: 0xe8d8c0, n: 0.08, neck: [3, 4, 3], neckFwd: 1, head: [4, 4, 6],
+    face: { ey: 1, ex: 1, eye: 0x101010, nose: 0x1a1a1a, ny: 3 }, horns: [[-1, 0, 0, 1, 2, 1], [-1, 2, 1, 1, 1, 1]], hornC: 0xd8c8a0,
+    extra: (hy, hz) => [C('head', [-1.5, hy - 1.2, hz + 5], [0.6, 1.5, 0.6], 0xf2ece0), C('head', [0.9, hy - 1.2, hz + 5], [0.6, 1.5, 0.6], 0xf2ece0)],
+    ears: [2, 2, 1, 0xb8642e, 'side'], tail: [2, 2, 1, 0xb8642e], tailHang: true, tailY: 13, tailTip: 0xf2f0ea, tipN: 1 }),
+  fruitBat: () => {
+    const fur = 0x3a2a20, wing = 0x2a1e18;
+    const cubes = [
+      C('body', [-1.5, 2, -1.5], [3, 5, 3], fur, { n: 0.14 }),
+      C('head', [-1.5, 7, -1.5], [3, 3, 3], 0xa86a30, { face: { ey: 1, ex: 0.5, eye: 0x101010 } }),
+      C('head', [-0.5, 7.2, 1.5], [1, 1, 1.5], 0x2a1a14), C('head', [-1.5, 10, -0.5], [1, 2, 1], fur), C('head', [0.5, 10, -0.5], [1, 2, 1], fur),
+      C('wing0', [-12, 3, -1], [10.5, 5, 1], wing, { tip: 0x1a120e, tipN: 2 }), C('wing1', [1.5, 3, -1], [10.5, 5, 1], wing, { tip: 0x1a120e, tipN: 2 }),
+      C('leg0', [-1.2, 0, -0.5], [1, 2.5, 1], fur), C('leg1', [0.2, 0, -0.5], [1, 2.5, 1], fur),
+    ];
+    return { cubes, pivots: { head: [0, 7, 0] }, legH: 2, scale: 1 };
+  },
+  cloudedLeopard: () => cat({ w: 7, h: 7, len: 16, legH: 7, legW: 3, col: 0xb8a890, mark: 'rosettes', c2: 0x3a3a36, c3: 0x8a7a68, hw: 5, hh: 5, hd: 5, eye: 0xc8a040, tailW: 2, tailLen: 16, tailTip: 0x2a2a28,
+    extra: (hy, hz) => [C('head', [-1.5, hy - 1.2, hz + 5], [0.5, 1.6, 0.5], 0xf2ece0), C('head', [1, hy - 1.2, hz + 5], [0.5, 1.6, 0.5], 0xf2ece0)] }),
+});
+
+// ---------- males and females (test 41) ----------
+// In many kinds the two look quite different: only a stag has antlers, only a lion a mane, a peahen is brown. A herd
+// has a male or two and mostly females (game.js picks); the sort is kept in the save like any other (`vr`).
+const sexes = (kind, maleName, femaleName, female, fact) => ({ male: { name: maleName, w: 1, sex: 'm', model: MODELS[kind] }, female: { name: femaleName, w: 1, sex: 'f', model: female, fact } });
+Object.assign(VARIANTS, {
+  lion: sexes('lion', 'lion', 'lioness', () => cat({ w: 9, h: 9, len: 20, legH: 10, legW: 4, col: 0xd0a060, hw: 7, hh: 7, hd: 6, eye: 0xb88a20, tailLen: 13, tailTip: 0x5a3a1a, tipN: 3 }),
+    'Lionesses do most of the hunting, working together as a team. Only the male lion has a mane.'),
+  deer: sexes('deer', 'stag', 'hind', () => quad({ body: [8, 8, 15], legH: 12, legW: 3, col: 0xa8703e, belly: 0xe8d8bc, n: 0.08, neck: [4, 7, 4], neckFwd: 1,
+    head: [5, 5, 7], face: { ey: 1, ex: 1.5, eye: 0x101010, nose: 0x1a1a1a, nw: 2, ny: 3 }, ears: [3, 2, 1, 0xa8703e, 'side'], tail: [2, 3, 1, 0xf4f0e8], tailHang: true, tailY: 20 }),
+    'Only stags grow antlers, and they lose them every spring and grow a new, bigger set. A female deer is a hind.'),
+  peacock: sexes('peacock', 'peacock', 'peahen', () => bird({ body: [6, 6, 8], legH: 6, col: 0x8a7458, belly: 0xe8e0d0, legC: 0x8a8070, neck: [3, 5, 3], neckC: 0x3a7a5a, head: [3, 3, 4], eyeY: 1,
+    beak: [1, 1, 2, 0x8a8070], crest: [2, 0x8a7458], wing: [1, 5, 6], wingC: 0x7a6448, tail: [4, 2, 4, 0x6a5440], tailDrop: 0, scale: 1 }),
+    'The peahen is brown, so she is hard to see on her nest. All the bright colours are the peacock\'s, to show off to her.'),
+  junglefowl: sexes('junglefowl', 'junglefowl rooster', 'junglefowl hen', () => bird({ body: [5, 5, 7], legH: 4, col: 0x8a6a42, back: 0x6a5232, belly: 0xa88a62, legC: 0x6a6a5a, feet: true,
+    head: [3, 4, 3], headC: 0x9a7a4a, headLow: 1, eyeY: 1, beak: [2, 1, 2, 0xc8b070], beakY: 2, crest: [1, 0xc8402a], wing: [1, 4, 5], wingC: 0x7a5a3a, tail: [2, 3, 3, 0x5a4228], tailDrop: -2, scale: 0.9 }),
+    'The hen is brown and speckled, to hide on her nest on the forest floor. Only the rooster is red and gold.'),
+  duck: sexes('duck', 'mallard drake', 'mallard duck', () => bird({ body: [6, 5, 9], legH: 3, col: 0x9a7a52, belly: 0xb89a72, legC: 0xe8a838, feet: true, head: [4, 4, 4], headC: 0x8a6a42, headLow: -2, eyeY: 1,
+    beak: [3, 1, 3, 0xd8902a], beakY: 1, wing: [1, 3, 6], wingC: 0x7a5a3a, wingTip: 0x3a5ab8, tail: [3, 2, 2, 0x6a5232], tailDrop: -1 }),
+    'The drake has the green head; the female mallard is mottled brown, and she is the one that quacks loudly.'),
+  mouflon: sexes('mouflon', 'mouflon ram', 'mouflon ewe', () => quad({ body: [8, 8, 13], legH: 10, legW: 3, col: 0x9a6a40, belly: 0xece0cc, n: 0.1, sock: 0xece0cc, sockN: 3,
+    head: [5, 5, 7], headY: 15, face: { ey: 2, ex: 1, eye: 0x6a4a20, nose: 0xd8c8b0, nw: 3, ny: 4 }, ears: [2, 1, 2, 0x9a6a40, 'side'], horns: [[-1, 0, 1, 1, 2, 1]], hornC: 0xb8a888, tail: [2, 2, 2], tailY: 16 }),
+    'Mouflon ewes have only little horns, or none. The rams\' great curls take years to grow.'),
+  aurochs: sexes('aurochs', 'aurochs bull', 'aurochs cow', () => quad({ body: [13, 11, 20], legH: 13, legW: 4, col: 0x8a4a22, back: 0x6a3a1a, n: 0.08,
+    head: [7, 7, 7], headY: 17, face: { ey: 2, ex: 2, eye: 0x101010 }, snout: [5, 3, 1, 0xd8ccb8], snoutY: 0, ears: [1, 2, 2, 0x8a4a22, 'side'],
+    horns: [[0, -1, 2, 2, 2, 2], [1, 0, 3, 1, 3, 1]], hornC: 0xe8dcc0, tail: [2, 11, 1], tailHang: true, tailY: 22, tailTip: 0x2a1a10, scale: 1.05 }),
+    'Aurochs bulls were black with a pale stripe down the back; the cows were smaller and reddish brown, like many cattle today.'),
+  ibex: sexes('ibex', 'ibex billy', 'ibex nanny', () => quad({ body: [8, 8, 13], legH: 10, legW: 3, col: 0xa89070, belly: 0xe2d4bc, n: 0.1, sock: 0x3a2e22, sockN: 2,
+    head: [5, 5, 7], headY: 16, face: { ey: 2, ex: 1, eye: 0x6a4a20 }, ears: [2, 1, 2, 0xa89070, 'side'], horns: [[-2, 0, 0, 1, 3, 1], [-2, 2, -1, 1, 1, 1]], hornC: 0x6a5a48, tail: [2, 2, 2], tailY: 16 }),
+    'Female ibex have short horns. The males\' horns can grow longer than your arm, and they fight with them on the cliffs.'),
+  bezoar: sexes('bezoar', 'wild billy goat', 'wild nanny goat', () => quad({ body: [8, 8, 13], legH: 10, legW: 3, col: 0xb8a07a, belly: 0xece0c8, n: 0.1, sock: 0x5a4a38, sockN: 2,
+    head: [5, 5, 7], headY: 16, face: { ey: 2, ex: 1, eye: 0x6a4a20 }, ears: [3, 1, 2, 0xb8a07a, 'side'], horns: [[-2, 0, 1, 1, 3, 1], [-2, 2, -1, 1, 1, 2]], hornC: 0x5a5044, tail: [2, 3, 2, 0x5a4a38], tailY: 16 })),
+  blackbuck: sexes('blackbuck', 'blackbuck', 'blackbuck doe', () => quad({ body: [7, 7, 13], legH: 12, legW: 2, col: 0xc8a070, back: 0xb88a58, belly: 0xf2f0ea, n: 0.06, neck: [3, 5, 3], neckFwd: 1, head: [4, 4, 6],
+    face: { ey: 1, ex: 1, eye: 0x101010, nose: 0x1a1a1a, ny: 3 }, extra: (hy, hz) => [C('head', [-2.2, hy + 2, hz + 4], [4.4, 1, 1], 0xf2f0ea)], ears: [2, 2, 1, 0xc8a070, 'side'], tail: [1, 3, 1, 0xf2f0ea], tailHang: true, tailY: 18 }),
+    'Blackbuck does are tan and have no horns. A buck turns black as he grows up.'),
+  saiga: sexes('saiga', 'saiga', 'saiga doe', () => quad({ body: [8, 7, 13], legH: 10, legW: 2, col: 0xd8b888, belly: 0xf2ece0, n: 0.1, head: [5, 5, 6], headY: 14, face: { ey: 2, ex: 1.5, eye: 0x101010 },
+    snout: [5, 3, 3, 0xc8a878], snoutY: -1, snoutFace: { nostrils: 0x5a4a3a, ny: 2 }, ears: [2, 2, 1, 0xd8b888], tail: [1, 2, 1], tailHang: true, tailY: 16 }),
+    'Only male saigas have horns. A female saiga gives birth to twins on the open steppe, and they can run within a day.'),
+  quetzal: sexes('quetzal', 'quetzal', 'female quetzal', () => bird({ body: [3, 5, 4], legH: 1, col: 0x3a8a6a, belly: 0x8a8a7a, legC: 0x3a3a3a, head: [3, 3, 3], headC: 0x6a6a5a, headLow: -1, eyeY: 1,
+    beak: [1, 1, 1, 0x2a2a2a], wing: [1, 4, 4], wingC: 0x2a7a5a, tail: [1, 1, 5, 0x2a5a4a], tailDrop: 3, scale: 1 }),
+    'Only the male quetzal has the metre-long tail. The female is duller green and grey.'),
+  muntjac: sexes('muntjac', 'muntjac buck', 'muntjac doe', () => quad({ body: [6, 6, 11], legH: 8, legW: 2, col: 0xc0703a, belly: 0xe8d8c0, n: 0.08, neck: [3, 4, 3], neckFwd: 1, head: [4, 4, 6],
+    face: { ey: 1, ex: 1, eye: 0x101010, nose: 0x1a1a1a, ny: 3 }, ears: [2, 2, 1, 0xc0703a, 'side'], tail: [2, 2, 1, 0xc0703a], tailHang: true, tailY: 13, tailTip: 0xf2f0ea, tipN: 1 })),
+});
+export const sexOf = (kind, vr) => VARIANTS[kind]?.[vr]?.sex || null;
+export const SEXED = (kind) => !!VARIANTS[kind]?.male?.sex;
 /// Pick a sort of `kind` for an animal in `land` (or null if the kind has only one sort).
 export function pickVariant(kind, land, rnd = Math.random) {
   const V = VARIANTS[kind];

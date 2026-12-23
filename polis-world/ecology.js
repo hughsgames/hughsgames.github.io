@@ -2,8 +2,9 @@
 // Blocks to the metre (Polis World 2's blocks are a quarter of a metre): every distance below is in metres, times K.
 let K = 1;
 export function setScale(k) { K = k; }
-export const PREDATORS = new Set(['lion','tiger','jaguar','wolf','crocodile','bear','hyena','snowLeopard','leopard','lynx']);
-export const PREY = new Set(['deer','sheep','goat','pig','chicken','boar','llama','gazelle','ibex','mouflon','tapir','coati','armadillo','jackal']);
+export const PREDATORS = new Set(['lion','tiger','jaguar','wolf','crocodile','bear','hyena','snowLeopard','leopard','lynx','ocelot','puma','caracal','cloudedLeopard','komodo']);
+export const PREY = new Set(['deer','sheep','goat','pig','chicken','boar','llama','gazelle','ibex','mouflon','tapir','coati','armadillo','jackal',
+  'agouti','peccary','turkey','opossum','hare','marmot','muntjac','blackbuck','saiga','zebra','onager','oryx','junglefowl','bezoar','guanaco']);
 // A chest-height sight line also stops bites through walls, closed doors and terrain.
 export function clearHuntPath(from, to, solid = () => false) {
   if (![from.x, from.y, from.z, to.x, to.y, to.z].every(Number.isFinite)) return false;
@@ -19,7 +20,7 @@ export function huntingTarget(hunter, animals, player, solid) {
   if (!PREDATORS.has(hunter.kind) || hunter.tame || hunter.ridden || hunter.dead) return null;
   let closest = 18 * K, target = null;
   for (const animal of animals) {
-    if (animal.dead || animal.ridden || animal.tame || animal.protected || animal === hunter || !PREY.has(animal.kind)) continue;
+    if (animal.dead || animal.ridden || animal.tame || animal.protected || animal.hidden > 0 || animal === hunter || !PREY.has(animal.kind)) continue;
     if (Math.abs(animal.y - hunter.y) > 2 * K) continue;
     const d = Math.hypot(animal.x-hunter.x,animal.z-hunter.z);
     if (d < closest && clearHuntPath(hunter, animal, solid)) { closest = d; target = animal; }
