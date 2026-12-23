@@ -453,6 +453,18 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   set down in the treetops; now they're put on the soil (`groundSpot`, `soilY`), and four times a second any animal
   standing on leaves or a branch (except `ARBOREAL` ones: monkeys, gibbons, birds) is set down on the ground nearby
   (`unstickFromTree`).
+- Test 40 (22 Dec): **animals climb, and each has an ability of its own** ("special abilities" in `game.js`). Animals step
+  up a block (`climbOf`: 1 block, 2 for climbers in `CLIMB2` and a fleeing deer, gazelle or horse; tame and penned ones
+  stay at 1 so pens hold) with a little hop (`m.hop`); ground is the highest under any corner of the feet
+  (`footGround`, the same corners `roomFor` checks: only the middle used to count, so the front corners stopped them).
+  `ABILITY[kind]` (every species has one): `hit` (return true to turn the blow: shells, armour, the iguana's tail),
+  `struck` (after a blow), `near`/`every`/`when`/`do` (when you're close), `idle` (now and then, within 60 m, wild only).
+  `butt()` makes horned and hoofed animals turn on you when hit (even flee-tempered ones) and knock you back (`knock`),
+  twice at most, instead of biting; `pounce()` is the big cats' leap (`m.leap`); spitters `splat` the screen; the
+  lion's roar and a struck deer scatter everything (`scareAll`); scavengers take dropped meat or fruit (`scavenge`).
+  Sea: a squid squirts ink (`puff`, a dark splat close up) and jets off; a pufferfish puffs up and its spines hurt;
+  reef fish hide in coral; sardines whirl into a ball; sailfish leap; turtles surface to breathe; jellyfish glow at
+  night (`seaAbility`, `updateSwimmers`). A hunting cheetah runs 1.7× for 6 s (`m.sprintT`).
 
 ## The other two versions
 

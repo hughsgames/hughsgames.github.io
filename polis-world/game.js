@@ -31,7 +31,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '21 Dec 2026 · Polis World 2 (test 39)';
+const BUILD = '22 Dec 2026 · Polis World 2 (test 40)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
@@ -1735,6 +1735,13 @@ function roomFor(x, z, y, r, h) {
   }
   return true;
 }
+/// The highest ground under any part of an animal's feet (no higher than `cap`). Only the middle used to count, so an
+/// animal walking up to a step had its front corners inside the step before its middle reached it, and stopped there.
+function footGround(x, z, r, cap) {
+  let g = -Infinity; const k = r;   // (the same corners roomFor checks)
+  for (const [ox, oz] of [[0, 0], [k, k], [-k, k], [k, -k], [-k, -k]]) g = Math.max(g, world.groundY(Math.floor(x + ox), Math.floor(z + oz), cap));
+  return g;
+}
 /// How wide an animal is, as a radius, and how many blocks tall.
 // (Polis World 2: sizes in metres, times U blocks to the metre)
 const mobR = (sp) => Math.max(0.28, Math.min(0.9, Math.max(sp.size ? sp.size[0] : 0.6, sp.size ? sp.size[2] : 0.6) * 0.42)) * U;
@@ -2132,7 +2139,7 @@ function updateMobs(dt) {
       m.angry -= dt; m.biteT = Math.max(0, (m.biteT || 0) - dt);
       m.tx = P.x; m.tz = P.z; m.wait = 0;
       const reach = (sp0.size[2] * 0.5 + 0.7) * U;
-      if (dP < reach && m.biteT <= 0 && Math.abs(P.y - m.y) < 1.8 * U && clearHuntPath(m, P, (x,y,z) => world.solid(x,y,z))) { m.biteT = 1.4; m.bites = (m.bites || 0) + 1; hurt(sp0.bite || 1, m); }
+      if (dP < reach && m.biteT <= 0 && !ABILITY[m.kind]?.butts && Math.abs(P.y - m.y) < 1.8 * U && clearHuntPath(m, P, (x,y,z) => world.solid(x,y,z))) { m.biteT = 1.4; m.bites = (m.bites || 0) + 1; hurt(sp0.bite || 1, m); }
       if (dP > 26 * U || m.bites >= 2 || G.health <= 0) { m.angry = 0; m.flee = 4; }
     } else if (m.flee > 0 && !m.escapeFrom) { m.flee -= dt; const ax = m.x - P.x, az = m.z - P.z, l = Math.hypot(ax, az) || 1; m.tx = m.x + ax / l * 4 * U; m.tz = m.z + az / l * 4 * U; m.wait = 0; }
     // Shy animals notice you: a deer, a gazelle or an ibex bolts when you come close (unless you hold out something it
@@ -2149,7 +2156,7 @@ function updateMobs(dt) {
     let moving = false;
     const dx = m.tx - m.x, dz = m.tz - m.z, dist = Math.hypot(dx, dz);
     if (m.rush > 0) m.rush -= dt;
-    if (!m.hunting) { m.creep = false; m.chaseT = Math.max(0, (m.chaseT || 0) - dt * 2); }
+    if (!m.hunting) { m.creep = false; m.chaseT = Math.max(0, (m.chaseT || 0) - dt * 2); m.sprintT = 0; }
     const fast = !m.calmRun && !m.creep && (m.angry > 0 || m.flee > 0 || m.toSea || m.hunting || m.escapeFrom || m.rush > 0);
     if (m.wait > 0) { m.wait -= dt; m.v = Math.max(0, m.v - dt * 6 * U); }
     else if (dist < 0.25) {
@@ -2178,15 +2185,21 @@ function updateMobs(dt) {
     } else {
       // Speed up and slow down gently, and turn in a curve rather than spinning on the spot.
       const top = (fast ? (sp0.fast ?? sp0.speed * 1.9) * 1.15 : m.creep ? sp0.speed * 0.7 : sp0.speed * (m.calmRun ? 1.9 : 1.25)) * U;
-      const want = Math.min(top, dist * (fast ? 3 : 1.6) + 0.35 * U);
+      if (m.kind === 'cheetah' && m.hunting && !m.creep) { m.sprintT = (m.sprintT || 0) + dt; }   // (a cheetah's sprint: blinding, but only for a few seconds)
+      const topX = m.kind === 'cheetah' && m.hunting && !m.creep && m.sprintT < 6 ? top * 1.7 : top;
+      const want = Math.min(topX, dist * (fast ? 3 : 1.6) + 0.35 * U);
       m.v += Math.max(-dt * 7 * U, Math.min(dt * (fast ? 9 : 2.6) * U, want - m.v));
       const goal = Math.atan2(dx, dz), diff = Math.atan2(Math.sin(goal - m.hd), Math.cos(goal - m.hd)), rate = (fast ? 6 : 2.6) * dt;
       m.hd += Math.max(-rate, Math.min(rate, diff));
       const step = m.v * dt * Math.max(0.12, Math.cos(Math.min(Math.abs(diff), 1.5)));
       const nx = m.x + Math.sin(m.hd) * Math.min(step, dist), nz = m.z + Math.cos(m.hd) * Math.min(step, dist);
-      const g = world.groundY(Math.floor(nx), Math.floor(nz), Math.floor(m.y + 0.55 * U));
+      // (December 22) Animals hop up a step a block high, as the player does; climbers (goats, ibex, snow leopards…) and
+      // a fleeing deer or gazelle can manage two. Before, anything higher than half a block stopped them dead.
+      const up = climbOf(m, sp0);
+      const g = footGround(nx, nz, mobR(sp0), Math.floor(m.y + up + 0.05));
       const wet = world.hasWater(Math.floor(nx), Math.floor(nz)) && g < WL;
-      if ((sp0.swims || !wet) && g <= m.y + 0.55 * U && (g > m.y - 3.5 * U || wet)
+      if (g > m.y + 0.55 * U && g <= m.y + up + 0.05 && !wet) m.hop = { t: 0, dur: 0.28 + (g - m.y) * 0.08 };
+      if ((sp0.swims || !wet) && g <= m.y + up + 0.05 && (g > m.y - 3.5 * U || wet)
           && roomFor(nx, nz, Math.max(g, wet ? WL - 1 : g), mobR(sp0), mobH(sp0))) {
         m.x = nx; m.z = nz; moving = step > 1e-4;
         m.spd = step / Math.max(dt, 1e-3);
@@ -2200,14 +2213,15 @@ function updateMobs(dt) {
       m.g.rotation.y = m.hd;
     }
     if (!moving) m.spd = Math.max(0, m.spd - dt * 8);
-    const g = world.groundY(Math.floor(m.x), Math.floor(m.z), Math.floor(m.y + 0.55 * U));
+    const g = footGround(m.x, m.z, mobR(sp0), Math.floor(m.y + climbOf(m, sp0) + 0.05));
     m.inSea = sp0.swims && world.hasWater(Math.floor(m.x), Math.floor(m.z)) && g < WL;
     const floor = m.inSea ? WL - 0.62 * U + Math.sin(performance.now() / 700 + m.x) * 0.04 * U : g;   // swimmers float with their backs out of the water
-    m.y = m.y < floor ? Math.min(floor, m.y + dt * 6 * U) : Math.max(floor, m.y - dt * 10 * U);
+    m.y = m.y < floor ? Math.min(floor, m.y + dt * (m.hop ? 9 : 6) * U) : Math.max(floor, m.y - dt * 10 * U);
     const lie = habits(m, sp0, dt, moving);
     animateBody(m, sp0, dt, lie, dP);
     lifeTouches(m, sp0, dt);
     doTrick(m, sp0, dt, dP, lie);
+    abilityTick(m, sp0, dt, dP);
     if (m.young) { m.age += dt; const k = Math.min(m.age / 300, 1); m.g.scale.setScalar((0.55 + 0.45 * k) * U); if (k >= 1) m.young = false; }
   }
   for (let i = mobs.length-1; i >= 0; i--) if (mobs[i].dead && !mobs[i].g.parent) mobs.splice(i,1);
@@ -2367,6 +2381,155 @@ const TRICKS = {
   pelican: { pose: 'headDown', dur: 1.5, every: 30, line: 'The pelican scoops with its stretchy pouch. It can hold three times as much as its stomach!' },
   griffon: { pose: 'wingsOut', dur: 2, every: 30, call: [1200, 600, 0.9, 'sawtooth'], line: 'The griffon spreads its great eagle wings and screeches.' },
 };
+// ---------- every animal's special ability (December 22) ----------
+// Tricks (above) are things to watch. These change what happens: armour that turns a blow, a sting or a spit back at
+// you, a charge that knocks you flying, a pack that sticks together, a roar that clears the plain, a pounce, a nose for
+// anything dropped, a panda's appetite for bamboo… Each is explained the first time you see it.
+const abilityOnce = (m, line) => { if (line && Math.hypot(m.x - P.x, m.z - P.z) < 20 && !G.talked.has('ab:' + m.kind)) { G.talked.add('ab:' + m.kind); message(line); } };
+const awayFrom = (m, d = 6) => { const a = Math.atan2(m.x - P.x, m.z - P.z); m.tx = m.x + Math.sin(a) * d * U; m.tz = m.z + Math.cos(a) * d * U; m.wait = 0; };
+function knock(m, power, dmg, why) {
+  const a = Math.atan2(P.x - m.x, P.z - m.z);
+  if (dmg) hurt(dmg, m, why);
+  P.vx = Math.sin(a) * power; P.vz = Math.cos(a) * power; P.vy = Math.max(P.vy || 0, power * 0.45); P.ground = false;
+}
+/// A splash over your eyes: ink, venom, spit or water, fading.
+function splat(color, secs) {
+  let el = $('splat');
+  if (!el) { el = document.createElement('div'); el.id = 'splat'; el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;transition:opacity 0.25s'; document.body.appendChild(el); }
+  el.style.background = `radial-gradient(ellipse at 50% 55%, ${color}00 10%, ${color}cc 55%, ${color}f2 100%)`;
+  el.style.opacity = '1'; clearTimeout(el._t); el._t = setTimeout(() => { el.style.transition = `opacity ${secs}s`; el.style.opacity = '0'; setTimeout(() => (el.style.transition = 'opacity 0.25s'), secs * 1000); }, 300);
+}
+/// A cloud: ink in the sea, dust, a spray of water. Soft balls that swell and fade.
+const puffs = [];
+function puff(x, y, z, color, n = 8, size = 0.5, life = 2.5) {
+  for (let k = 0; k < n; k++) {
+    const mesh = new THREE.Mesh(PUFF_GEO, new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false }));
+    mesh.position.set(x + (Math.random() - 0.5) * size, y + (Math.random() - 0.5) * size, z + (Math.random() - 0.5) * size);
+    mesh.scale.setScalar(size * (0.5 + Math.random() * 0.5));
+    scene.add(mesh); puffs.push({ mesh, t: 0, life: life * (0.7 + Math.random() * 0.6), grow: size * 1.6, v: [(Math.random() - 0.5) * 0.6, (Math.random() - 0.3) * 0.3, (Math.random() - 0.5) * 0.6] });
+  }
+}
+const PUFF_GEO = new THREE.SphereGeometry(0.5, 8, 6);
+function updatePuffs(dt) {
+  for (let i = puffs.length - 1; i >= 0; i--) {
+    const p = puffs[i]; p.t += dt;
+    const k = p.t / p.life;
+    p.mesh.scale.setScalar(p.mesh.scale.x + p.grow * dt / p.life);
+    p.mesh.position.x += p.v[0] * dt; p.mesh.position.y += p.v[1] * dt; p.mesh.position.z += p.v[2] * dt;
+    p.mesh.material.opacity = 0.85 * (1 - k);
+    if (k >= 1) { scene.remove(p.mesh); p.mesh.material.dispose(); puffs.splice(i, 1); }
+  }
+}
+/// Everything else that runs from danger runs from this one too.
+function scareAll(m, r) { for (const o of mobs) if (o !== m && !o.dead && !o.tame && !WILD[o.kind]?.temper?.includes?.('fight') && Math.hypot(o.x - m.x, o.z - m.z) < r * U) { o.escapeFrom = m; o.escapeTime = 4; } }
+const SCAVENGE_MEAT = /^raw(Beef|Pork|Mutton|Chicken|Meat|Fish|Venison)|^cooked/;
+const FRUITS = /apple|berr|banana|mango|fig|date|grape|melon|pineapple|acai|cacao|orange|lemon|peach|plum|cherry/i;
+/// Smelling out something dropped on the ground: a scavenger trots over and eats it.
+function scavenge(m, test, line) {
+  const d = drops.find((q) => test(q.id) && Math.hypot(q.x - m.x, q.z - m.z) < 14 * U);
+  if (!d) return;
+  if (Math.hypot(d.x - m.x, d.z - m.z) > 1.2 * U) { m.tx = d.x; m.tz = d.z; m.wait = 0; return; }
+  scene.remove(d.mesh); drops.splice(drops.indexOf(d), 1); sound.play('eat'); abilityOnce(m, line);
+}
+/// A charge or a kick that lands: you're knocked back and lose hearts. (Only when it's angry with you.)
+const butt = (power, dmg, line) => ({ butts: true, near: 1.7, every: 1.5, when: (m) => m.angry > 0, do: (m) => { knock(m, power, dmg, `the ${mobName(m)}`); m.bites = (m.bites || 0) + 1; abilityOnce(m, line); },
+  struck: (m) => { if (!(m.angry > 0)) { m.angry = 6; m.biteT = 0.8; } } });   // (horns, hooves and claws: these turn on you when you hit them)
+const pounce = (line) => ({ near: 7, every: 6, when: (m) => m.hunting && m.prey === P || m.angry > 0, do: (m) => { const a = Math.atan2(P.x - m.x, P.z - m.z); m.leap = { t: 0, dur: 0.55, fx: m.x, fz: m.z, tx: P.x - Math.sin(a) * 1.2 * U, tz: P.z - Math.cos(a) * 1.2 * U }; abilityOnce(m, line); } });
+const CLIMB2 = new Set(['goat', 'bezoar', 'ibex', 'mouflon', 'snowLeopard', 'redPanda', 'leopard', 'lynx', 'yak']);
+function climbOf(m, sp0) {
+  if (m.ridden) return 1.05 * U;
+  if (isKept(m) || m.tame) return 1.05 * U;   // (kept animals stay inside their fences)
+  if (CLIMB2.has(m.kind) || ((m.kind === 'deer' || m.kind === 'gazelle' || m.kind === 'horse') && (m.flee > 0 || m.escapeFrom))) return 2.05 * U;
+  return 1.05 * U;
+}
+const ABILITY = {
+  // armour that turns a blow
+  turtle: { hit: (m) => { abilityOnce(m, 'Clonk! The sea turtle pulled itself into its shell, and your blow bounced off.'); return true; } },
+  armadillo: { hit: (m) => { if (!m.trick) startTrick(m, true); abilityOnce(m, 'The armadillo rolled into a ball of armour, and your blow just bounced off!'); return true; } },
+  pangolin: { hit: (m) => { if (!m.trick) startTrick(m, true); abilityOnce(m, 'The pangolin curled up tight. Its scales are so hard that a blow bounces right off them.'); return true; } },
+  iguana: { hit: (m) => { if (m.tailGone) return false; m.tailGone = true; if (m.tail) m.tail.visible = false; m.flee = 6; awayFrom(m, 10); abilityOnce(m, 'The iguana let go of its tail and escaped! Its tail will grow back. Many lizards can do this.'); return true; } },
+  // stings and spits
+  scorpion: { struck: (m) => { hurt(1, m, 'a scorpion sting'); splat('#3a7a20', 2.5); abilityOnce(m, 'Ouch! The scorpion stung you back. Its sting is in the tip of its tail.'); } },
+  cobra: { near: 3.6, every: 8, do: (m) => { splat('#b8c050', 3); hurt(1, m, "a cobra's venom"); abilityOnce(m, 'The cobra spat venom at your eyes! Spitting cobras can hit a face two metres away. Keep your distance from a snake with its hood spread.'); } },
+  llama: { near: 4.5, every: 14, when: (m) => m.angry > 0 || m.annoyed > 0, do: (m) => { spit(m); splat('#c8d0a0', 2); abilityOnce(m, 'Splat! The llama spat right in your face.'); } },
+  guanaco: { near: 4.5, every: 14, when: (m) => m.angry > 0 || m.annoyed > 0, do: (m) => { spit(m); splat('#c8d0a0', 2); abilityOnce(m, 'Splat! The guanaco spat right in your face.'); } },
+  camel: { noThirst: true, near: 4, every: 16, when: (m) => m.angry > 0, do: (m) => { spit(m); splat('#c8d0a0', 2); } },
+  wildCamel: { noThirst: true },
+  elephant: { near: 7, every: 30, when: (m) => !m.tame, do: (m) => { spray(m); setTimeout(() => { if (Math.hypot(m.x - P.x, m.z - P.z) < 7) { splat('#6aa0e0', 1.5); abilityOnce(m, 'Splash! The elephant sucked up water in its trunk and sprayed you with it.'); } }, 700); } },
+  // charges, kicks and swipes (once it's angry with you)
+  aurochs: butt(11, 2, 'The aurochs charged and tossed you with its horns! Aurochs were huge wild cattle, as tall as a man at the shoulder.'),
+  rhino: butt(13, 3, 'The rhino charged and sent you flying! A rhino can run as fast as a horse.'),
+  waterBuffalo: butt(10, 2, 'The water buffalo charged you with its great curved horns.'),
+  yak: butt(9, 1, 'The yak butted you with its horns.'),
+  mouflon: butt(8, 1, 'Bonk! The mouflon rammed you with its curled horns.'),
+  bezoar: butt(8, 1, 'Bonk! The wild goat butted you.'),
+  goat: butt(8, 1, 'Bonk! The goat butted you.'),
+  ibex: butt(8, 1, 'Bonk! The ibex butted you with its long horns.'),
+  boar: { ...butt(9, 2, 'The boar charged and slashed with its tusks!'), idle: { every: 50, do: (m) => { dirt(m); if (Math.random() < 0.3) dropItem('mushroom', 1, m.x, m.y + 0.3, m.z, 0.5); } } },
+  ostrich: butt(12, 2, 'The ostrich kicked you! An ostrich kick is strong enough to hurt a lion.'),
+  horse: butt(10, 1, 'The horse kicked out with its back legs!'),
+  bear: { ...butt(8, 3, 'The bear swiped at you with its great clawed paw!'), idle: { every: 40, when: (m) => !!findDrink(m), do: (m) => { if (Math.random() < 0.4) { dropItem('rawFish', 1, m.x, m.y + 0.4, m.z, 0.5); abilityOnce(m, 'The bear scooped a fish out of the water with its paw!'); } } } },
+  hippo: { ...butt(12, 3, 'The hippo charged out of the water at you! Hippos guard their part of the river fiercely.'), idle: { every: 2, when: (m) => P.water && Math.hypot(m.x - P.x, m.z - P.z) < 9 * U, do: (m) => { m.angry = 6; abilityOnce(m, 'Hippos are very protective of their water: get out, quick!'); } } },
+  crocodile: { near: 3.4, every: 9, when: (m) => !m.tame, do: (m) => { const a = Math.atan2(P.x - m.x, P.z - m.z); m.leap = { t: 0, dur: 0.35, fx: m.x, fz: m.z, tx: P.x - Math.sin(a) * 0.9 * U, tz: P.z - Math.cos(a) * 0.9 * U }; setTimeout(() => { if (Math.hypot(m.x - P.x, m.z - P.z) < 2.2) hurt(2, m, 'a crocodile'); }, 350); abilityOnce(m, 'SNAP! The crocodile lunged out of nowhere. Crocodiles lie perfectly still, then strike faster than you can blink.'); } },
+  // the hunters
+  lion: { struck: (m) => scareAll(m, 25), idle: { every: 60, do: (m) => { sound.play('call', [160, 70, 1.6, 'sawtooth']); scareAll(m, 30); abilityOnce(m, 'ROAR! Every animal nearby ran for its life when the lion roared.'); } } },
+  tiger: pounce('The tiger pounced! Tigers leap up to ten metres onto their prey.'),
+  leopard: pounce('The leopard sprang at you from close by!'),
+  snowLeopard: pounce('The snow leopard leapt! It can jump fifteen metres along a mountainside.'),
+  jaguar: pounce('The jaguar pounced! Its bite is stronger than any other cat\'s for its size.'),
+  lynx: pounce('The lynx pounced!'),
+  wolf: { struck: (m) => { for (const o of mobs) if (o !== m && o.kind === 'wolf' && !o.dead && !o.tame && Math.hypot(o.x - m.x, o.z - m.z) < 30) o.angry = 8; abilityOnce(m, 'The whole wolf pack came for you! Wolves defend each other.'); } },
+  hyena: { struck: (m) => { for (const o of mobs) if (o !== m && o.kind === 'hyena' && !o.dead && Math.hypot(o.x - m.x, o.z - m.z) < 30) o.angry = 8; }, idle: { every: 4, do: (m) => scavenge(m, (id) => (MEATS.includes(id) || SCAVENGE_MEAT.test(id)), 'The hyena sniffed out the meat you dropped and gobbled it up! Hyenas eat almost anything, even bones.') } },
+  jackal: { idle: { every: 4, do: (m) => scavenge(m, (id) => (MEATS.includes(id) || SCAVENGE_MEAT.test(id)), 'A jackal ran off with the meat you dropped!') } },
+  fox: { idle: { every: 5, do: (m) => scavenge(m, (id) => (MEATS.includes(id) || SCAVENGE_MEAT.test(id)) || /egg/i.test(id), 'The fox snatched what you dropped and ran!') } },
+  coati: { idle: { every: 5, do: (m) => scavenge(m, (id) => FRUITS.test(id), 'The coati found the fruit you dropped and ate it. Coatis have a wonderful sense of smell.') } },
+  toucan: { idle: { every: 5, do: (m) => scavenge(m, (id) => FRUITS.test(id), 'The toucan swooped down and swallowed your fruit whole!') } },
+  // plant eaters
+  panda: { idle: { every: 20, do: (m) => { for (let r = 1; r <= 3; r++) for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r]]) { const x = Math.floor(m.x) + dx, z = Math.floor(m.z) + dz; for (let y = Math.floor(m.y) + 6; y >= Math.floor(m.y); y--) { const b = world.get(x, y, z); if ((b === 137 || b === B2.bambooSprig) && !G.edits.has(world.idx(x, y, z))) { setBlock(x, y, z, 0); m.hd = Math.atan2(x + 0.5 - m.x, z + 0.5 - m.z); sound.play('eat'); abilityOnce(m, 'Crunch! The panda ate a bamboo cane. A panda eats bamboo for about twelve hours every day.'); return; } } } } } },
+  tapir: { struck: (m) => { if (toWater(m)) abilityOnce(m, 'The tapir ran into the water to hide. Tapirs swim well, and use their snouts like snorkels.'); } },
+  duck: { struck: (m) => { m.flee = 4; abilityOnce(m, 'The duck flapped off, quacking!'); } },
+  peacock: { idle: { every: 3, when: (m) => mobs.some((o) => o.hunting && Math.hypot(o.x - m.x, o.z - m.z) < 25), do: (m) => { sound.play('call', [800, 1200, 0.6, 'sawtooth']); scareAll(m, 25); abilityOnce(m, 'The peacock screamed a warning: a hunter is near! Other animals listen for the peacock\'s alarm.'); m.idleNext = 25; } } },
+  pelican: { idle: { every: 45, when: (m) => !!findDrink(m), do: (m) => { if (Math.random() < 0.3) { dropItem('rawFish', 1, m.x, m.y + 0.5, m.z, 0.5); abilityOnce(m, 'The pelican scooped up a fish in its pouch, and dropped one!'); } } } },
+  monkey: { struck: (m) => { for (const o of mobs) if (o.kind === 'monkey' && !o.dead && Math.hypot(o.x - m.x, o.z - m.z) < 20) { o.flee = 5; } sound.play('call', [1400, 900, 0.3, 'square']); abilityOnce(m, 'The macaques shrieked a warning and the whole troop fled!'); } },
+  deer: { struck: (m) => scareAll(m, 20) },
+  // (and the rest: every animal has something of its own)
+  gazelle: { idle: { every: 0.7, when: (m) => m.flee > 0, do: (m) => { const a = m.hd + (Math.random() < 0.5 ? 0.9 : -0.9); m.tx = m.x + Math.sin(a) * 8 * U; m.tz = m.z + Math.cos(a) * 8 * U; } },   // (zigzagging as it flees)
+    struck: (m) => { scareAll(m, 20); abilityOnce(m, 'The gazelle zigzagged away! A chasing cheetah can\'t turn as sharply as a gazelle.'); } },
+  junglefowl: { struck: (m) => { m.y += 1.4 * U; m.flee = 4; awayFrom(m, 8); abilityOnce(m, 'The junglefowl burst up in a flurry of wings and landed out of reach.'); } },
+  cheetah: { idle: { every: 1, when: (m) => m.hunting && m.sprintT > 0.6 && m.sprintT < 1.8, do: (m) => abilityOnce(m, 'Look at the cheetah go! It runs faster than a car on a town street, but only for a few seconds before it must rest.') } },
+  gibbon: { struck: (m) => { const a = Math.atan2(m.x - P.x, m.z - P.z), tx = m.x + Math.sin(a) * 7 * U, tz = m.z + Math.cos(a) * 7 * U, g = world.groundY(Math.floor(tx), Math.floor(tz));
+    if (Math.abs(g - m.y) < 4 && roomFor(tx, tz, g, 0.3, 2)) { m.leap = { t: 0, dur: 0.8, fx: m.x, fz: m.z, tx, tz }; abilityOnce(m, 'The gibbon swung away in one huge leap! Gibbons fly from branch to branch with their long arms.'); } m.flee = 5; } },
+  redPanda: { struck: (m) => { if (!m.trick) startTrick(m, true); m.flee = 4; abilityOnce(m, 'The red panda reared up and hissed, then scampered off. It leaves a smell behind to say "keep out".'); } },
+  griffon: { struck: (m) => { knock(m, 12, 1, 'a griffon\'s wings'); abilityOnce(m, 'The griffon beat its huge wings and blew you right off your feet!'); } },
+  parrot: { struck: (m) => flockUp(m) },
+  flamingo: { struck: (m) => flockUp(m, 'The whole flock of flamingos took off together, in a cloud of pink!') },
+  ibis: { struck: (m) => flockUp(m) },
+  crane: { struck: (m) => flockUp(m, 'The cranes all took off together, trumpeting.') },
+};
+// The farm animals (still in old saves, and kept tame) do what their wild ancestors do.
+ABILITY.sheep = butt(6, 1, 'Bonk! The ram butted you.'); ABILITY.cow = butt(8, 1, 'The cow kicked out at you!');
+ABILITY.pig = ABILITY.boar; ABILITY.chicken = ABILITY.junglefowl;
+/// A bird that's struck takes the whole flock up with it.
+function flockUp(m, line) { for (const o of mobs) if (o.kind === m.kind && !o.dead && !o.tame && !o.fly && Math.hypot(o.x - m.x, o.z - m.z) < 20 * U) takeOff(o); abilityOnce(m, line); }
+/// Abilities that come on by themselves: when you're near, or now and then.
+function abilityTick(m, sp0, dt, dP) {
+  const A = ABILITY[m.kind];
+  if (m.leap) {   // (a pounce or a lunge, flying through the air)
+    const L = m.leap; L.t += dt; const k = Math.min(1, L.t / L.dur);
+    m.x = L.fx + (L.tx - L.fx) * k; m.z = L.fz + (L.tz - L.fz) * k; m.g.position.set(m.x, m.y + Math.sin(k * Math.PI) * 1.4 * sizeOf(sp0), m.z);
+    if (k >= 1) { m.leap = null; if (Math.hypot(m.x - P.x, m.z - P.z) < 1.8 * U && m.kind !== 'crocodile') hurt(2, m, `the ${mobName(m)}`); }
+  }
+  if (!A || m.dead || m.ridden) return;
+  if (A.noThirst) m.thirst = 0;
+  if (m.annoyed > 0) m.annoyed -= dt;
+  if (A.near && dP < A.near * U && (!A.when || A.when(m, dP))) {
+    if ((m.abilityT = (m.abilityT ?? 0) - dt) <= 0) { m.abilityT = A.every; A.do(m); }
+  } else if (m.abilityT > 0) m.abilityT -= dt;
+  if (A.idle && dP < 60 * U && !m.tame) {
+    m.idleNext = (m.idleNext ?? A.idle.every * Math.random()) - dt;
+    if (m.idleNext <= 0) { m.idleNext = A.idle.every * (0.7 + Math.random() * 0.6); if (!A.idle.when || A.idle.when(m)) A.idle.do(m); }
+  }
+}
 /// A hen lays at most one egg a day, and only a tame one where you'll find it (wild birds hide their nests): before
 /// December 19 every wild junglefowl dropped eggs every morning, and they piled up without end.
 function layEgg(m, chance) {
@@ -2412,8 +2575,9 @@ function spit(m) { const n = 5; for (let i = 0; i < n; i++) setTimeout(() => bur
 function toWater(m) {
   for (let r = 2; r < 14; r += 2) for (let a = 0; a < 6.28; a += 0.8) {
     const x = Math.floor(m.x + Math.sin(a) * r), z = Math.floor(m.z + Math.cos(a) * r);
-    if (world.hasWater(x, z)) { m.tx = x + 0.5; m.tz = z + 0.5; m.wait = 0; return; }
+    if (world.hasWater(x, z)) { m.tx = x + 0.5; m.tz = z + 0.5; m.wait = 0; return true; }
   }
+  return false;
 }
 function steal(m) {
   const s = heldItem(); if (!s) return;
@@ -2542,6 +2706,7 @@ function lifeTouches(m, sp0, dt) {
   else if (m.g.rotation.z) m.g.rotation.z = 0;
   if (STOT.has(m.kind) && (m.flee > 0 || m.escapeFrom) && m.spd > 1) m.g.position.y += Math.abs(Math.sin(t * 7 + m.seed)) * 0.55 * size;
   if (m.creep) m.g.position.y -= 0.14 * size;
+  if (m.hop) { m.hop.t += dt; const k = m.hop.t / m.hop.dur; if (k >= 1) m.hop = null; else { m.g.position.y += Math.sin(k * Math.PI) * 0.35 * size; m.g.rotation.x = -Math.sin(k * Math.PI) * 0.25; } }
 }
 /// A frightened sea turtle walks to the nearest water and swims out.
 function goToSea(m) {
@@ -2664,6 +2829,9 @@ function hearts(m) {
   rise();
 }
 function hitMob(m, dmgIn) {
+  m.annoyed = 20;
+  if (ABILITY[m.kind]?.hit?.(m)) return;   // (armour, a dropped tail…: the blow does nothing)
+  ABILITY[m.kind]?.struck?.(m);            // (a sting back, the whole pack…)
   sound.play('hit');
   const dmg = dmgIn ?? toolDamage(heldTool());
   m.hp -= dmg; P.swing = 0.25;
@@ -2672,7 +2840,7 @@ function hitMob(m, dmgIn) {
   if (temper === 'fight' && m.hp > 0) { if (!(m.angry > 0)) { m.angry = 12; m.bites = 0; m.biteT = 0.6; if (!G.talked.has('wild:' + m.kind)) { G.talked.add('wild:' + m.kind); showCard(`The ${mobName(m)} is fighting back!`, 'Wild animals', SPECIES[m.kind].fact + '\n\nRun, or keep hitting it with a sword or spear. It bites twice at most, then gives up.'); } else message(`The ${mobName(m)} is fighting back! Run, or fight it with a sword.`); } }
   else if (temper === 'fly') takeOff(m);
   else if (temper === 'sea') goToSea(m);
-  else m.flee = 2.5;
+  else if (!(m.angry > 0)) m.flee = 2.5;
   m.g.traverse((o) => { if (o.material) { o.material.emissive?.setRGB(0.8, 0.1, 0.1); setTimeout(() => o.material.emissive?.setRGB(0, 0, 0), 160); } });
   if (m.hp <= 0) mobDies(m);
 }
@@ -2884,7 +3052,11 @@ function updateSwimmers(dt) {
   for (const f of swimmers) {
     const spec = FISH[f.kind];
     f.t += dt;
-    if (f.leader && swimmers.includes(f.leader)) { f.tx = f.leader.x + f.off[0]; f.ty = f.leader.y + f.off[1]; f.tz = f.leader.z + f.off[2]; }
+    if (f.leader && swimmers.includes(f.leader)) {
+      // (December 22) Sardines in danger close up into a whirling ball, so no one fish can be picked out.
+      if (f.kind === 'sardine' && Math.hypot(f.leader.x - P.x, f.leader.z - P.z) < 6) { const a = dt * 3, c = Math.cos(a), sn = Math.sin(a), ox = f.off[0], oz = f.off[2]; f.off[0] = ox * c - oz * sn; f.off[2] = ox * sn + oz * c; }
+      f.tx = f.leader.x + f.off[0]; f.ty = f.leader.y + f.off[1]; f.tz = f.leader.z + f.off[2];
+    }
     else {
       f.wait -= dt;
       if (f.wait <= 0 || Math.hypot(f.tx - f.x, f.ty - f.y, f.tz - f.z) < 0.4) {
@@ -2898,7 +3070,10 @@ function updateSwimmers(dt) {
     // Fish dart away from you.
     const px = f.x - P.x, py = f.y - (P.y + 1), pz = f.z - P.z, pd = Math.hypot(px, py, pz);
     let speed = spec.speed;
-    if (pd < 3.2 && f.kind !== 'jellyfish' && f.kind !== 'turtle') { f.tx = f.x + px / pd * 5; f.ty = f.y + py / pd; f.tz = f.z + pz / pd * 5; speed *= 2.2; f.wait = 1; }
+    if (pd < 3.2 && f.kind !== 'jellyfish' && f.kind !== 'turtle') { f.tx = f.x + px / pd * 5; f.ty = f.y + py / pd; f.tz = f.z + pz / pd * 5; speed *= 2.2; f.wait = 1; seaAbility(f, pd); }
+    if (f.jet > 0) { f.jet -= dt; speed *= 3.5; }
+    if (f.kind === 'turtle' && (f.breathT = (f.breathT ?? 30 + Math.random() * 40) - dt) <= 0) { f.breathT = 50 + Math.random() * 40; f.tx = f.x; f.tz = f.z; f.ty = WL - 0.5; f.wait = 8; }   // (up for a breath of air)
+    if (f.kind === 'jellyfish' && f.tail?.material?.emissive) f.tail.material.emissive.setHex(night() ? 0xd040a0 : 0x552244);   // (glowing at night)
     const dx = f.tx - f.x, dy = f.ty - f.y, dz = f.tz - f.z, dl = Math.hypot(dx, dy, dz) || 1;
     const k = Math.min(dt * 2.5, 1);
     f.vx += (dx / dl * speed - f.vx) * k; f.vy += (dy / dl * speed * 0.5 - f.vy) * k; f.vz += (dz / dl * speed - f.vz) * k;
@@ -2907,6 +3082,12 @@ function updateSwimmers(dt) {
     if (wet(nx, ny, nz)) { f.x = nx; f.y = ny; f.z = nz; }
     else { f.vx = -f.vx * 0.5; f.vz = -f.vz * 0.5; f.vy = -f.vy; f.wait = 0; if (f.leader) { f.off[0] *= -1; f.off[2] *= -1; } }
     f.g.position.set(f.x, f.y, f.z);
+    // A sailfish leaps right out of the water now and then; a frightened pufferfish puffs up into a spiky ball.
+    if (f.kind === 'sailfish') {
+      if (!f.breach && (f.leapT = (f.leapT ?? 15 + Math.random() * 25) - dt) <= 0 && f.y > WL - 4 && Math.hypot(f.x - P.x, f.z - P.z) < 45) f.breach = { t: 0 };
+      if (f.breach) { f.breach.t += dt; const k = f.breach.t / 1.4; f.g.position.y = f.y + Math.sin(Math.min(k, 1) * Math.PI) * (WL + 2.5 - f.y); if (k >= 1) { f.breach = null; f.leapT = 20 + Math.random() * 30; burst(f.x, WL, f.z, T.water); if (Math.hypot(f.x - P.x, f.z - P.z) < 30 && !G.talked.has('ab:sailfish')) { G.talked.add('ab:sailfish'); message('A sailfish leapt clean out of the water! Sailfish jump to shake off the little fish that cling to them.'); } } }
+    }
+    if (f.kind === 'pufferfish') { f.puffK = Math.max(0, Math.min(1, (f.puffK || 0) + dt * (f.puffed > 0 ? 3 : -0.6))); f.puffed = Math.max(0, (f.puffed || 0) - dt); f.g.scale.setScalar(1 + f.puffK * 0.9); }
     if (f.kind === 'jellyfish') { const s = 1 + Math.sin(f.t * 3.2) * 0.12; f.tail.scale.set(s, 1 / s, s); }
     else {
       const hv = Math.hypot(f.vx, f.vz);
@@ -2917,7 +3098,27 @@ function updateSwimmers(dt) {
     }
   }
 }
+/// Sea creatures in danger: the squid's ink, the pufferfish's spikes.
+function seaAbility(f, pd) {
+  if (f.kind === 'squid' && !(f.inkT > performance.now())) {
+    f.inkT = performance.now() + 9000; f.jet = 1.2;
+    puff(f.x, f.y, f.z, 0x14121c, 12, 0.8, 3.5);
+    if (pd < 2.6) splat('#101018', 2.2);
+    if (!G.talked.has('ab:squid')) { G.talked.add('ab:squid'); message('Whoosh! The squid squirted a cloud of ink and shot away. Squid hide behind their ink and jet off backwards.'); }
+  }
+  if ((f.kind === 'clownfish' || f.kind === 'blueTang' || f.kind === 'yellowTang') && !(f.hideT > performance.now())) {
+    // Reef fish dive into the nearest coral or seagrass to hide (a clownfish into its anemone's stinging arms).
+    f.hideT = performance.now() + 6000;
+    for (let r = 1; r <= 6; r++) for (let k = 0; k < r * 8; k++) {
+      const a = k / (r * 8) * Math.PI * 2, x = Math.floor(f.x + Math.cos(a) * r), z = Math.floor(f.z + Math.sin(a) * r);
+      for (let y = Math.floor(f.y) + 2; y >= Math.floor(f.y) - 4; y--) { const b = world.get(x, y, z); if (IS_CROSS[b] && IS_WATERY[b]) { f.tx = x + 0.5; f.ty = y + 0.4; f.tz = z + 0.5; f.wait = 5; f.jet = 0.6; if (!G.talked.has('ab:reef')) { G.talked.add('ab:reef'); message('The little reef fish dived into the coral to hide. Clownfish live inside sea anemones, whose stings don\'t hurt them.'); } return; } }
+    }
+  }
+  if (f.kind === 'pufferfish') { f.puffed = 5; if (!G.talked.has('ab:pufferfish')) { G.talked.add('ab:pufferfish'); message('The pufferfish swallowed water and blew itself up into a spiky ball! Touch it now and the spines will hurt.'); } }
+}
 function touchSwimmer(f) {
+  if (f.kind === 'pufferfish' && f.puffK > 0.5) { hurt(1, null, 'pufferfish spines'); message('Ow! Its spines are sharp. Wait for the pufferfish to go down again.'); return; }
+  if (f.kind === 'squid' && Math.random() < 0.5) { seaAbility(f, 0); f.tx = f.x + (f.x - P.x) * 3; f.tz = f.z + (f.z - P.z) * 3; return; }
   if (f.kind === 'turtle') { message('Sea turtles are endangered in the real world. Just enjoy watching this one glide by!'); return; }
   if (f.kind === 'jellyfish') { message("Careful! Jellyfish sting. Better to leave it alone."); P.vx -= Math.sin(P.yaw) * 4; P.vz -= Math.cos(P.yaw) * 4; return; }
   P.swing = 0.25;
@@ -9710,7 +9911,7 @@ function frame(now) {
       } else breaking = null;
     }
     updateBreaking(dt);
-    updateFx(dt); updateDrops(dt); updateBeams(dt); updateLeafDecay(dt); updateParticles(dt); updateFurnaces(dt);
+    updateFx(dt); updateDrops(dt); updateBeams(dt); updateLeafDecay(dt); updatePuffs(dt); updateParticles(dt); updateFurnaces(dt);
     updateMobs(dt); guardNests(dt); guardAtlantis(dt); updateTravellers(dt); updateNpcs(dt); try { battleStep(dt); } catch (err) { console.warn('battle', err); } updateHerds(dt); updateCities(dt); updateDiscovery(dt); updateVillage(dt); updateMoney(dt); updateStory(dt); updateWanderers(dt); updateLives(dt);
     updateFlow(dt); updateSwimmers(dt); updateRelics(dt); updateDesign(dt); updateSpray(dt);
     updateSurvival(dt); updateDaylight(dt); updateCityVisits(dt); updateGrowth(dt); updateCourts(dt); updatePets(dt); updateHeldThings(dt); updateArrows(dt); updateWeapons(dt); updateAutomatons(dt);
@@ -9734,5 +9935,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, capitalPlan, palisadePlan, planRoad, layPaths, PATHS, PATH_QUEUE, roadsForAll, stillNeeds, SELF, RECIPES, fellTree, get drops() { return drops; }, get fx() { return fx; }, buildSite, soilY, weaponDown, weaponUp, showBuildingStats, allBuildings, buildingHere, villageDay, soldierPower, addMob, updateVillage, save, toggleBeams, updateBeams, openStation, SELF, selectSlot, updateDrops, throwHeld, soilY, G2edits() { return G.edits; }, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, capitalPlan, palisadePlan, planRoad, layPaths, PATHS, PATH_QUEUE, roadsForAll, stillNeeds, SELF, RECIPES, fellTree, get drops() { return drops; }, get fx() { return fx; }, buildSite, soilY, seaAbility, makeSwimmer, ABILITY, climbOf, updateSwimmers, touchSwimmer, puffs, weaponDown, weaponUp, showBuildingStats, allBuildings, buildingHere, villageDay, soldierPower, addMob, updateVillage, save, toggleBeams, updateBeams, openStation, SELF, selectSlot, updateDrops, throwHeld, soilY, G2edits() { return G.edits; }, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
 boot();
