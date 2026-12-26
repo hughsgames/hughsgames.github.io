@@ -31,7 +31,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '26 Dec 2026 · Polis World 2 (test 43)';
+const BUILD = '26 Dec 2026 · Polis World 2 (test 44)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
@@ -3115,6 +3115,41 @@ const FISH = {
   dolphin: { body: 0x6a7a8a, stripe: 0xd8dce0, len: 2.2, speed: 3.0, school: [2, 4], name: 'bottlenose dolphin' },
   octopus: { body: 0xb85a3a, stripe: 0xe8a080, len: 0.6, speed: 0.8, school: [1, 1], name: 'octopus', catch: 'rawSquid' },
   shark: { body: 0x5a6a80, stripe: 0xe8ecf0, len: 2.6, speed: 2.2, school: [1, 1], name: 'blue shark' },
+  // (test 44) More fish. `where`: the sea or fresh water (rivers and lakes); `lands`: where they live (all if missing);
+  // `deep`: how deep the water must be; `shape`: a model of their own; `n`: how many you get; `fact`: said the first
+  // time you catch one (or meet one you can't).
+  tuna: { body: 0x2a3a66, stripe: 0xc8ccd8, len: 1.6, speed: 3.2, school: [4, 7], name: 'bluefin tuna', where: 'sea', lands: ['mediterranean', 'asia', 'egypt'], deep: 6, n: 3, fin: 0xe8c838,
+    fact: 'A bluefin tuna can weigh more than a horse and swim across a whole ocean. Every spring the people of the Mediterranean waited on the cliffs to spot the tuna coming, and netted them in great traps.' },
+  mackerel: { body: 0x3a7a8a, stripe: 0xe0e8ec, len: 0.38, speed: 2.4, school: [6, 10], name: 'mackerel', where: 'sea', deep: 3, bars: 0x1a3a44,
+    fact: 'Romans made their famous fish sauce, garum, from mackerel left to soak in salt in the sun for months. They put it on almost everything.' },
+  seaBream: { body: 0xb8c0c8, stripe: 0xe8c040, len: 0.42, speed: 1.6, school: [2, 5], name: 'gilt-head bream', where: 'sea', lands: ['mediterranean', 'egypt', 'asia'],
+    fact: 'The gilt-head bream has a gold band between its eyes. Rich Romans raised bream in seawater ponds at their villas: the first fish farms in Europe.' },
+  redMullet: { body: 0xd86a5a, stripe: 0xf0c8a0, len: 0.3, speed: 1.4, school: [3, 6], name: 'red mullet', where: 'sea', lands: ['mediterranean', 'egypt', 'asia'], whiskers: 0xf0d8a0,
+    fact: 'Red mullet feel along the sea floor with two whiskers on their chins. Romans paid fortunes for big ones, and liked to watch them change colour at the table.' },
+  grouper: { body: 0x6a5a40, stripe: 0xb8a070, len: 1.3, speed: 0.9, school: [1, 1], name: 'dusky grouper', where: 'sea', deep: 4, n: 3, spots: 0xd8c898,
+    fact: 'A grouper lives in the same cave in the rocks for years. It sucks in its food by opening its huge mouth so fast the water rushes in.' },
+  moray: { body: 0x5a5a2a, stripe: 0xd8c860, len: 1.2, speed: 0.8, school: [1, 1], name: 'moray eel', where: 'sea', shape: 'eel', spots: 0xd8c860,
+    fact: 'A moray eel hides in a crack in the rocks with only its head out, opening and closing its mouth to breathe. The Roman Vedius Pollio kept morays in a pond.' },
+  mantaRay: { body: 0x2a2e36, stripe: 0xeef0f2, len: 2.4, speed: 1.4, school: [1, 2], name: 'manta ray', where: 'sea', lands: ['asia', 'yucatan', 'egypt'], deep: 6, shape: 'ray',
+    fact: 'A manta ray is as wide as a car, but it eats only tiny floating animals. It flies through the water on its huge fins, and sometimes leaps right out.' },
+  seahorse: { body: 0xd8a040, stripe: 0xf0c870, len: 0.18, speed: 0.15, school: [1, 2], name: 'seahorse', where: 'sea', shape: 'seahorse',
+    fact: 'A seahorse swims upright and holds on to seagrass with its tail. It is the father seahorse that carries the eggs in a pouch until the babies hatch.' },
+  flyingFish: { body: 0x2a4a8a, stripe: 0xd8dce8, len: 0.32, speed: 2.8, school: [4, 8], name: 'flying fish', where: 'sea', shape: 'flying', lands: ['asia', 'yucatan', 'egypt', 'mediterranean'],
+    fact: 'A flying fish beats its tail to leap out of the water, then glides on its wing-like fins for up to 50 metres to escape a hungry tuna.' },
+  barracuda: { body: 0x8a98a8, stripe: 0x3a4a5a, len: 1.1, speed: 3.6, school: [1, 3], name: 'barracuda', where: 'sea', lands: ['yucatan', 'asia', 'mediterranean', 'egypt'], deep: 4, bars: 0x4a5a6a,
+    fact: 'Barracudas hunt by sight and dash at anything shiny. They can swim in short bursts at 40 km an hour.' },
+  swordfish: { body: 0x3a4658, stripe: 0xc8ccd4, len: 2.2, speed: 3.0, school: [1, 1], name: 'swordfish', where: 'sea', deep: 8, shape: 'sword', n: 3,
+    fact: 'A swordfish slashes through a shoal of fish with its long flat sword. It can warm its eyes and brain to see better in cold, deep water.' },
+  anchovy: { body: 0x9aa8b8, stripe: 0x4a6a8a, len: 0.16, speed: 2.8, school: [12, 18], name: 'anchovy', where: 'sea', deep: 2,
+    fact: 'Anchovies swim in shoals of thousands that twist and turn together like one huge animal. Greek and Roman fishermen caught them at night by lamplight.' },
+  carp: { body: 0xb8862a, stripe: 0xe8c060, len: 0.6, speed: 1.0, school: [2, 4], name: 'carp', where: 'fresh', lands: ['asia'], whiskers: 0xc89a4a,
+    fact: 'The Chinese were the first to farm fish, in carp ponds. Fan Li wrote a book on raising carp nearly 2,500 years ago.' },
+  tilapia: { body: 0x7a8a7a, stripe: 0xb84a4a, len: 0.35, speed: 1.2, school: [3, 6], name: 'Nile tilapia', where: 'fresh', lands: ['egypt', 'mediterranean', 'asia'], bars: 0x5a6a5a,
+    fact: 'Egyptians painted tilapia on tomb walls 4,000 years ago. A mother tilapia keeps her babies safe inside her mouth, and when danger comes they all swim back in.' },
+  nilePerch: { body: 0x9aa088, stripe: 0xd8d8c0, len: 1.4, speed: 1.4, school: [1, 1], name: 'Nile perch', where: 'fresh', lands: ['egypt'], n: 3,
+    fact: 'The Nile perch can grow as long as a man. The Egyptians held it sacred at the city of Latopolis, and buried mummified perch there.' },
+  catfish: { body: 0x4a4038, stripe: 0x8a7a60, len: 0.7, speed: 0.8, school: [1, 2], name: 'upside-down catfish', where: 'fresh', whiskers: 0x2a2420, shape: 'cat', n: 2,
+    fact: 'This little catfish from the Nile swims upside down to feed on the underside of leaves. Egyptian artists drew it upside down too, 4,500 years ago.' },
 };
 const fishMat = new Map();
 function fmat(color, opts = {}) { const k = color + JSON.stringify(opts); let m = fishMat.get(k); if (!m) { m = new THREE.MeshLambertMaterial({ color, ...opts }); fishMat.set(k, m); } return m; }
@@ -3191,8 +3226,31 @@ function makeSwimmer(kind) {
     tail = new THREE.Group(); tail.position.z = -L * 0.4;
     tail.add(fbox(L * 0.04, L * 0.42, L * 0.24, f.stripe, 0, 0, -L * 0.1));
     g.add(tail);
+  } else if (f.shape === 'eel') {
+    // A moray: a long spotted body in three pieces that waves, a gaping mouth.
+    for (let k = 0; k < 3; k++) g.add(fbox(L * 0.14, L * 0.16, L * 0.32, f.body, 0, 0, L * (0.2 - k * 0.3)));
+    for (let k = 0; k < 6; k++) g.add(fbox(L * 0.145, 0.03, 0.04, f.spots, 0, L * 0.06, L * (0.3 - k * 0.12)));
+    g.add(fbox(L * 0.12, L * 0.05, L * 0.1, 0xe8d8c0, 0, -L * 0.07, L * 0.38));
+    for (const s2 of [-1, 1]) g.add(fbox(0.03, 0.03, 0.03, 0xe8e040, s2 * L * 0.07, L * 0.05, L * 0.34));
+    tail = new THREE.Group(); tail.position.z = -L * 0.35; tail.add(fbox(L * 0.1, L * 0.14, L * 0.3, f.body, 0, 0, -L * 0.15)); g.add(tail);
+  } else if (f.shape === 'ray') {
+    // A manta ray: a flat diamond, black above and white below, with two great wing fins and a thin tail.
+    g.add(fbox(L * 0.32, L * 0.08, L * 0.5, f.body, 0, 0, 0)); g.add(fbox(L * 0.3, L * 0.02, L * 0.46, f.stripe, 0, -L * 0.045, 0));
+    for (const s2 of [-1, 1]) { const p = new THREE.Group(); p.position.set(s2 * L * 0.15, 0, 0); p.add(fbox(L * 0.34, L * 0.03, L * 0.32, f.body, s2 * L * 0.17, 0, -L * 0.02)); g.add(p); fins.push(p); g.add(fbox(L * 0.04, L * 0.04, L * 0.12, f.body, s2 * L * 0.1, 0, L * 0.3)); }
+    tail = new THREE.Group(); tail.position.z = -L * 0.25; tail.add(fbox(0.03, 0.03, L * 0.4, f.body, 0, 0, -L * 0.2)); g.add(tail);
+  } else if (f.shape === 'seahorse') {
+    // A seahorse stands up in the water: a horse's head, a pot belly, a tail curled under it.
+    g.add(fbox(L * 0.35, L * 0.55, L * 0.32, f.body, 0, 0, 0)); g.add(fbox(L * 0.28, L * 0.25, L * 0.45, f.body, 0, L * 0.38, L * 0.12));
+    g.add(fbox(L * 0.12, L * 0.12, L * 0.3, f.body, 0, L * 0.36, L * 0.42)); g.add(fbox(0.012, 0.012, 0.012, 0x111111, L * 0.15, L * 0.42, L * 0.2));
+    tail = new THREE.Group(); tail.position.y = -L * 0.28; tail.add(fbox(L * 0.16, L * 0.4, L * 0.16, f.stripe, 0, -L * 0.2, -L * 0.04)); g.add(tail);
   } else {
     g.add(fbox(L * 0.32, L * 0.55, L, f.body, 0, 0, 0));
+    if (f.bars) for (let k = 0; k < 4; k++) g.add(fbox(L * 0.33, L * 0.3, L * 0.06, f.bars, 0, L * 0.1, L * (0.25 - k * 0.15)));
+    if (f.spots) for (let k = 0; k < 5; k++) g.add(fbox(L * 0.33, L * 0.06, L * 0.06, f.spots, 0, L * (0.15 - (k % 2) * 0.2), L * (0.3 - k * 0.14)));
+    if (f.whiskers) for (const s2 of [-1, 1]) g.add(fbox(0.015, 0.015, L * 0.25, f.whiskers, s2 * L * 0.08, -L * 0.2, L * 0.55));
+    if (f.fin) for (const zz of [-0.3, -0.38]) { g.add(fbox(L * 0.04, L * 0.08, L * 0.05, f.fin, 0, L * 0.3, L * zz)); g.add(fbox(L * 0.04, L * 0.08, L * 0.05, f.fin, 0, -L * 0.3, L * zz)); }
+    if (f.shape === 'sword') g.add(fbox(L * 0.04, L * 0.04, L * 0.45, f.body, 0, L * 0.05, L * 0.7));
+    if (f.shape === 'flying') for (const s2 of [-1, 1]) { const p = new THREE.Group(); p.position.set(s2 * L * 0.16, L * 0.1, L * 0.15); p.add(fbox(L * 0.7, 0.01, L * 0.45, 0x8ab0d8, s2 * L * 0.35, 0, -L * 0.15, { transparent: true, opacity: 0.8 })); g.add(p); fins.push(p); }
     if (kind === 'clownfish') for (const z of [-0.18, 0.12]) g.add(fbox(L * 0.34, L * 0.57, L * 0.12, f.stripe, 0, 0, z * L * 2));
     else g.add(fbox(L * 0.33, L * 0.12, L * 0.8, f.stripe, 0, -L * 0.18, 0));
     g.add(fbox(L * 0.06, L * 0.3, L * 0.3, f.body, 0, L * 0.38, -L * 0.05));
@@ -3310,6 +3368,11 @@ function spawnSwimmers(dt) {
   // (test 41) Dolphins all over the sea, an octopus on the bottom, a shark now and then far out.
   const r2 = Math.random();
   if (r2 < 0.07 && depth >= 5) kind = 'dolphin'; else if (r2 < 0.11) kind = 'octopus'; else if (r2 < 0.13 && depth >= 7) kind = 'shark';
+  // (test 44) And the newer fish, where each lives: rivers and lakes get freshwater fish only.
+  const here = sample(MAPS.world, x / KM, z / KM), fresh = here.river < 0.45 && !(here.e < -6), land = landAt(x / KM, z / KM);
+  const fit = Object.entries(FISH).filter(([, s2]) => s2.where === (fresh ? 'fresh' : 'sea') && (!s2.lands || s2.lands.includes(land)) && depth >= (s2.deep || 2));
+  if (fresh ? fit.length : fit.length && Math.random() < 0.45) kind = fit[Math.floor(Math.random() * fit.length)][0];
+  else if (fresh) return;
   const f = FISH[kind], count = f.school[0] + Math.floor(Math.random() * (f.school[1] - f.school[0] + 1));
   const y = WL - 1.5 - Math.random() * Math.max(0, depth - 2);
   let leader = null;
@@ -3360,9 +3423,18 @@ function updateSwimmers(dt) {
     else { f.vx = -f.vx * 0.5; f.vz = -f.vz * 0.5; f.vy = -f.vy; f.wait = 0; if (f.leader) { f.off[0] *= -1; f.off[2] *= -1; } }
     f.g.position.set(f.x, f.y, f.z);
     // A sailfish leaps right out of the water now and then; a frightened pufferfish puffs up into a spiky ball.
-    if (f.kind === 'sailfish' || f.kind === 'dolphin') {
+    if (f.kind === 'catfish') f.g.rotation.z = Math.PI;   // (upside down, as the Egyptians drew it)
+    if (FISH[f.kind].shape === 'ray') for (const p of f.fins || []) p.rotation.z = Math.sin(f.t * 2.2) * 0.35 * Math.sign(p.position.x);
+    if (f.kind === 'seahorse') { f.g.rotation.x = 0; f.vx *= 0.9; f.vz *= 0.9; }
+    // A flying fish in a fright leaps out and glides low over the waves.
+    if (f.kind === 'flyingFish') {
+      if (!f.glide && Math.hypot(f.x - P.x, f.z - P.z) < 6 && f.y > WL - 3 && !(f.glideT > performance.now())) { f.glide = { t: 0 }; f.glideT = performance.now() + 6000; for (const p of f.fins || []) p.rotation.z = 0; }
+      if (f.glide) { f.glide.t += dt; const k = f.glide.t / 2.2; f.g.position.y = Math.max(f.y, WL + 0.4 + Math.sin(Math.min(k, 1) * Math.PI) * 0.8 - (k < 0.1 ? (0.1 - k) * 20 : 0)); f.x += Math.sin(f.g.rotation.y) * dt * 6; f.z += Math.cos(f.g.rotation.y) * dt * 6;
+        if (k >= 1) { f.glide = null; if (!G.talked.has('ab:flyingFish')) { G.talked.add('ab:flyingFish'); message('A flying fish leapt out and glided over the waves on its wing fins!'); } } }
+    }
+    if (f.kind === 'sailfish' || f.kind === 'dolphin' || f.kind === 'swordfish' || f.kind === 'mantaRay') {
       if (!f.breach && (f.leapT = (f.leapT ?? 15 + Math.random() * 25) - dt) <= 0 && f.y > WL - 4 && Math.hypot(f.x - P.x, f.z - P.z) < 45) f.breach = { t: 0 };
-      if (f.breach) { f.breach.t += dt; const k = f.breach.t / 1.4; f.g.position.y = f.y + Math.sin(Math.min(k, 1) * Math.PI) * (WL + 2.5 - f.y); if (k >= 1) { f.breach = null; f.leapT = 20 + Math.random() * 30; burst(f.x, WL, f.z, T.water); if (Math.hypot(f.x - P.x, f.z - P.z) < 30 && !G.talked.has('ab:sailfish')) { G.talked.add('ab:sailfish'); message(f.kind === 'dolphin' ? 'A dolphin leapt right out of the water! Dolphins jump for fun, and to travel faster.' : 'A sailfish leapt clean out of the water! Sailfish jump to shake off the little fish that cling to them.'); } } }
+      if (f.breach) { f.breach.t += dt; const k = f.breach.t / 1.4; f.g.position.y = f.y + Math.sin(Math.min(k, 1) * Math.PI) * (WL + 2.5 - f.y); if (k >= 1) { f.breach = null; f.leapT = 20 + Math.random() * 30; burst(f.x, WL, f.z, T.water); if (Math.hypot(f.x - P.x, f.z - P.z) < 30 && !G.talked.has('ab:sailfish')) { G.talked.add('ab:sailfish'); message(f.kind === 'mantaRay' ? 'A manta ray leapt right out of the sea and came down with a SPLASH! Nobody knows for sure why they do it.' : f.kind === 'swordfish' ? 'A swordfish leapt out of the water, sword and all!' : f.kind === 'dolphin' ? 'A dolphin leapt right out of the water! Dolphins jump for fun, and to travel faster.' : 'A sailfish leapt clean out of the water! Sailfish jump to shake off the little fish that cling to them.'); } } }
     }
     if (f.kind === 'pufferfish') { f.puffK = Math.max(0, Math.min(1, (f.puffK || 0) + dt * (f.puffed > 0 ? 3 : -0.6))); f.puffed = Math.max(0, (f.puffed || 0) - dt); f.g.scale.setScalar(1 + f.puffK * 0.9); }
     if (f.kind === 'jellyfish') { const s = 1 + Math.sin(f.t * 3.2) * 0.12; f.tail.scale.set(s, 1 / s, s); }
@@ -3431,13 +3503,17 @@ function touchSwimmer(f) {
   if (f.kind === 'octopus' && Math.random() < 0.5) { seaAbility(f, 0); message('The octopus squeezed through a tiny gap and got away. It has no bones, so it fits through any hole bigger than its beak.'); return; }
   if (f.kind === 'pufferfish' && f.puffK > 0.5) { hurt(1, null, 'pufferfish spines'); message('Ow! Its spines are sharp. Wait for the pufferfish to go down again.'); return; }
   if (f.kind === 'squid' && Math.random() < 0.5) { seaAbility(f, 0); f.tx = f.x + (f.x - P.x) * 3; f.tz = f.z + (f.z - P.z) * 3; return; }
+  const spec = FISH[f.kind];
+  if (f.kind === 'moray') { hurt(1, null, 'a moray eel'); message('The moray eel bit you and pulled back into its crack in the rocks!'); return; }
+  if (f.kind === 'seahorse' || f.kind === 'mantaRay') { message(f.kind === 'seahorse' ? 'The seahorse held on to your finger with its tail! Seahorses are protected in many seas, so let it go.' : 'The manta ray glided slowly past your hand. They are gentle giants: let it swim on.'); if (spec.fact && !G.talked.has('fish:' + f.kind)) { G.talked.add('fish:' + f.kind); setTimeout(() => message(spec.fact), 2500); } return; }
   if (f.kind === 'turtle') { message('Sea turtles are endangered in the real world. Just enjoy watching this one glide by!'); return; }
   if (f.kind === 'jellyfish') { message("Careful! Jellyfish sting. Better to leave it alone."); P.vx -= Math.sin(P.yaw) * 4; P.vz -= Math.cos(P.yaw) * 4; return; }
   P.swing = 0.25;
   if (Math.random() < 0.6) {
     entityGroup.remove(f.g); swimmers.splice(swimmers.indexOf(f), 1);
     const got = FISH[f.kind].catch ?? 'rawFish';
-    give(got, 1);
+    give(got, FISH[f.kind].n || 1);
+    if (spec.fact && !G.talked.has('fish:' + f.kind)) { G.talked.add('fish:' + f.kind); message(`You caught a ${spec.name}! ${spec.fact}`); return; }
     if (f.kind === 'pufferfish') message('You caught a pufferfish! Cook it carefully — a raw one is no good to eat.');
     else if (f.kind === 'sailfish') message('A sailfish! The fastest fish in the sea — it can swim at 100 kilometres an hour.');
     else if (!G.found.has('_fish')) { G.found.add('_fish'); message(`You caught a ${FISH[f.kind].name}! Cook fish on a campfire.`); }
@@ -5416,7 +5492,8 @@ function buildSite(w, d, near, roughOnly = false) {
   // (December 19: a farm needs 11 × 9 flat blocks, and in hilly or wooded country there often weren't any, so the farmer
   // looked for a site every minute and a half, for ever.)
   // (And last, steep or broken country: up to 10 blocks dug or filled, further out still.)
-  for (const [maxDiff, reach, tries] of [[3, 70, 90], [6, 120, 140], [10, 160, 160]]) {
+  // (Test 44: the ground rolls everywhere now, so a hillside will do too: up to 16 blocks of cutting and terracing.)
+  for (const [maxDiff, reach, tries] of [[3, 70, 90], [6, 120, 140], [10, 160, 160], [16, 220, 220]]) {
     let best = null, bestWork = 1e9;
     for (let k = 0; k < tries; k++) {
       const a = Math.random() * Math.PI * 2, r = 9 + Math.random() * reach * Math.min(1, 0.4 + k / tries);
@@ -5484,12 +5561,17 @@ const NATURAL = (b) => LOG_LEAVES[b] || LEAVES.has(b) || IS_CROSS[b] || IS_WATER
 const WILD_PLANT = new Set([B2.pineapplePlant, B2.palmCrown, B2.bambooSprig, B2.bananaStem, B2.bananaPlant, B2.naturalTar, 13, 137, 138].filter((b) => b != null));
 function levelling(sx, sz, g, w, d) {
   const out = [];
+  // On a hillside (test 44) the uphill part is cut away and the downhill part built up into a terrace: deep fill and
+  // the terrace's edges are a wall of cobblestone, like the farming terraces of Greece, China and the Andes.
+  let high = 0;
+  for (let dz = 0; dz < d; dz++) for (let dx = 0; dx < w; dx++) high = Math.max(high, soilY(sx + dx, sz + dz) - g);
+  const up = Math.max(14, high + 12);
   for (let dz = -1; dz <= d; dz++) for (let dx = -1; dx <= w; dx++) {
     const x = sx + dx, z = sz + dz, inside = dx >= 0 && dz >= 0 && dx < w && dz < d;
-    for (let y = g + 14; y >= g; y--) { const b = world.get(x, y, z); if (b && (inside || LOG_LEAVES[b] || LEAVES.has(b)) && !IS_WATERY[b]) out.push([x, y, z, -1]); }   // (and trees leaning over it; bamboo can be 10 tall)
+    for (let y = g + up; y >= g; y--) { const b = world.get(x, y, z); if (b && (inside || LOG_LEAVES[b] || LEAVES.has(b)) && !IS_WATERY[b]) out.push([x, y, z, -1]); }   // (and trees leaning over it; bamboo can be 10 tall)
     if (!inside) continue;
-    const top = soilY(x, z);
-    for (let y = top; y < g; y++) out.push([x, y, z, y === g - 1 ? 1 : 2]);   // earth, with grass on top
+    const top = soilY(x, z), edge = dx === 0 || dz === 0 || dx === w - 1 || dz === d - 1, deep = g - top > 3;
+    for (let y = top; y < g; y++) out.push([x, y, z, y === g - 1 && !(edge && g - top > 1) ? 1 : (edge && g - top > 1) || (deep && y < g - 2) ? 22 : 2]);   // earth with grass on top, or a stone terrace wall
   }
   return out;
 }
@@ -9172,7 +9254,7 @@ function save() {
     const bag = new Inventory(); bag.slots = inv.slots.map((s) => s && { ...s });
     for (const d of drops) bag.add(d.id, d.n);
     localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, fire: G.fire || undefined, fert: G.fert, chests: G.chests, books: G.books, conquered: G.conquered, farms: G.farms || undefined, buildings: G.buildings?.length ? G.buildings : undefined, store: G.store, treasury: G.treasury || undefined, mint: G.mint, econ: G.econ, libraryCount: G.libraryCount || undefined, ground: drops.some((d) => d.thrown) ? drops.filter((d) => d.thrown).map((d) => [d.id, d.n, +d.x.toFixed(2), +d.y.toFixed(2), +d.z.toFixed(2)]) : undefined, builtTypes: G.builtTypes || undefined, cleared: G.cleared || undefined, paths: G.paths || undefined, capital: G.capital || undefined, builtSites: G.builtSites || undefined, quarried: G.quarried || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
-      animals: keptAnimals(), money: money.state(), terrain: 3, keep: G.keep?.length ? G.keep : undefined, keep3: G.keep3?.length ? G.keep3 : undefined, spawn: G.spawn || undefined }));
+      animals: keptAnimals(), money: money.state(), terrain: 4, keep: G.keep?.length ? G.keep : undefined, keep3: G.keep3?.length ? G.keep3 : undefined, keep4: G.keep4?.length ? G.keep4 : undefined, spawn: G.spawn || undefined }));
   } catch (_) { /* storage may be off (private window): the game still plays */ }
 }
 /// Your own animals (in the pens, and any you've tamed), as they're saved.
@@ -9320,7 +9402,7 @@ function netFlush() {
 function worldForGuest() {
   const edits = [];
   for (const [i, b] of G.edits) edits.push(i, b);
-  return { t: 'world', wv: WORLD_VERSION, n: world.n, edits, keep: G.keep, keep3: G.keep3, clock: G.clock, want: W.want, now: W.now, relics: [...G.relics], villagers: G.villagers,
+  return { t: 'world', wv: WORLD_VERSION, n: world.n, edits, keep: G.keep, keep3: G.keep3, keep4: G.keep4, clock: G.clock, want: W.want, now: W.now, relics: [...G.relics], villagers: G.villagers,
     machines: machines ? machines.state() : undefined, animals: keptAnimals(), at: [P.x, P.y, P.z] };
 }
 /// (A guest) a saved game made from the host's world, with your own things, clothes and stars from your own world at
@@ -10093,7 +10175,9 @@ function start() {
   G.keep = guestWorld ? (guestWorld.keep || []) : s0 ? (s0.terrain >= 2 ? (s0.keep || []) : oldGround(s0)) : [];
   // (test 43) And rivers now run beside the cities that had none: they don't come through anywhere already built on.
   G.keep3 = guestWorld ? (guestWorld.keep3 || []) : s0 ? (s0.terrain >= 3 ? (s0.keep3 || []) : oldGround(s0)) : [];
-  setKeep(G.keep, G.keep3);
+  // (test 44) The plains roll now: not where anything was built before.
+  G.keep4 = guestWorld ? (guestWorld.keep4 || []) : s0 ? (s0.terrain >= 4 ? (s0.keep4 || []) : oldGround(s0)) : [];
+  setKeep(G.keep, G.keep3, G.keep4);
   world = new ChunkWorld(choice.map, startEdits);
   world.startWorkers(Math.min(3, Math.max(2, (navigator.hardwareConcurrency || 4) >> 1)));
   G.placed = {}; G.cities = citiesOf(choice.map); G.camp = makeCamp(choice.home); G.otherHomes = (s0 && s0.otherHomes) || {};
@@ -10297,5 +10381,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, capitalPlan, palisadePlan, planRoad, layPaths, PATHS, PATH_QUEUE, roadsForAll, stillNeeds, SELF, RECIPES, fellTree, get drops() { return drops; }, get fx() { return fx; }, buildSite, soilY, useBed, setSpawnHere, spawnPoint, chooseWakePlace, placeBlock, canStand, standY, setOnGround, startTrick, TRICKS, REAL, lifeSize, seaLife, seaAbility, makeSwimmer, ABILITY, climbOf, updateSwimmers, touchSwimmer, puffs, weaponDown, weaponUp, showBuildingStats, allBuildings, buildingHere, villageDay, soldierPower, addMob, updateVillage, save, toggleBeams, updateBeams, openStation, SELF, selectSlot, updateDrops, throwHeld, soilY, G2edits() { return G.edits; }, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, capitalPlan, palisadePlan, planRoad, layPaths, PATHS, PATH_QUEUE, roadsForAll, stillNeeds, SELF, RECIPES, fellTree, get drops() { return drops; }, get fx() { return fx; }, buildSite, soilY, levelling, spawnSwimmers, FISH, useBed, setSpawnHere, spawnPoint, chooseWakePlace, placeBlock, canStand, standY, setOnGround, startTrick, TRICKS, REAL, lifeSize, seaLife, seaAbility, makeSwimmer, ABILITY, climbOf, updateSwimmers, touchSwimmer, puffs, weaponDown, weaponUp, showBuildingStats, allBuildings, buildingHere, villageDay, soldierPower, addMob, updateVillage, save, toggleBeams, updateBeams, openStation, SELF, selectSlot, updateDrops, throwHeld, soilY, G2edits() { return G.edits; }, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
 boot();

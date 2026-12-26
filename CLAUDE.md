@@ -502,6 +502,16 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   spawn point (`useBed`; at night it also sleeps), and the map window's *Make this my spawn point* sets it where you
   stand (`setSpawnHere`). After you faint the first choice is your spawn point (`chooseWakePlace`, `spawnPoint` forgets
   a broken bed); the map shows it as a purple pin. Beds (37/38) can now be broken with an axe.
+- Test 44 (26 Dec): **rolling ground** (`rolling` in `geo.js`, after `drama` in `sampleWorld`): long swells, humps and
+  knolls everywhere (`ROLL` per land: Egypt 0.55, Yucatán 0.8), right up to rivers (from 0.32 km), shores, lakes and to
+  0.3 km outside the cities (city ground unchanged). Land within 1 m of the ground 50 m away fell from 56 % to 36 %.
+  Old worlds: a third keep list (`keep4`, `terrain: 4`, `KEEP4`, `cells4` to the workers) for everything built before.
+  **Building on slopes**: `buildSite` has a fourth pass (±16 blocks, 220 m out), and `levelling` cuts the uphill side
+  (as high as needed) and terraces the downhill side, with cobblestone (22) for deep fill and the terrace's edges.
+  **Sixteen more fish** (`FISH`, with `where` sea/fresh, `lands`, `deep`, `shape`, `n` caught, `fact`): tuna, mackerel,
+  gilt-head bream, red mullet, grouper, moray eel (bites), manta ray (leaps), seahorse, flying fish (glides), barracuda,
+  swordfish (leaps), anchovy; in rivers and lakes only freshwater fish (carp, Nile tilapia, Nile perch, the upside-down
+  catfish), chosen in `spawnSwimmers` from `sample(...).river`.
 
 ## The other two versions
 

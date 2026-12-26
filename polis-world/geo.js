@@ -350,6 +350,8 @@ function sampleWorld(x, z) {
   const [rd, rv, k3] = cityRiver(x, z), rdk = rd + k3 * 99;   // (a river beside a city: as far as the drama knows, it's only there where nobody had built)
   // December 21: more dramatic ground (see `drama`), blended across the seams like everything else.
   if (!c.sea && c.e > 0.5) { let dd = 0; for (const g of got) dd += drama(x, z, g.id, rdk < g.c.river ? { ...g.c, river: rdk } : g.c, inside - wander) * g.w; c.e += dd / W; }
+  // (test 44) And no flat plains any more.
+  if (!c.sea && c.e > 0.5) { const amp = got.reduce((s, g) => s + (ROLL[g.id] ?? 1) * g.w, 0) / W; c.e += rolling(x, z, c, inside - wander, Math.min(c.river, rdk)) * amp; }
   // A city keeps its own ground, whichever land it stands nearest the edge of.
   const city = got.find((g) => g.c.city);
   if (city) { c.city = city.c.city; c.e = city.c.e; }
@@ -459,10 +461,29 @@ function keeper() {
     },
   };
 }
-const KEEP2 = keeper(), KEEP3 = keeper();
-export function setKeep(cells, cells3) { KEEP2.set(cells); KEEP3.set(cells3); }
+const KEEP2 = keeper(), KEEP3 = keeper(), KEEP4 = keeper();   // (KEEP4: the rolling ground of test 44)
+export function setKeep(cells, cells3, cells4) { KEEP2.set(cells); KEEP3.set(cells3); KEEP4.set(cells4); }
 export const keepCells = () => KEEP2.cells();
 export const keepCells3 = () => KEEP3.cells();
+export const keepCells4 = () => KEEP4.cells();
+// ---------- rolling ground (test 44) ----------
+// The plains between the hills were still flat as a table, and so was the land for a kilometre or two round every city,
+// river and coast. Now everywhere rolls: long low swells, smaller humps and dips, and here and there a steeper knoll,
+// coming right up to the rivers' banks, the shores and a few hundred metres from the city walls. Never inside a city,
+// never in a river, lake or cenote, and not where anybody had built before it came (`KEEP4`, and `KEEP2`).
+const ROLL = { mediterranean: 1, asia: 1, egypt: 0.55, yucatan: 0.8 };
+function rolling(x, z, c, inland, river) {
+  if (c.cenote || c.city) return 0;
+  let fade = smooth(0.12, 0.9, inland) * smooth(0.1, 0.6, c.land) * smooth(0.32, 0.8, river);
+  for (const C of MAPS.world.cities) { const d = Math.hypot(x - C.x, z - C.z); if (d < C.r + 1.4) fade *= smooth(C.r + 0.3, C.r + 1.3, d); }
+  if (fade < 0.001) return 0;
+  const k2 = KEEP2.at(x * KM, z * KM), k4 = KEEP4.at(x * KM, z * KM);
+  if (k2 > 0.999 || k4 > 0.999) return 0;
+  const swell = (fbm(x, z, 0.55, 4, 401) * 0.5 + 0.5) * 14;                 // long low swells
+  const hump = fbm(x, z, 2.4, 3, 403) * 5 + fbm(x, z, 6.5, 2, 407) * 2.2;   // humps and dips, big and small
+  const knoll = Math.pow(smooth(0.25, 0.75, fbm(x, z, 0.9, 3, 405) * 0.5 + 0.5), 2) * 16;   // the odd steeper knoll
+  return (swell + hump + knoll) * fade * (1 - k2) * (1 - k4);
+}
 const keepAt = (bx, bz) => KEEP2.at(bx, bz);
 
 // ---------- the land at one spot ----------
