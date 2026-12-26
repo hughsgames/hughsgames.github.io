@@ -31,7 +31,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '22 Dec 2026 · Polis World 2 (test 41)';
+const BUILD = '26 Dec 2026 · Polis World 2 (test 42)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
@@ -6363,6 +6363,39 @@ function soilY(x, z) {
   }
   return 0;
 }
+/// (test 42) Putting you on the ground. The game used to set you at world.groundY, which counts the top of a tree, a
+/// bamboo cane or a cactus as ground, so you could start a world, wake up or arrive somewhere up in the treetops; and a
+/// saved spot could be in the air or (after the ground changed in test 36) inside a hill.
+const notGround = (b) => isTree(b) || COLUMN.has(b);
+/// Can you stand at (x, y, z)? Room for your body, and real ground or a built floor under your feet (or water round you).
+function canStand(x, y, z) {
+  if (collides(x, y + 0.01, z)) return false;
+  const fx = Math.floor(x), fz = Math.floor(z), b = world.get(fx, Math.floor(y - 0.05), fz);
+  if (IS_WATER[world.get(fx, Math.floor(y + 0.2), fz)]) return true;
+  return !!IS_SOLID[b] && !notGround(b) && y - Math.floor(y - 0.05) <= (BLOCKS[b].topY ?? 1) + 0.06;
+}
+/// The height to stand at in the column (x, z), nearest to `fromY`: down first (out of a tree, or down from the air onto
+/// the floor below you), then up (out of a hill). Null if there's nowhere.
+function standY(x, z, fromY) {
+  const fx = Math.floor(x), fz = Math.floor(z), tops = [];
+  for (let y = H - 2; y >= 1; y--) {
+    const b = world.get(fx, y - 1, fz);
+    if (IS_SOLID[b] && !notGround(b)) { const top = y - 1 + (BLOCKS[b].topY ?? 1); if (!collides(x, top + 0.01, z)) tops.push(top); }
+  }
+  const below = tops.find((t) => t <= fromY + 0.6), above = tops.filter((t) => t > fromY + 0.6).pop();
+  // Inside a block (the ground rose round you): up to the nearest place above first, so you don't drop into a cave.
+  return collides(x, fromY + 0.01, z) ? above ?? below ?? null : below ?? above ?? null;
+}
+/// Put you on the ground at (x, z), or as near it as there's dry ground to stand on. `fromY` keeps you on the floor you
+/// were on (a saved spot, an upper storey you built); without it you go on the ground itself.
+function setOnGround(x, z, fromY) {
+  let y = fromY != null ? standY(x, z, fromY) : null;
+  if (y == null) {
+    const sp = groundSpot(x, z, 16);
+    if (sp) { [x, z] = sp; y = sp[2]; } else { y = soilY(Math.floor(x), Math.floor(z)) || world.groundY(Math.floor(x), Math.floor(z)); }
+  }
+  P.x = x; P.z = z; P.y = y; P.vx = P.vy = P.vz = 0;
+}
 /// Somewhere a person can stand on the real ground near (x, z): on the soil, not on top of a tree's leaves (the
 /// ordinary nearestLand counts a tree's crown as ground, which put the survivor up in the treetops), with room for
 /// their head. [x, z, y] or null.
@@ -7832,7 +7865,7 @@ function updatePlayer(dt) {
     P.vy = 0;
   } else { P.y = ny; P.ground = false; }
   P.x = Math.max(1, Math.min(world.n - 1, P.x)); P.z = Math.max(1, Math.min(world.n - 1, P.z));
-  if (P.y < -10) { P.y = world.groundY(Math.floor(P.x), Math.floor(P.z)) + 1; P.vy = 0; }
+  if (P.y < -10) setOnGround(P.x, P.z);
   // Body.
   const b = playerBody;
   b.g.position.set(P.x, P.y, P.z);
@@ -8209,8 +8242,7 @@ function faint(from, why) {
     for (const n of wanderers) if (n.chase) { n.chase = false; n.leaving = true; }
     for (const n of npcs) if (n.chase) endChase(n);
     const wake = (xz, where) => {
-      [P.x, P.z] = xz;
-      P.y = world.groundY(Math.floor(P.x), Math.floor(P.z)); P.vx = P.vy = P.vz = 0; P.pushT = 0;
+      setOnGround(xz[0], xz[1]); P.pushT = 0;
       G.health = 10; G.hunger = Math.max(G.hunger, 5);
       for (const m of mobs) if (m.angry > 0) { m.angry = 0; m.flee = 3; }
       $('fade').classList.remove('on'); refreshHud();
@@ -8837,7 +8869,7 @@ function travel(x, z) {
   if (machines && machines.riding) machines.leave(P, true);   // the machine stays behind where you left it
   if (P.ride) { const m = P.ride; P.ride = null; m.ridden = false; m.tx = m.x; m.tz = m.z; m.home = [m.x, m.z]; }   // your horse stays where it was grazing
   const [lx, lz] = world.nearestLand(Math.floor(x), Math.floor(z));
-  P.x = lx + 0.5; P.z = lz + 0.5; P.y = world.groundY(lx, lz); P.vy = 0;
+  setOnGround(lx + 0.5, lz + 0.5);
   closePanels();
   message('You travelled there.');
 }
@@ -9257,9 +9289,11 @@ function guestSave() {
 function guestArrived() {
   const at = guestWorld.at;
   if (Array.isArray(at)) {
+    let placed = false;
     for (const [ox, oz] of [[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6], [1.3, 1.3], [-1.3, -1.3], [0, 0]]) {
-      if (!collides(at[0] + ox, at[1], at[2] + oz)) { P.x = at[0] + ox; P.y = at[1]; P.z = at[2] + oz; break; }
+      if (canStand(at[0] + ox, at[1], at[2] + oz)) { P.x = at[0] + ox; P.y = at[1]; P.z = at[2] + oz; placed = true; break; }
     }
+    if (!placed) setOnGround(at[0] + 1.6, at[2], at[1]);   // (the host is up a tree or in the air: you go on the ground below)
     P.yaw = Math.atan2(at[0] - P.x, at[2] - P.z) || 0;
   }
   guestWorld.edits = null;   // (built: no need to keep that copy)
@@ -10037,15 +10071,15 @@ function start() {
     const inCity = (x, z) => changed.some((id) => { const c = G.cities[id], p = G.placed[id], k = id === 'worldBank' ? 6 : 2; return (c && Math.abs(x - c.center[0]) <= c.R + 8 && Math.abs(z - c.center[1]) <= c.R + 8) || (p && x >= p.rect[0] - k && x <= p.rect[2] + k && z >= p.rect[1] - k && z <= p.rect[3] + k); });
     for (let i = 0; i + 1 < s.edits.length; i += 2) G.edits.set(s.edits[i], s.edits[i + 1]);   // (already in the world: it puts them back as each chunk is made)
     inv.slots = s.inv.map((x) => x && ITEM[x.id] ? x : null);
-    if (s.p) [P.x, P.y, P.z, P.yaw, P.pitch] = s.p;
-    else { [P.x, P.z] = G.camp.spawn; P.y = world.groundY(Math.floor(P.x), Math.floor(P.z)); P.yaw = 0; P.pitch = -0.2; }
+    if (s.p) { [P.x, P.y, P.z, P.yaw, P.pitch] = s.p; if (!canStand(P.x, P.y, P.z)) setOnGround(P.x, P.z, P.y); }
+    else { setOnGround(G.camp.spawn[0], G.camp.spawn[1]); P.yaw = 0; P.pitch = -0.2; }
     money.load(s.money);
     G.clock = s.clock; G.stars = s.stars; G.found = new Set(s.found); G.talked = new Set(s.talked); G.hunger = s.hunger; G.health = s.health ?? 10; selected = s.sel ?? 0; G.firstPerson = s.fp2 ?? true; G.relics = new Set(s.relics || []); G.villagers = s.villagers || []; G.worn = { body: null, head: null, neck: null, ...(s.worn || {}) }; G.aim = s.aim || null; if (G.aim && (G.aim.x > world.n || G.aim.z > world.n)) G.aim = null; G.giftDay = s.giftDay ?? Math.floor(G.clock / 1440); G.favour = s.favour || {}; G.kingTask = s.kingTask || {}; G.royal = !!s.royal;
     if (s.oneWorld && !G.talked.has('_oneworld')) { G.talked.add('_oneworld'); setTimeout(() => message('The four lands are one big world now! Everything you built in each land is still there. Press M and click "Whole world" to see it all.'), 5000); }
     for (const [i, b] of G.edits) if (b === 60) { const n = world.n; world.set(i % n, Math.floor(i / (n * n)), Math.floor(i / n) % n, 59); }
   } else {
     inv.add('bronzePickaxe', 1); inv.add('bronzeAxe', 1); inv.add('apple', 4); inv.add('torch', 3);
-    [P.x, P.z] = G.camp.spawn; P.y = world.groundY(Math.floor(P.x), Math.floor(P.z));
+    setOnGround(G.camp.spawn[0], G.camp.spawn[1]);
     const tx = G.camp.door[0] + 0.5 - P.x, tz = G.camp.door[1] + 0.5 - P.z;
     P.yaw = Math.atan2(tx, tz); P.pitch = -0.2;
   }
@@ -10210,5 +10244,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, capitalPlan, palisadePlan, planRoad, layPaths, PATHS, PATH_QUEUE, roadsForAll, stillNeeds, SELF, RECIPES, fellTree, get drops() { return drops; }, get fx() { return fx; }, buildSite, soilY, startTrick, TRICKS, REAL, lifeSize, seaLife, seaAbility, makeSwimmer, ABILITY, climbOf, updateSwimmers, touchSwimmer, puffs, weaponDown, weaponUp, showBuildingStats, allBuildings, buildingHere, villageDay, soldierPower, addMob, updateVillage, save, toggleBeams, updateBeams, openStation, SELF, selectSlot, updateDrops, throwHeld, soilY, G2edits() { return G.edits; }, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, capitalPlan, palisadePlan, planRoad, layPaths, PATHS, PATH_QUEUE, roadsForAll, stillNeeds, SELF, RECIPES, fellTree, get drops() { return drops; }, get fx() { return fx; }, buildSite, soilY, canStand, standY, setOnGround, startTrick, TRICKS, REAL, lifeSize, seaLife, seaAbility, makeSwimmer, ABILITY, climbOf, updateSwimmers, touchSwimmer, puffs, weaponDown, weaponUp, showBuildingStats, allBuildings, buildingHere, villageDay, soldierPower, addMob, updateVillage, save, toggleBeams, updateBeams, openStation, SELF, selectSlot, updateDrops, throwHeld, soilY, G2edits() { return G.edits; }, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
 boot();

@@ -482,6 +482,12 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   (`sexes()` in `VARIANTS` for lion, deer, peacock, junglefowl, duck, mouflon, aurochs, ibex, bezoar, blackbuck, saiga,
   quetzal, muntjac: a herd has a male or two and mostly females, mates are a male and a female, the young are either);
   more prey and predators in `ecology.js`.
+- Test 42 (26 Dec): **you always start on the ground.** Everywhere the game puts you (a new world, loading a save, waking
+  after fainting, travelling, `P.y < -10`, a guest arriving) goes through `setOnGround`, not `world.groundY`, which counts
+  a treetop, a bamboo cane or a cactus as ground (`notGround`). A saved spot is kept if `canStand` (room for your body and
+  a real or built floor under your feet, or water round you); otherwise `standY` takes you down to the floor below (out of
+  a tree, out of the air) or, if you're inside a block, up to the nearest place above. With nothing in the column,
+  `groundSpot` finds dry soil within 16 m.
 
 ## The other two versions
 
