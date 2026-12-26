@@ -9,6 +9,8 @@
 // the Play button.
 
 const SR_HINT = 44100;
+const MUSIC_VOL = 0.8;      // the music's loudness against everything else
+const MAX_VOICES = 40;     // sounds playing at once; past this new ones are skipped so a weak machine never stutters
 
 // ---------- the scales each land plays in ----------
 // Steps in semitones from the root. These are the real modes those places used, as far as anyone can tell.
@@ -44,7 +46,7 @@ export const LANDS = {
 // Which land each city belongs to. (The keys are the city ids the game already uses.)
 export const CITY_LAND = {
   rome: 'rome',
-  athens: 'greece', olympia: 'greece', alexandria: 'greece',   // Alexandria was a Greek city, in Egypt
+  athens: 'greece', olympia: 'greece', delphi: 'greece', alexandria: 'greece',   // Alexandria was a Greek city, in Egypt
   giza: 'egypt',
   babylon: 'babylon',
   persepolis: 'persia',
@@ -77,25 +79,59 @@ export class Sound {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    this.ctx = new AC();
+    // 'playback' asks for a bigger buffer: a busy iPad or Mac then never runs the sound dry, which is what
+    // turns music into crackle and static.
+    const make = () => { try { return new AC({ latencyHint: 'playback' }); } catch (e) { return new AC(); } };
+    this.ctx = make();
+    // iPhones and iPads sometimes hand out a sound context at the wrong sample rate (44.1 kHz against the speaker's
+    // 48 kHz, or the other way round), and then everything comes out as loud crackling static. The known cure: play
+    // one silent sample at the speaker's rate, close that context, and make another, which then comes out right.
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (ios && this.ctx.sampleRate !== 48000) {
+      try {
+        const old = this.ctx, src = old.createBufferSource();
+        src.buffer = old.createBuffer(1, 1, 48000); src.connect(old.destination); src.start(0); src.disconnect();
+        old.close();
+      } catch (e) {}
+      this.ctx = make();
+    }
     const c = this.ctx;
+    // Safari and the app pause the sound when the page is hidden or a call comes in: start it again on return.
+    const wake = () => { if (this.ctx && this.ctx.state !== 'running' && !document.hidden) this.ctx.resume().catch(() => {}); };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('focus', wake);
+    this.voices = 0;
 
-    // Everything goes through here, so one knob turns the whole game down.
+    // Everything goes through here, so one knob turns the whole game down. A limiter after it keeps a pile of
+    // sounds at once from clipping (clipping is a harsh crackle).
     this.master = c.createGain();
     this.master.gain.value = this.on ? 0.9 : 0;
-    this.master.connect(c.destination);
+    const limit = c.createDynamicsCompressor();
+    limit.threshold.value = -6; limit.knee.value = 6; limit.ratio.value = 12; limit.attack.value = 0.003; limit.release.value = 0.2;
+    this.master.connect(limit); limit.connect(c.destination);
 
     // A little room to play in: a short hand-made echo, so notes don't sound like they're in a box.
-    this.room = c.createConvolver();
-    this.room.buffer = this.makeRoom(1.6, 2.4);
-    this.roomGain = c.createGain(); this.roomGain.gain.value = 0.3;
-    this.room.connect(this.roomGain); this.roomGain.connect(this.master);
+    // (a pair of short echoes rather than a convolver: a convolver is heavy work for a phone's sound thread,
+    // and when that thread falls behind, sound breaks up into static)
+    this.room = c.createGain();
+    const roomOut = c.createGain();
+    for (const [time, fb] of [[0.083, 0.38], [0.131, 0.33]]) {
+      const dl = c.createDelay(0.5); dl.delayTime.value = time;
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
+      const back = c.createGain(); back.gain.value = fb;
+      this.room.connect(dl); dl.connect(lp); lp.connect(back); back.connect(dl); lp.connect(roomOut);
+    }
+    this.roomGain = c.createGain(); this.roomGain.gain.value = 0.25;
+    roomOut.connect(this.roomGain); this.roomGain.connect(this.master);
 
     this.sfx = c.createGain(); this.sfx.gain.value = 0.9; this.sfx.connect(this.master);
     const sfxRoom = c.createGain(); sfxRoom.gain.value = 0.18; this.sfx.connect(sfxRoom); sfxRoom.connect(this.room);
 
-    this.music = c.createGain(); this.music.gain.value = this.musicOn ? 0.5 : 0; this.music.connect(this.master);
-    const musicRoom = c.createGain(); musicRoom.gain.value = 0.55; this.music.connect(musicRoom); musicRoom.connect(this.room);
+    // The music, softened at the top so the plucked and blown notes are warm rather than buzzy.
+    this.music = c.createGain(); this.music.gain.value = this.musicOn ? MUSIC_VOL : 0;
+    const warm = c.createBiquadFilter(); warm.type = 'lowpass'; warm.frequency.value = 3800; warm.Q.value = 0.5;
+    this.music.connect(warm); warm.connect(this.master);
+    const musicRoom = c.createGain(); musicRoom.gain.value = 0.35; warm.connect(musicRoom); musicRoom.connect(this.room);
 
     // The bed of sound under everything: wind, and the sea when you're near it.
     this.bedGain = c.createGain(); this.bedGain.gain.value = 0; this.bedGain.connect(this.master);
@@ -110,7 +146,9 @@ export class Sound {
     const c = this.ctx, n = Math.floor(c.sampleRate * seconds), buf = c.createBuffer(2, n, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const d = buf.getChannelData(ch);
-      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, decay);
+      // Noise smoothed twice: a warm, woody room rather than a hiss.
+      let a = 0, b = 0;
+      for (let i = 0; i < n; i++) { a += ((Math.random() * 2 - 1) - a) * 0.35; b += (a - b) * 0.35; d[i] = b * 2.2 * Math.pow(1 - i / n, decay); }
     }
     return buf;
   }
@@ -134,7 +172,7 @@ export class Sound {
     const c = this.ctx;
     const src = this.noiseLoop(5);
     const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1100; hp.Q.value = 0.4;
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 7000;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5000;
     const g = c.createGain(); g.gain.value = 0;
     src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(this.master);
     // A soft patter underneath, so heavy rain has some weight to it.
@@ -150,16 +188,16 @@ export class Sound {
     if (!this.ctx || !this.rain) return;
     const t = this.ctx.currentTime;
     const a = this.on ? Math.max(0, Math.min(amount, 1)) : 0;
-    this.rain.g.gain.setTargetAtTime(a * 0.09 * (0.3 + 0.7 * openness), t, 1.0);
+    this.rain.g.gain.setTargetAtTime(a * 0.06 * (0.3 + 0.7 * openness), t, 1.0);
     this.rain.g2.gain.setTargetAtTime(a * a * 0.05, t, 1.4);
     // Under a roof the hiss loses its top end and turns into a drumming.
-    this.rain.lp.frequency.setTargetAtTime(900 + 6100 * openness, t, 1.2);
+    this.rain.lp.frequency.setTargetAtTime(900 + 4100 * openness, t, 1.2);
   }
 
   makeWind() {
     const c = this.ctx;
     const src = this.noiseLoop(5);
-    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 480; bp.Q.value = 0.6;
+    const bp = c.createBiquadFilter(); bp.type = 'lowpass'; bp.frequency.value = 380; bp.Q.value = 0.5;
     const g = c.createGain(); g.gain.value = 0.5;
     src.connect(bp); bp.connect(g); g.connect(this.bedGain);
     // The wind rises and falls on its own.
@@ -176,22 +214,31 @@ export class Sound {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(sound ? 0.9 : 0, t, 0.1);
-    this.music.gain.setTargetAtTime(music && sound ? 0.5 : 0, t, 0.3);
+    this.music.gain.setTargetAtTime(music && sound ? MUSIC_VOL : 0, t, 0.3);
   }
 
   /// How loud the wind and sea are right now (0 when you're indoors or underground).
   setBed(level, sea) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.bedGain.gain.setTargetAtTime(level * 0.16, t, 1.2);
-    if (this.wind) this.wind.bp.frequency.setTargetAtTime(sea ? 260 : 520, t, 2.0);
+    // (kept silent: on laptop and phone speakers any steady noise, however low it's filtered, is heard as static)
+    this.bedGain.gain.setTargetAtTime(level * 0, t, 1.2);
+    if (this.wind) this.wind.bp.frequency.setTargetAtTime(sea ? 300 : 380, t, 2.0);
+  }
+
+  /// A clean little tune, for telling whether the speaker itself is crackling (it should be pure notes).
+  check() {
+    this.start(); if (!this.ctx) return;
+    const t = this.ctx.currentTime + 0.05;
+    [0, 4, 7, 12].forEach((n, i) => this.tone(440 * semitone(n), { type: 'sine', dur: 0.5, gain: 0.3, attack: 0.02, when: t + i * 0.35 }));
+    return { rate: this.ctx.sampleRate, state: this.ctx.state, base: this.ctx.baseLatency, out: this.ctx.outputLatency };
   }
 
   // ---------- the little sounds things make ----------
 
   /// One note: an oscillator with an envelope, which is all most game sounds are.
   tone(freq, { type = 'sine', dur = 0.18, gain = 0.3, attack = 0.005, slideTo = 0, when = 0, dest = null } = {}) {
-    if (!this.ctx || !this.on) return;
+    if (!this.ctx || !this.on || this.voices >= MAX_VOICES) return;
     const c = this.ctx, t = (when || c.currentTime);
     const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t);
     if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
@@ -201,11 +248,12 @@ export class Sound {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(dest || this.sfx);
     o.start(t); o.stop(t + dur + 0.02);
+    this.voices++; o.onended = () => { this.voices--; o.disconnect(); g.disconnect(); };
   }
 
   /// A knock, a crunch, a splash: filtered noise with an envelope.
   noise(freq, { dur = 0.16, gain = 0.3, q = 1, type = 'bandpass', sweepTo = 0, when = 0, dest = null } = {}) {
-    if (!this.ctx || !this.on) return;
+    if (!this.ctx || !this.on || this.voices >= MAX_VOICES) return;
     const c = this.ctx, t = (when || c.currentTime);
     const n = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, n, c.sampleRate);
     const d = buf.getChannelData(0);
@@ -218,6 +266,7 @@ export class Sound {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(f); f.connect(g); g.connect(dest || this.sfx);
     src.start(t); src.stop(t + dur);
+    this.voices++; src.onended = () => { this.voices--; src.disconnect(); f.disconnect(); g.disconnect(); };
   }
 
   /// Every sound the game asks for by name. Materials change the sound of digging and walking.
@@ -291,6 +340,14 @@ export class Sound {
         this.noise(300 * r(0.9, 1.15), { dur: 0.12, gain: 0.6, q: 1.6, sweepTo: 140 });
         break;
       }
+      case 'call': {   // an animal's call: arg [start pitch, end pitch, seconds, waveform or 'noise']
+        const [f0, f1, dur, type] = arg || [400, 300, 0.4, 'sine'];
+        if (type === 'noise') { this.noise(f0, { dur, gain: 0.25, q: 2, sweepTo: f1 }); break; }
+        this.tone(f0 * r(0.92, 1.08), { type, dur, gain: type === 'sine' ? 0.14 : 0.07, slideTo: f1 });
+        if (type === 'sawtooth') this.tone(f0 * 0.5, { type: 'triangle', dur, gain: 0.08, slideTo: f1 * 0.5 });
+        break;
+      }
+      case 'swoosh': this.noise(r(1500, 1900), { dur: 0.18, gain: 0.35, q: 0.9, sweepTo: r(500, 700) }); break;   // a blade or a spear through the air
       case 'jump': this.tone(330, { type: 'sine', dur: 0.12, gain: 0.16, slideTo: 480 }); break;
       case 'land': this.noise(320, { dur: 0.13, gain: 0.45, q: 0.7, sweepTo: 130 }); break;
       case 'splash':
@@ -363,7 +420,7 @@ export class Sound {
         this.tone(f * 1.2, { type: 'sine', dur: 0.07, gain: 0.11, slideTo: f * 0.9, when: this.ctx.currentTime + 0.1 });
         break;
       }
-      case 'cricket': this.noise(4600, { dur: 0.05, gain: 0.45, q: 9 }); this.noise(4600, { dur: 0.05, gain: 0.35, q: 9, when: this.ctx.currentTime + 0.08 }); break;
+      case 'cricket': for (let k = 0; k < 3; k++) this.tone(4200, { type: 'sine', dur: 0.03, gain: 0.035, attack: 0.004, when: this.ctx.currentTime + k * 0.06 }); break;   // three pure chirps (noise bursts sounded like static)
     }
   }
 
@@ -384,7 +441,7 @@ export class Sound {
         // Plucked: a bright attack that dies away, plus a quiet octave above for shimmer.
         this.tone(freq, { type: 'triangle', dur: dur * 1.6, gain, attack: 0.004, when: at, dest });
         this.tone(freq * 2, { type: 'sine', dur: dur * 0.8, gain: gain * 0.3, attack: 0.004, when: at, dest });
-        if (voice === 'sitar') this.tone(freq * 1.5, { type: 'sawtooth', dur: dur * 0.5, gain: gain * 0.12, when: at, dest });
+        if (voice === 'sitar') this.tone(freq * 1.5, { type: 'triangle', dur: dur * 0.5, gain: gain * 0.15, when: at, dest });
         break;
       }
       case 'bell': {
@@ -395,9 +452,8 @@ export class Sound {
       case 'reed': case 'pipe': case 'flute': case 'ocarina': {
         // Blown: a slower start and a steadier note.
         const soft = voice === 'flute' || voice === 'ocarina';
-        this.tone(freq, { type: soft ? 'sine' : 'sawtooth', dur: dur * 1.1, gain: gain * (soft ? 1.1 : 0.55), attack: soft ? 0.08 : 0.03, when: at, dest });
+        this.tone(freq, { type: soft ? 'sine' : 'triangle', dur: dur * 1.1, gain: gain * (soft ? 1.1 : 0.8), attack: soft ? 0.08 : 0.03, when: at, dest });
         if (!soft) this.tone(freq * 2, { type: 'sine', dur: dur, gain: gain * 0.2, attack: 0.03, when: at, dest });
-        if (soft) this.noise(freq * 2, { dur: 0.08, gain: gain * 0.1, q: 6, when: at, dest });   // the breath
         break;
       }
       default:
@@ -408,16 +464,15 @@ export class Sound {
   drumHit(kind, at, strong) {
     const dest = this.music;
     switch (kind) {
-      case 'frame':
-        this.noise(190, { dur: strong ? 0.3 : 0.18, gain: strong ? 0.22 : 0.1, q: 1.4, sweepTo: 90, when: at, dest });
+      case 'frame':     // a skin drum held in the hand: a soft deep thump
+        this.tone(strong ? 120 : 160, { type: 'sine', dur: strong ? 0.32 : 0.18, gain: strong ? 0.24 : 0.12, slideTo: strong ? 70 : 100, when: at, dest });
         break;
       case 'tabor':
-        this.noise(240, { dur: 0.12, gain: strong ? 0.2 : 0.09, q: 2, sweepTo: 120, when: at, dest });
-        if (strong) this.tone(90, { type: 'sine', dur: 0.18, gain: 0.16, slideTo: 55, when: at, dest });
+        this.tone(strong ? 95 : 180, { type: 'sine', dur: strong ? 0.22 : 0.1, gain: strong ? 0.22 : 0.1, slideTo: strong ? 55 : 120, when: at, dest });
         break;
       case 'tabla':
         if (strong) this.tone(150, { type: 'sine', dur: 0.3, gain: 0.18, slideTo: 80, when: at, dest });
-        else this.noise(900, { dur: 0.09, gain: 0.1, q: 5, when: at, dest });
+        else this.tone(420, { type: 'sine', dur: 0.12, gain: 0.08, slideTo: 380, when: at, dest });
         break;
       case 'woodblock':
         this.tone(strong ? 1150 : 900, { type: 'square', dur: 0.05, gain: strong ? 0.1 : 0.05, when: at, dest });
@@ -467,7 +522,17 @@ export class Sound {
       const at = this.nextNoteAt, b = this.beat;
       // A phrase of 16, then a bar of quiet to breathe.
       const resting = (this.phrase % 3) === 2 && b >= 8;
-      if (!resting && Math.random() < L.density) {
+      // Under the tune, a soft chord at the start of each half bar: the root, then the fourth or fifth, so it
+      // sounds like music even between notes.
+      if (b % 8 === 0) {
+        const chordDeg = b === 0 ? 0 : [3, 4, 0, 4][this.phrase % 4];
+        const cn = scale[chordDeg % scale.length] ?? 0, cf = scale[(chordDeg + 2) % scale.length] ?? 7;
+        const base = L.root * 0.5 * semitone(cn);
+        for (const f of [base, L.root * 0.5 * semitone(cf + (cf < cn ? 12 : 0)), base * 2]) {
+          this.tone(f, { type: 'sine', dur: step * 8, gain: 0.05, attack: 0.25, when: at, dest: this.music });
+        }
+      }
+      if (!resting && Math.random() < Math.max(0.5, L.density)) {
         // Walk up and down the scale rather than jumping about, and land on the root at phrase ends.
         let deg;
         if (b === 0) deg = 0;
