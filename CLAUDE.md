@@ -550,6 +550,9 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   every land's music play with no errors and the voice count returns to 0; `main` builds a world, saves and continues.
   `play('call', …)` now ignores an argument that isn't an array. t48's sea check moved to 70000,10000 (88000,10800 is
   dry land at 165 m since the dramatic ground).
+- Test 50 (26 Dec): **no constant hum.** The drone (three oscillators held for as long as you're in a land, `setDrone`)
+  is off (`DRONE = false`); the soft chords under the tune are shorter and quieter (5 eighths, 0.035), so the music falls
+  fully silent between phrases (quietest quarter-second ~0). Same `audio.js` on `main` and the artifact.
 
 ## The other two versions
 

@@ -32,7 +32,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '26 Dec 2026 · Polis World 2 (test 49)';
+const BUILD = '26 Dec 2026 · Polis World 2 (test 50)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
