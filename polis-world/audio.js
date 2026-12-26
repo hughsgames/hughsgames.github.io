@@ -9,6 +9,7 @@
 // the Play button.
 
 const SR_HINT = 44100;
+const DRONE = false;      // the old held drone (a constant hum); off
 const MUSIC_VOL = 0.8;      // the music's loudness against everything else
 const MAX_VOICES = 40;     // sounds playing at once; past this new ones are skipped so a weak machine never stutters
 
@@ -341,7 +342,7 @@ export class Sound {
         break;
       }
       case 'call': {   // an animal's call: arg [start pitch, end pitch, seconds, waveform or 'noise']
-        const [f0, f1, dur, type] = arg || [400, 300, 0.4, 'sine'];
+        const [f0, f1, dur, type] = Array.isArray(arg) ? arg : [400, 300, 0.4, 'sine'];
         if (type === 'noise') { this.noise(f0, { dur, gain: 0.25, q: 2, sweepTo: f1 }); break; }
         this.tone(f0 * r(0.92, 1.08), { type, dur, gain: type === 'sine' ? 0.14 : 0.07, slideTo: f1 });
         if (type === 'sawtooth') this.tone(f0 * 0.5, { type: 'triangle', dur, gain: 0.08, slideTo: f1 * 0.5 });
@@ -492,6 +493,9 @@ export class Sound {
       old.oscs.forEach((o) => o.stop(t + 6));
       this.drone = null;
     }
+    // No drone any more: three oscillators held on for ever were a constant hum under everything. The soft chords
+    // in tick() (which swell and fade every half bar) give the harmony instead.
+    if (!DRONE) return;
     const L = LANDS[land];
     const g = c.createGain(); g.gain.value = 0.0001; g.connect(this.music);
     g.gain.setTargetAtTime(L.drone, t + 0.4, 1.6);
@@ -529,7 +533,7 @@ export class Sound {
         const cn = scale[chordDeg % scale.length] ?? 0, cf = scale[(chordDeg + 2) % scale.length] ?? 7;
         const base = L.root * 0.5 * semitone(cn);
         for (const f of [base, L.root * 0.5 * semitone(cf + (cf < cn ? 12 : 0)), base * 2]) {
-          this.tone(f, { type: 'sine', dur: step * 8, gain: 0.05, attack: 0.25, when: at, dest: this.music });
+          this.tone(f, { type: 'sine', dur: step * 5, gain: 0.035, attack: 0.2, when: at, dest: this.music });
         }
       }
       if (!resting && Math.random() < Math.max(0.5, L.density)) {
