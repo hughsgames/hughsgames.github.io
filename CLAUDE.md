@@ -536,6 +536,11 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   a limiter sits before the speakers, at most `MAX_VOICES` sounds at once (`voices`, counted down in `onended`), and
   the context resumes on returning to the page. Check by recording `Sound` through a ScriptProcessor in Chromium and
   comparing the wind's and the music's levels (wind now ~16 dB under).
+- Test 47 (26 Dec): still static on William's iPhone (played from Xcode on a real device). On iOS the context is
+  remade once if its sample rate isn't 48 kHz (play one silent sample, close, make again: the known cure for iOS's
+  wrong-rate crackle), the echo is two feedback delays instead of a ConvolverNode (much less work for a phone's sound
+  thread), and the controls window has a **Sound check** (`sound.check()`: four pure notes, and shows the rate and state)
+  to tell a speaker or context fault from the music.
 
 ## The other two versions
 

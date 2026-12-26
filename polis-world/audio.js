@@ -81,7 +81,20 @@ export class Sound {
     if (!AC) return;
     // 'playback' asks for a bigger buffer: a busy iPad or Mac then never runs the sound dry, which is what
     // turns music into crackle and static.
-    try { this.ctx = new AC({ latencyHint: 'playback' }); } catch (e) { this.ctx = new AC(); }
+    const make = () => { try { return new AC({ latencyHint: 'playback' }); } catch (e) { return new AC(); } };
+    this.ctx = make();
+    // iPhones and iPads sometimes hand out a sound context at the wrong sample rate (44.1 kHz against the speaker's
+    // 48 kHz, or the other way round), and then everything comes out as loud crackling static. The known cure: play
+    // one silent sample at the speaker's rate, close that context, and make another, which then comes out right.
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (ios && this.ctx.sampleRate !== 48000) {
+      try {
+        const old = this.ctx, src = old.createBufferSource();
+        src.buffer = old.createBuffer(1, 1, 48000); src.connect(old.destination); src.start(0); src.disconnect();
+        old.close();
+      } catch (e) {}
+      this.ctx = make();
+    }
     const c = this.ctx;
     // Safari and the app pause the sound when the page is hidden or a call comes in: start it again on return.
     const wake = () => { if (this.ctx && this.ctx.state !== 'running' && !document.hidden) this.ctx.resume().catch(() => {}); };
@@ -98,10 +111,18 @@ export class Sound {
     this.master.connect(limit); limit.connect(c.destination);
 
     // A little room to play in: a short hand-made echo, so notes don't sound like they're in a box.
-    this.room = c.createConvolver();
-    this.room.buffer = this.makeRoom(1.2, 2.6);
+    // (a pair of short echoes rather than a convolver: a convolver is heavy work for a phone's sound thread,
+    // and when that thread falls behind, sound breaks up into static)
+    this.room = c.createGain();
+    const roomOut = c.createGain();
+    for (const [time, fb] of [[0.083, 0.38], [0.131, 0.33]]) {
+      const dl = c.createDelay(0.5); dl.delayTime.value = time;
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
+      const back = c.createGain(); back.gain.value = fb;
+      this.room.connect(dl); dl.connect(lp); lp.connect(back); back.connect(dl); lp.connect(roomOut);
+    }
     this.roomGain = c.createGain(); this.roomGain.gain.value = 0.25;
-    this.room.connect(this.roomGain); this.roomGain.connect(this.master);
+    roomOut.connect(this.roomGain); this.roomGain.connect(this.master);
 
     this.sfx = c.createGain(); this.sfx.gain.value = 0.9; this.sfx.connect(this.master);
     const sfxRoom = c.createGain(); sfxRoom.gain.value = 0.18; this.sfx.connect(sfxRoom); sfxRoom.connect(this.room);
@@ -202,6 +223,14 @@ export class Sound {
     const t = this.ctx.currentTime;
     this.bedGain.gain.setTargetAtTime(level * 0.06, t, 1.2);
     if (this.wind) this.wind.bp.frequency.setTargetAtTime(sea ? 300 : 380, t, 2.0);
+  }
+
+  /// A clean little tune, for telling whether the speaker itself is crackling (it should be pure notes).
+  check() {
+    this.start(); if (!this.ctx) return;
+    const t = this.ctx.currentTime + 0.05;
+    [0, 4, 7, 12].forEach((n, i) => this.tone(440 * semitone(n), { type: 'sine', dur: 0.5, gain: 0.3, attack: 0.02, when: t + i * 0.35 }));
+    return { rate: this.ctx.sampleRate, state: this.ctx.state, base: this.ctx.baseLatency, out: this.ctx.outputLatency };
   }
 
   // ---------- the little sounds things make ----------

@@ -32,7 +32,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '26 Dec 2026 · Polis World 2 (test 46)';
+const BUILD = '26 Dec 2026 · Polis World 2 (test 47)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
@@ -8745,6 +8745,11 @@ $('btnGuide2')?.addEventListener('click', () => togglePanel('guide'));
 $('btnVillage2')?.addEventListener('click', () => togglePanel('village'));
 // (test 45) A speed check: 15 seconds of play timed frame by frame, then what it found. Run it on the device the game
 // is really played on: the test computers here have no graphics chip, so they can't say how fast it is for Hugh.
+// Sound check: four clean notes. If they crackle too, the trouble is the sound itself, not the music.
+$('btnSoundCheck')?.addEventListener('click', () => {
+  const r = sound.check();
+  if (r) message(`Sound check: four clear notes should play (${r.rate} Hz, ${r.state}${r.base ? ', ' + Math.round(r.base * 1000) + ' ms' : ''}).`);
+});
 $('btnSpeed')?.addEventListener('click', () => {
   closePanels(); message('Speed check: play normally for 15 seconds…');
   const times = []; let last = performance.now(); const end = last + 15000;
