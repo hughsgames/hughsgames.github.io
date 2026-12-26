@@ -341,7 +341,7 @@ export class Sound {
         break;
       }
       case 'call': {   // an animal's call: arg [start pitch, end pitch, seconds, waveform or 'noise']
-        const [f0, f1, dur, type] = arg || [400, 300, 0.4, 'sine'];
+        const [f0, f1, dur, type] = Array.isArray(arg) ? arg : [400, 300, 0.4, 'sine'];
         if (type === 'noise') { this.noise(f0, { dur, gain: 0.25, q: 2, sweepTo: f1 }); break; }
         this.tone(f0 * r(0.92, 1.08), { type, dur, gain: type === 'sine' ? 0.14 : 0.07, slideTo: f1 });
         if (type === 'sawtooth') this.tone(f0 * 0.5, { type: 'triangle', dur, gain: 0.08, slideTo: f1 * 0.5 });

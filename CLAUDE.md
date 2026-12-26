@@ -545,6 +545,11 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   (`setBed` keeps it at 0; laptop speakers drop the low end of filtered noise and play its top as hiss), and crickets are
   three pure chirps instead of noise bursts. The same `audio.js` went onto `main` and the Claude artifact (it is a
   superset of main's: the extra `call`/`swoosh` cases and `delphi` are harmless there).
+- Test 49 (26 Dec): the static was Xcode (running the app on a device upsets the Mac's sound; closing it cleared it),
+  not the game. Checked everything after tests 46–48: all of `tools/tests/game` pass, WebGL1 works, every sound name and
+  every land's music play with no errors and the voice count returns to 0; `main` builds a world, saves and continues.
+  `play('call', …)` now ignores an argument that isn't an array. t48's sea check moved to 70000,10000 (88000,10800 is
+  dry land at 165 m since the dramatic ground).
 
 ## The other two versions
 
