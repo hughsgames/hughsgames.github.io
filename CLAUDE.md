@@ -541,6 +541,10 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   wrong-rate crackle), the echo is two feedback delays instead of a ConvolverNode (much less work for a phone's sound
   thread), and the controls window has a **Sound check** (`sound.check()`: four pure notes, and shows the rate and state)
   to tell a speaker or context fault from the music.
+- Test 48 (26 Dec): static still heard on the computer. No steady noise at all now: the wind and sea bed is silent
+  (`setBed` keeps it at 0; laptop speakers drop the low end of filtered noise and play its top as hiss), and crickets are
+  three pure chirps instead of noise bursts. The same `audio.js` went onto `main` and the Claude artifact (it is a
+  superset of main's: the extra `call`/`swoosh` cases and `delphi` are harmless there).
 
 ## The other two versions
 

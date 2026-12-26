@@ -221,7 +221,8 @@ export class Sound {
   setBed(level, sea) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.bedGain.gain.setTargetAtTime(level * 0.06, t, 1.2);
+    // (kept silent: on laptop and phone speakers any steady noise, however low it's filtered, is heard as static)
+    this.bedGain.gain.setTargetAtTime(level * 0, t, 1.2);
     if (this.wind) this.wind.bp.frequency.setTargetAtTime(sea ? 300 : 380, t, 2.0);
   }
 
@@ -419,7 +420,7 @@ export class Sound {
         this.tone(f * 1.2, { type: 'sine', dur: 0.07, gain: 0.11, slideTo: f * 0.9, when: this.ctx.currentTime + 0.1 });
         break;
       }
-      case 'cricket': this.noise(4600, { dur: 0.05, gain: 0.45, q: 9 }); this.noise(4600, { dur: 0.05, gain: 0.35, q: 9, when: this.ctx.currentTime + 0.08 }); break;
+      case 'cricket': for (let k = 0; k < 3; k++) this.tone(4200, { type: 'sine', dur: 0.03, gain: 0.035, attack: 0.004, when: this.ctx.currentTime + k * 0.06 }); break;   // three pure chirps (noise bursts sounded like static)
     }
   }
 
