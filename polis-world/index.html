@@ -242,6 +242,7 @@ body.playing, body.playing canvas, body.playing #hud { cursor: none; }
 .pin { position: absolute; transform: translate(-50%, -50%); padding: 2px 6px; border-radius: 6px; border: 0; font-size: 11px; font-weight: 900; background: rgba(0, 0, 0, 0.65); color: var(--ink-dim); white-space: nowrap; }
 .pin.found { background: var(--gold); color: #1b160c; }
 .pin.home { background: #2f6fd1; color: #fff; transform: translate(-50%, 55%); }   /* just below the camp, so your red dot doesn't cover it */
+.pin.spawn { background: #8a4fd1; color: #fff; transform: translate(-50%, -155%); }   /* your spawn point (a bed, or where you set it) */
 .pin.unfound { background: rgba(0, 0, 0, 0.6); color: rgba(255, 255, 255, 0.7); font-style: italic; }
 .pin.crowded, .wpcity.crowded { font-size: 0; width: 9px; height: 9px; padding: 0; border-radius: 50%; }   /* a name that would cover another: just a dot */
 .pin.event { background: rgba(120, 30, 24, 0.82); color: #fff; font-size: 10px; padding: 1px 5px; pointer-events: none; }
@@ -556,7 +557,7 @@ img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
 <div id="map" class="overlay" hidden>
   <div class="panel">
     <div class="phead"><h2 id="mapTitle">The World</h2><button class="done" id="mapDone">Done</button></div>
-    <div class="drow" style="justify-content:center;margin:0 0 6px"><button id="mapMoveHome" type="button">Move my home</button><button id="mapLands" type="button">Travel somewhere far</button><button id="mapWhole" type="button">Whole world</button></div>
+    <div class="drow" style="justify-content:center;margin:0 0 6px"><button id="mapMoveHome" type="button">Move my home</button><button id="mapSpawn" type="button">Make this my spawn point</button><button id="mapLands" type="button">Travel somewhere far</button><button id="mapWhole" type="button">Whole world</button></div>
     <div class="mapwrap"><canvas id="mapCanvas" width="560" height="560"></canvas><div id="mapPins"></div><div class="mapnorth">▲ N</div></div>
     <p class="maphint">Gold labels are places you've visited: click one to travel there. Grey ones you haven't reached yet: click one and a gold marker on your compass shows you the way. North is the top of the map. Blue is your camp. The red arrow is you, pointing the way you're facing, green dots are animals you've tamed, and light blue names are friends playing with you.</p>
   </div>

@@ -287,6 +287,39 @@ const sdRect = (r, x, z) => Math.min(x - r[1], r[3] - x, z - r[2], r[4] - z);
 function sdOwn(i, x, z) { let d = sdRect(OWN[i], x, z); for (let j = 0; j < i; j++) d = Math.min(d, -sdRect(OWN[j], x, z)); return d; }
 /// The land a point of the world is in, by id, or null for the open ocean.
 export function landAt(x, z) { for (let i = 0; i < OWN.length; i++) if (sdOwn(i, x, z) >= 0) return OWN[i][0]; return null; }
+// ---------- rivers beside the cities (test 43) ----------
+// Most of the great cities of the ancient world grew up beside a river, for water, fields and boats. Where a city had
+// none near it, it gets its own, in world km: each one comes down from the hills, passes just outside the city (never
+// inside it, so no city's plan changes) and runs on into the sea or into a bigger river. Chichén Itzá, Uxmal and Tulum
+// have none: in the north of the Yucatán there are no rivers at all, only the water underground in the cenotes.
+export const CITY_RIVERS = [
+  { name: 'the canal to the Nile', city: 'alexandria', pts: [[72.45, 36.0], [70.0, 36.6], [67.5, 36.7], [66.0, 36.2], [65.4, 35.0], [65.5, 33.6], [65.4, 32.6]] },
+  { name: 'the Bagradas', city: 'carthage', pts: [[55.2, 31.6], [56.1, 30.2], [56.6, 29.0], [56.65, 27.9], [56.6, 27.0]] },
+  { name: 'the Ilissos', city: 'athens', pts: [[77.9, 11.6], [78.4, 13.4], [78.7, 15.0], [79.4, 15.4]] },
+  { name: 'the Pleistos', city: 'delphi', pts: [[75.4, 12.2], [74.6, 13.55], [73.7, 14.25], [73.35, 15.3], [72.6, 15.7], [71.6, 15.9]] },
+  { name: 'the Alpheios', city: 'olympia', pts: [[74.8, 19.7], [73.6, 19.5], [72.2, 19.4], [70.5, 19.3], [69, 19.1]] },
+  { name: 'the Pulvar', city: 'persepolis', pts: [[92.2, 21.2], [91.4, 23.4], [91.1, 25.5], [91.5, 27.1], [94.0, 27.9], [96.6, 27.9]] },
+  { name: 'the Yongding', city: 'forbiddenCity', pts: [[114.8, 9.4], [113.0, 8.5], [111.5, 8.5], [110.2, 8.0], [109.4, 7.0], [109.2, 6.3]] },
+  { name: 'the Bian', city: 'wei', pts: [[108.4, 17.0], [108.7, 15.2], [108.75, 13.2], [108.3, 11.5], [107.8, 9.8]] },
+  { name: 'the Wusong', city: 'wu', pts: [[108.8, 29.1], [110.6, 28.85], [112.4, 28.8], [113.6, 28.4], [114.3, 27.6]] },
+  { name: 'the Tiaoxi', city: 'liangzhu', pts: [[111.4, 32.0], [113.0, 31.4], [114.5, 30.95], [115.3, 31.3], [116.3, 31.6]] },
+  { name: 'the Holmul', city: 'tikal', pts: [[23.6, 28.2], [23.0, 30.4], [22.85, 32.6], [22.7, 34.6], [22.4, 36.4]] },
+  { name: 'the San Juan', city: 'teotihuacan', pts: [[7.0, 29.0], [10.2, 30.4], [10.85, 33.4], [10.95, 35.6], [11.2, 37.9]] },
+].map((R) => ({ w: 0.07, valley: 0.18, ...R, box: [Math.min(...R.pts.map((p) => p[0])) - 0.4, Math.min(...R.pts.map((p) => p[1])) - 0.4, Math.max(...R.pts.map((p) => p[0])) + 0.4, Math.max(...R.pts.map((p) => p[1])) + 0.4] }));
+/// How far (km) the nearest of these rivers is, with the bank's wobble, and which; 99 if none is near (or a player
+/// had built there before it came).
+function cityRiver(x, z) {
+  let best = 99, at = null;
+  for (const R of CITY_RIVERS) {
+    const b = R.box;
+    if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
+    const dd = lineDist(x, z, R.pts)[0] + fbm(x, z, 2, 2, 307) * R.w * 0.6;
+    if (dd < best) { best = dd; at = R; }
+  }
+  if (!at) return [99, null, 0];
+  const k3 = KEEP3.at(x * KM, z * KM);
+  return k3 > 0.999 ? [99, null, 0] : [best, at, k3];
+}
 function sampleWorld(x, z) {
   // How far inside the land the point is (any land), with a wandering edge, decides where the coast is.
   let inside = -1e9; for (const r of LANDS) inside = Math.max(inside, sdRect(r, x, z));
@@ -314,11 +347,24 @@ function sampleWorld(x, z) {
   c.e = got.reduce((s, g) => s + g.c.e * g.w, 0) / W;
   c.river = Math.min(...got.filter((g) => g.w / W > 0.3).map((g) => g.c.river));
   c.wob = got.reduce((s, g) => s + g.c.wob * g.w, 0) / W;
+  const [rd, rv, k3] = cityRiver(x, z), rdk = rd + k3 * 99;   // (a river beside a city: as far as the drama knows, it's only there where nobody had built)
   // December 21: more dramatic ground (see `drama`), blended across the seams like everything else.
-  if (!c.sea && c.e > 0.5) { let dd = 0; for (const g of got) dd += drama(x, z, g.id, g.c, inside - wander) * g.w; c.e += dd / W; }
+  if (!c.sea && c.e > 0.5) { let dd = 0; for (const g of got) dd += drama(x, z, g.id, rdk < g.c.river ? { ...g.c, river: rdk } : g.c, inside - wander) * g.w; c.e += dd / W; }
   // A city keeps its own ground, whichever land it stands nearest the edge of.
   const city = got.find((g) => g.c.city);
   if (city) { c.city = city.c.city; c.e = city.c.e; }
+  // (test 43) The river beside the city cuts its bed and valley like any other river (never inside the city itself).
+  if (rv && !c.city && rd < rv.w + rv.valley) {
+    const was = c.e, bed = rd < rv.w ? -2.5 - (1 - rd / rv.w) * 2 : 1.5;
+    let e = lerp(Math.min(was, bed), was, smooth(rv.w * 0.6, rv.w + rv.valley, rd) * (rd < rv.w ? 0 : 1));
+    if (rd >= rv.w && was > 1.2) e = Math.max(e, 1.2);
+    c.e = lerp(e, was, k3);
+  }
+  if (rv && k3 < 0.5 && rd < c.river) {
+    c.river = rd;
+    // Farmland along its banks, where the land was dry.
+    if (rd < 0.45 + c.wob * 0.15 && (c.biome === BIOME.desert || c.biome === BIOME.scrub || c.biome === BIOME.steppe || c.biome === BIOME.savanna)) c.biome = BIOME.fields;
+  }
   c.e = lerp(-30, c.e, coast);
   if (c.e >= 0 && c.e < 0.8 && coast < 1) c.biome = BIOME.beach;
   c.sea = c.e < 0;
@@ -379,34 +425,45 @@ function drama(x, z, id, c, inland) {
 }
 // The ground players had already built on when the ground changed keeps its old shape: the game hands over the 64 m
 // squares with anything built in them (saved with the world), and the new ground blends in over the next 200 m or so.
+// (Test 43) A second list for the rivers that came beside the cities: the squares built on before they came. The two
+// lists are kept apart, because ground built on after test 36 already has its dramatic shape.
 const KC = 64;
-let OLDG = null, OLD_LIST = [], OLD_NEAR = null;
-const keepMemo = new Map();
-export function setKeep(cells) {
-  OLD_LIST = Array.isArray(cells) ? cells : [];
-  OLDG = OLD_LIST.length ? new Set(OLD_LIST.map(([i, j]) => i * 1e6 + j)) : null;
-  OLD_NEAR = OLDG ? new Set() : null;
-  if (OLDG) for (const [i, j] of OLD_LIST) for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) OLD_NEAR.add((Math.floor(i / 8) + di) * 1e6 + Math.floor(j / 8) + dj);
-  keepMemo.clear();
+function keeper() {
+  let G = null, list = [], near = null;
+  const memo = new Map();
+  const corner = (ci, cj) => {
+    const k = ci * 1e6 + cj;
+    let w = memo.get(k);
+    if (w !== undefined) return w;
+    let best = 1e9;
+    for (let dj = -5; dj < 5; dj++) for (let di = -5; di < 5; di++) if (G.has((ci + di) * 1e6 + cj + dj)) best = Math.min(best, Math.hypot((di + 0.5) * KC, (dj + 0.5) * KC));
+    w = 1 - smooth(100, 300, best);
+    memo.set(k, w);
+    return w;
+  };
+  return {
+    set(cells) {
+      list = Array.isArray(cells) ? cells : [];
+      G = list.length ? new Set(list.map(([i, j]) => i * 1e6 + j)) : null;
+      near = G ? new Set() : null;
+      if (G) for (const [i, j] of list) for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) near.add((Math.floor(i / 8) + di) * 1e6 + Math.floor(j / 8) + dj);
+      memo.clear();
+    },
+    cells: () => list,
+    at(bx, bz) {
+      if (!G) return 0;
+      const fx = bx / KC, fz = bz / KC, i = Math.floor(fx), j = Math.floor(fz);
+      if (!near.has(Math.floor(i / 8) * 1e6 + Math.floor(j / 8))) return 0;
+      const tx = fx - i, tz = fz - j;
+      return (corner(i, j) * (1 - tx) + corner(i + 1, j) * tx) * (1 - tz) + (corner(i, j + 1) * (1 - tx) + corner(i + 1, j + 1) * tx) * tz;
+    },
+  };
 }
-export const keepCells = () => OLD_LIST;
-function keepCorner(ci, cj) {
-  const k = ci * 1e6 + cj;
-  let w = keepMemo.get(k);
-  if (w !== undefined) return w;
-  let best = 1e9;
-  for (let dj = -5; dj < 5; dj++) for (let di = -5; di < 5; di++) if (OLDG.has((ci + di) * 1e6 + cj + dj)) best = Math.min(best, Math.hypot((di + 0.5) * KC, (dj + 0.5) * KC));
-  w = 1 - smooth(100, 300, best);
-  keepMemo.set(k, w);
-  return w;
-}
-function keepAt(bx, bz) {
-  if (!OLDG) return 0;
-  const fx = bx / KC, fz = bz / KC, i = Math.floor(fx), j = Math.floor(fz);
-  if (!OLD_NEAR.has(Math.floor(i / 8) * 1e6 + Math.floor(j / 8))) return 0;
-  const tx = fx - i, tz = fz - j;
-  return (keepCorner(i, j) * (1 - tx) + keepCorner(i + 1, j) * tx) * (1 - tz) + (keepCorner(i, j + 1) * (1 - tx) + keepCorner(i + 1, j + 1) * tx) * tz;
-}
+const KEEP2 = keeper(), KEEP3 = keeper();
+export function setKeep(cells, cells3) { KEEP2.set(cells); KEEP3.set(cells3); }
+export const keepCells = () => KEEP2.cells();
+export const keepCells3 = () => KEEP3.cells();
+const keepAt = (bx, bz) => KEEP2.at(bx, bz);
 
 // ---------- the land at one spot ----------
 /// Everything about the land at (x, z) km: e (metres above the sea), whether it's sea, the biome, and the nearest

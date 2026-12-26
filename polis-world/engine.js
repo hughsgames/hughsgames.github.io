@@ -86,8 +86,8 @@ def(33, 'Dead Bush', T.deadBush, T.deadBush, T.deadBush, 0.05, '', 0, 'stick', '
 def(34, 'Fence', T.planks, T.planks, T.planks, 2, 'axe', 0, 'fence', 'fence');
 def(35, 'Door', T.door, T.door, T.door, -1, '', 0, null, 'none');
 def(36, 'Gate', T.planks, T.planks, T.planks, -1, '', 0, null, 'none');
-def(37, 'Bed', T.bedHeadTop, T.bedSide, T.planks, -1, '', 0, null, 'bed');
-def(38, 'Bed', T.bedFootTop, T.bedSide, T.planks, -1, '', 0, null, 'bed');
+def(37, 'Bed', T.bedHeadTop, T.bedSide, T.planks, 0.8, 'axe', 0, null, 'bed');
+def(38, 'Bed', T.bedFootTop, T.bedSide, T.planks, 0.8, 'axe', 0, null, 'bed');
 def(40, 'Water', T.water, T.water, T.water, -1, '', 0, null, 'liquid');
 def(41, 'Baked Brick', T.brick, T.brick, T.brick, 3, 'pickaxe', 1, 'brick');
 def(42, 'Marble', T.marble, T.marble, T.marble, 3.5, 'pickaxe', 1, 'marble');

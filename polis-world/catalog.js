@@ -624,6 +624,7 @@ export function addItems(it, r, ITEM) {
   wear('scuteArmour', 'Armadillo Scute Armour', 'body', { shirt: 0xb88a7a, sleeves: 0x8a6a5a, pants: 0x5a4a3e, belt: 0x6b4a2b }, ['armour', 0xb88a7a, 0x8a6a5a]);
   wear('pangolinArmour', 'Pangolin Scale Armour', 'body', { shirt: 0x9a7448, sleeves: 0x7a5a34, pants: 0x4a3a2a, belt: 0xe0b84a }, ['armour', 0x9a7448, 0xe0b84a]);
   thing('porcupineQuill', 'Porcupine Quill', ['quill', 0x2a2420]);   // (test 41: from the crested porcupine)
+  if (!ITEM.bed) it('bed', 'Bed', { block: 38 });   // (test 43: put one down and press X on it: it's your spawn point)
   // ----- recipes -----
   const LOGS = ['oakLog', 'birchLog', 'spruceLog', 'palmLog', 'jungleLog', 'cherryLog', 'ginkgoLog', 'acaciaLog', 'figLog', 'mangroveLog'];
   const STONE = ['cobblestone', 'sandstone', 'limestone', 'granite', 'andesite', 'diorite', 'messyCobble'], FUEL = ['coal', 'charcoal'];
@@ -718,6 +719,7 @@ export function addItems(it, r, ITEM) {
   r('bakersPeel', 1, 'Tools', [['planks', 2], ['stick', 1]], 'Bakers in Rome and Egypt used a wooden peel to push loaves into the hot oven and pull them out again without burning their hands.');
   r('spindle', 1, 'Tools', [['stick', 1], ['clay', 1]], 'For thousands of years, all thread was spun on a drop spindle: a stick with a weight called a whorl, twirled to twist wool or flax into thread.');
   r('spindle', 1, 'Tools', [['stick', 1], ['cobblestone', 1]]);
+  r('bed', 1, 'Decor', [['planks', 3], ['wool', 3]], 'Romans slept on wooden beds with a mattress stuffed with wool, or feathers if they were rich. Poor people slept on straw on the floor. Put your bed down and press X on it: wherever your bed is, that is where you wake up after you faint.');
   r('craftingTable', 1, 'Basics', [['planks', 4]], 'Carpenters in ancient Egypt and Rome worked at wooden benches like this, with saws, chisels, mallets and bow drills. Tools, furniture and boats are made at a crafting table.');
   r('rotatingBeam', 2, 'Building', [['planks', 3], ['ironIngot', 1]], 'Put them across a gateway in your walls, one above the other, and press X to swing them open or shut. City gates were barred with great beams of wood.');
   r('rotatingBeam', 2, 'Building', [['planks', 3], ['bronzeIngot', 1]]); r('rotatingBeam', 1, 'Building', [['planks', 3], ['rope', 1]]);

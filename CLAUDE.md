@@ -488,6 +488,20 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   a real or built floor under your feet, or water round you); otherwise `standY` takes you down to the floor below (out of
   a tree, out of the air) or, if you're inside a block, up to the nearest place above. With nothing in the column,
   `groundSpot` finds dry soil within 16 m.
+- Test 43 (26 Dec): **rivers beside the cities** (`CITY_RIVERS` in `geo.js`, world km): Alexandria's canal to the Nile,
+  the Bagradas by Carthage, the Ilissos by Athens, the Pleistos below Delphi, the Alpheios by Olympia, the Pulvar by
+  Persepolis, the Yongding by the Forbidden City, the Bian by Wei, the Wusong by Wu, the Tiaoxi by Liangzhu, the Holmul
+  by Tikal, the San Juan by Teotihuacan (Chichén Itzá, Uxmal and Tulum have none: the north of the Yucatán has no
+  rivers, only cenotes). Each passes 0.35–0.6 km outside its city (`cityRiver`, carved in `sampleWorld` after the city's
+  own ground, never inside a city: city ground and plans come out the same, checked inside every city's radius) and runs
+  into the sea or a bigger river; farmland along dry banks. **Old worlds**: a second keep list (`keep3`, `terrain: 3` in
+  the save, `KEEP3` in `geo.js`, sent to the workers as `cells3`) lists every square built on before test 43, and the new
+  rivers don't come there (test 36's `keep` list is separate, as ground built on since then already has its new shape).
+  **Spawn point** (`G.spawn`, saved as `spawn`): a craftable **bed** (3 planks, 3 wool, at a crafting table; foot and
+  head placed the way you look; breaking either half picks up the whole bed, `finishBreak`); X on a bed makes it your
+  spawn point (`useBed`; at night it also sleeps), and the map window's *Make this my spawn point* sets it where you
+  stand (`setSpawnHere`). After you faint the first choice is your spawn point (`chooseWakePlace`, `spawnPoint` forgets
+  a broken bed); the map shows it as a purple pin. Beds (37/38) can now be broken with an axe.
 
 ## The other two versions
 
