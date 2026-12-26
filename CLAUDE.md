@@ -528,6 +528,14 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   animals stepped up onto low leaves, were set down, and did it again (`footGround` treats tree blocks as a wall for
   anything not `ARBOREAL`), and birds landed on the canopy (`flyMob` flies on until there's open ground). The checks are
   now kept in `tools/tests/` (see its README).
+- Test 46 (26 Dec): **music, not static** (`audio.js`). The wind bed had been as loud as the music (and the tune is
+  sparse), so most of what you heard was filtered noise. Now: the wind is a low swell (lowpass 380 Hz, 0.06), rain
+  softer, the echo made from smoothed noise (no hiss), no breath noise on flutes, drums are tuned thumps, reeds and
+  sitar triangle not sawtooth, the music bus louder (`MUSIC_VOL`) through a 3.8 kHz lowpass, a soft chord every half
+  bar under the tune. The context asks for `latencyHint: 'playback'` (a bigger buffer, so a busy iPad doesn't crackle),
+  a limiter sits before the speakers, at most `MAX_VOICES` sounds at once (`voices`, counted down in `onended`), and
+  the context resumes on returning to the page. Check by recording `Sound` through a ScriptProcessor in Chromium and
+  comparing the wind's and the music's levels (wind now ~16 dB under).
 
 ## The other two versions
 
