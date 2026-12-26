@@ -373,6 +373,19 @@ body.playing, body.playing canvas, body.playing #hud { cursor: none; }
 #chest h3 { margin: 4px 0 0; font-size: 13px; }
 #goalPill { pointer-events: auto; border: 0; color: var(--ink); cursor: pointer; font: inherit; font-weight: 800; font-size: 13px; max-width: 240px; text-align: left; line-height: 1.25; border-left: 3px solid var(--gold); }
 #goalPill .label { display: block; color: var(--gold); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; }
+#tryPill { pointer-events: auto; border: 0; color: var(--ink); cursor: pointer; font: inherit; font-weight: 700; font-size: 12px; max-width: 240px; text-align: left; line-height: 1.25; border-left: 3px solid #6fc26a; }
+#tryPill .label { display: block; color: #8fe08a; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; }
+#dlgText { white-space: pre-line; }
+#book .panel { max-width: 920px; width: 92vw; max-height: 84vh; overflow: auto; }
+#book .gtabs { display: flex; gap: 6px; justify-content: center; margin: 4px 0 6px; }
+#book .gtabs button.on { outline: 2px solid var(--gold); }
+#book .gcount { text-align: center; margin: 4px 0 10px; }
+#book .ggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+#book .gcard { background: rgba(255, 255, 255, 0.07); border-radius: 6px; padding: 8px; font-size: 12px; line-height: 1.35; display: flex; flex-direction: column; gap: 3px; }
+#book .gcard b { font-size: 14px; } #book .gcard i { opacity: 0.75; font-style: normal; font-size: 11px; }
+#book .gcard.unseen { opacity: 0.45; }
+#book .vtab { width: 100%; border-collapse: collapse; font-size: 13px; } #book .vtab td, #book .vtab th { padding: 5px 6px; border-bottom: 1px solid rgba(255,255,255,0.1); text-align: left; vertical-align: top; }
+#book .vtab td.wait { color: #ffc861; } #book .vtab td.ok { color: #8fe08a; }
 #moneyPill .label { text-transform: none; letter-spacing: 0; }
 img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
 .shopbox { width: min(820px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 10px; touch-action: pan-y; overscroll-behavior: contain; }
@@ -452,6 +465,7 @@ img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
     <div class="pill" id="netPill" hidden></div>
     <button class="pill" id="moneyPill" type="button" hidden title="Your purse (G)"></button>
     <button class="pill" id="goalPill" type="button" hidden title="Your story so far (J)"></button>
+    <button class="pill" id="tryPill" type="button" hidden title="Things to try"></button>
   </div>
 </div>
 <!-- The compass: which way you're facing, the way home, and the place you picked on the map. -->
@@ -507,6 +521,12 @@ img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
         <textarea id="libWrite" maxlength="6000" placeholder="This book is empty. Write anything you like: a story, a diary, a map of where you hid your treasure…" hidden></textarea>
       </div>
     </div>
+  </div>
+</div>
+<div id="book" class="overlay" hidden>
+  <div class="panel wide">
+    <div class="phead"><h2 id="bookTitle">Field guide</h2><button class="done" id="bookDone">Done</button></div>
+    <div id="bookBody"></div>
   </div>
 </div>
 <div id="chest" class="overlay" hidden>
@@ -598,6 +618,8 @@ img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
       <kbd>M</kbd><span>Map (travel to wonders you've found)</span>
       <kbd>G</kbd><span>Your purse: the money of every city you've earned. Talk to anyone in a city to trade; the World Bank changes one money for another</span>
       <kbd>J</kbd><span>Your story so far: what happened to your village, and what to do next</span>
+      <kbd>N</kbd><span>Your field guide: every animal and fish you've met, where it lives, and a fact about it</span>
+      <kbd>Y</kbd><span>Your village: everyone, their job, what they're doing, and what they're waiting for</span>
       <kbd>F</kbd><span>Eat what you're holding</span>
       <kbd>B</kbd><span>Your designs: design a building, then build copies (R turns it)</span>
       <kbd>X on a machine</kbd><span>Climb into one of Leonardo da Vinci's machines in Florence: fly, glide, drive, paddle or shoot</span>
@@ -612,6 +634,7 @@ img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
       <kbd>Esc</kbd><span>Let go of the mouse</span>
     </div>
     <div class="drow"><button id="btnSound2" type="button">Sound: on</button><button id="btnMusic2" type="button">Music: on</button><button id="btnGfx2" type="button">Graphics: Amazing</button><button id="btnFriends2" type="button">Play with friends</button></div>
+    <div class="drow"><button id="btnGuide2" type="button">Field guide (N)</button><button id="btnVillage2" type="button">My village (Y)</button><button id="btnSpeed" type="button">Speed check</button></div>
     <p class="maphint" id="gfxHint2"></p>
     <p class="maphint">The music changes with the country you're in: a lyre in Greece, a harp on the Nile, a zither in China. It's all made by the game as you play — there's nothing to download.</p>
     <div class="keys" id="helpTouch" hidden>
@@ -716,6 +739,7 @@ img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
       <p id="jStatus" hidden></p>
     </div>
     <button id="btnRestore" class="linkbtn" type="button" hidden></button>
+    <button id="btnCarry" class="lbtn alt" type="button" hidden>Bring my first world into Polis World 2</button>
     <button id="btnOldWorld" class="linkbtn" type="button" hidden>Download my first world (from before Polis World 2)</button>
     <div class="drow" style="justify-content:center">
       <button id="btnSound" type="button">Sound: on</button>
@@ -723,6 +747,7 @@ img.coin { image-rendering: pixelated; vertical-align: middle; flex-shrink: 0; }
       <button id="btnGfx" type="button">Graphics: Amazing</button>
     </div>
     <p class="saveinfo" id="gfxHint" style="margin:-6px 0 0;font-size:12px"></p>
+    <div class="drow" style="justify-content:center"><button id="btnSaveFile" type="button">Save my world as a file</button><button id="btnLoadFile" type="button">Load a world file</button><input id="loadFile" type="file" accept=".json,application/json" hidden></div>
     <button id="btnBackup" class="linkbtn" type="button">Back up my world</button>
     <div id="backupBox" class="confirm keep" hidden>
       <p>This is your whole world as text. Copy it and keep it somewhere safe — an email to yourself, or a note on your computer. You can paste it back in later, or on another computer.</p>

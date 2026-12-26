@@ -1006,3 +1006,17 @@ Object.assign(HABIT, {
   baboon: 'root', porcupine: 'root', honeyBadger: 'root', hedgehog: 'root', hare: 'graze', mongoose: 'root', slothBear: 'root', tortoise: 'graze',
   caracal: 'rest', cloudedLeopard: 'rest', orangutan: 'rest', slowLoris: 'rest', komodo: 'rest', chameleon: 'rest', boa: 'rest', rattlesnake: 'rest', monitor: 'swim', beaver: 'swim', monkSeal: 'swim',
 });
+
+// How high each kind's back is off the ground, in metres: game.js draws each animal at its real size (`lifeSize`).
+export const REAL = {
+  sheep: 0.8, cow: 1.4, pig: 0.8, chicken: 0.35, duck: 0.28, goat: 0.75, tiger: 1.0, jaguar: 0.72, boar: 0.85, crocodile: 0.45, deer: 1.2, panda: 0.8, llama: 1.15,
+  parrot: 0.3, lion: 1.15, wolf: 0.8, bear: 1.2, aurochs: 1.75, ibex: 0.95, gazelle: 0.7, hippo: 1.5, monkey: 0.5, peacock: 0.5, fox: 0.42, pangolin: 0.3,
+  junglefowl: 0.32, bezoar: 0.8, guanaco: 1.15, snowLeopard: 0.62, leopard: 0.68, cheetah: 0.85, lynx: 0.65, hyena: 0.8, jackal: 0.45, waterBuffalo: 1.6,
+  rhino: 1.8, tapir: 1.0, coati: 0.3, armadillo: 0.25, mouflon: 0.75, iguana: 0.2, scorpion: 0.12, gibbon: 0.62, redPanda: 0.3, flamingo: 1.0, ibis: 0.55,
+  crane: 1.1, pelican: 0.75, toucan: 0.28,
+  howlerMonkey: 0.55, spiderMonkey: 0.6, ocelot: 0.45, puma: 0.7, peccary: 0.5, tamandua: 0.35, opossum: 0.25, skunk: 0.2, agouti: 0.35, quetzal: 0.25,
+  harpyEagle: 0.6, turkey: 0.6, kingVulture: 0.5, giraffe: 3.0, zebra: 1.3, baboon: 0.65, porcupine: 0.5, honeyBadger: 0.3, onager: 1.25, oryx: 1.0,
+  caracal: 0.48, hedgehog: 0.2, hare: 0.4, beaver: 0.35, bison: 1.9, vulture: 0.45, eagle: 0.55, owl: 0.22, stork: 1.0, tortoise: 0.22, monitor: 0.3,
+  chameleon: 0.18, orangutan: 1.0, slothBear: 0.85, mongoose: 0.22, blackbuck: 0.8, takin: 1.2, saiga: 0.75, marmot: 0.3, slowLoris: 0.2, komodo: 0.45,
+  muntjac: 0.55, fruitBat: 0.25, cloudedLeopard: 0.5,
+};

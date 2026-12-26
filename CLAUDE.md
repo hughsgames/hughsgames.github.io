@@ -512,6 +512,22 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   gilt-head bream, red mullet, grouper, moray eel (bites), manta ray (leaps), seahorse, flying fish (glides), barracuda,
   swordfish (leaps), anchovy; in rivers and lakes only freshwater fish (carp, Nile tilapia, Nile perch, the upside-down
   catfish), chosen in `spawnSwimmers` from `sample(...).river`.
+- Test 45 (26 Dec): **bringing the first world across** ("bringing your first world across" in `game.js`):
+  `isFirstWorld` (a save with `inv` and no `map`), *Bring my first world into Polis World 2* on the launch page (when
+  `polis-world-web-1` is in this browser), or a first world pasted or loaded as a file: `startCarry` keeps the current
+  world as a backup and starts a new one, and `carryAcross` brings things (what won't fit lies beside you), stars, found
+  places, relics, coins, worn things, villagers (at the new camp) and tame animals (as their wild ancestors). The first
+  world is never changed. **World files**: *Save my world as a file* (share sheet on phones, Downloads elsewhere) and
+  *Load a world file*. **Speed check** (controls window): 15 s timed frame by frame, then fps, slowest frames, what's
+  about. **Small animals** get an unseen hit box at least 0.6 m (`HIT_GEO`, `HIT_MAT`, in `addMob`). **Field guide**
+  (N, `renderGuide`, `G.seen` saved as `seen`: met within 14 m or caught) and **your village** (Y, `renderVillage`,
+  `villagerStatus`), both in `#book`. **Things to try** (`TRY`, `updateTries`, `G.tried` saved as `tried`, `#tryPill`,
+  `showTries`): ten first steps, a star each. **Rivers**: every river has a `name` (`MAPS[…].rivers`, `CITY_RIVERS`);
+  coming within 160 m shows it with `RIVER_FACT`, and fishers (`spawnWanderer('fisher')`, `FISHER_NAMES`) stand on the
+  banks: the river's story, and two fish a day. **Split out**: `FISH` is in `fish.js`, `REAL` in `animals.js`. **Fixed**:
+  animals stepped up onto low leaves, were set down, and did it again (`footGround` treats tree blocks as a wall for
+  anything not `ARBOREAL`), and birds landed on the canopy (`flyMob` flies on until there's open ground). The checks are
+  now kept in `tools/tests/` (see its README).
 
 ## The other two versions
 

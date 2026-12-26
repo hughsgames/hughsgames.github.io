@@ -1,0 +1,53 @@
+// Every fish and sea creature in Polis World 2: colours, size, speed, how many swim together, where they live, and the
+// fact told when you first catch or meet one. Their models, habits and tricks are in game.js ("sea creatures").
+export const FISH = {
+  clownfish: { body: 0xf2701c, stripe: 0xffffff, len: 0.32, speed: 1.5, school: [2, 4], name: 'clownfish' },
+  blueTang: { body: 0x2456d6, stripe: 0xf2d22a, len: 0.4, speed: 1.8, school: [2, 5], name: 'blue tang' },
+  yellowTang: { body: 0xf3d321, stripe: 0xfff2a0, len: 0.34, speed: 1.7, school: [3, 6], name: 'yellow tang' },
+  sardine: { body: 0xaebccb, stripe: 0x4f6a85, len: 0.26, speed: 2.6, school: [8, 14], name: 'sardine' },
+  turtle: { body: 0x7d8f45, shell: 0x5c4a2a, len: 1.0, speed: 0.8, school: [1, 1], name: 'sea turtle' },
+  jellyfish: { body: 0xf2a6d8, len: 0.55, speed: 0.35, school: [2, 4], name: 'jellyfish' },
+  // Hugh's catches. `catch` says what you get when you take one.
+  squid: { body: 0xe8c0c8, stripe: 0xc98fa0, len: 0.5, speed: 1.4, school: [2, 4], name: 'squid', catch: 'rawSquid' },
+  pufferfish: { body: 0xd8bc46, stripe: 0x8a7a2a, len: 0.34, speed: 0.9, school: [1, 2], name: 'pufferfish', catch: 'rawPufferfish' },
+  sailfish: { body: 0x4a6f9a, stripe: 0x2f4f8a, len: 1.5, speed: 3.4, school: [1, 2], name: 'sailfish', catch: 'rawSailfish' },
+  // (test 41)
+  dolphin: { body: 0x6a7a8a, stripe: 0xd8dce0, len: 2.2, speed: 3.0, school: [2, 4], name: 'bottlenose dolphin' },
+  octopus: { body: 0xb85a3a, stripe: 0xe8a080, len: 0.6, speed: 0.8, school: [1, 1], name: 'octopus', catch: 'rawSquid' },
+  shark: { body: 0x5a6a80, stripe: 0xe8ecf0, len: 2.6, speed: 2.2, school: [1, 1], name: 'blue shark' },
+  // (test 44) More fish. `where`: the sea or fresh water (rivers and lakes); `lands`: where they live (all if missing);
+  // `deep`: how deep the water must be; `shape`: a model of their own; `n`: how many you get; `fact`: said the first
+  // time you catch one (or meet one you can't).
+  tuna: { body: 0x2a3a66, stripe: 0xc8ccd8, len: 1.6, speed: 3.2, school: [4, 7], name: 'bluefin tuna', where: 'sea', lands: ['mediterranean', 'asia', 'egypt'], deep: 6, n: 3, fin: 0xe8c838,
+    fact: 'A bluefin tuna can weigh more than a horse and swim across a whole ocean. Every spring the people of the Mediterranean waited on the cliffs to spot the tuna coming, and netted them in great traps.' },
+  mackerel: { body: 0x3a7a8a, stripe: 0xe0e8ec, len: 0.38, speed: 2.4, school: [6, 10], name: 'mackerel', where: 'sea', deep: 3, bars: 0x1a3a44,
+    fact: 'Romans made their famous fish sauce, garum, from mackerel left to soak in salt in the sun for months. They put it on almost everything.' },
+  seaBream: { body: 0xb8c0c8, stripe: 0xe8c040, len: 0.42, speed: 1.6, school: [2, 5], name: 'gilt-head bream', where: 'sea', lands: ['mediterranean', 'egypt', 'asia'],
+    fact: 'The gilt-head bream has a gold band between its eyes. Rich Romans raised bream in seawater ponds at their villas: the first fish farms in Europe.' },
+  redMullet: { body: 0xd86a5a, stripe: 0xf0c8a0, len: 0.3, speed: 1.4, school: [3, 6], name: 'red mullet', where: 'sea', lands: ['mediterranean', 'egypt', 'asia'], whiskers: 0xf0d8a0,
+    fact: 'Red mullet feel along the sea floor with two whiskers on their chins. Romans paid fortunes for big ones, and liked to watch them change colour at the table.' },
+  grouper: { body: 0x6a5a40, stripe: 0xb8a070, len: 1.3, speed: 0.9, school: [1, 1], name: 'dusky grouper', where: 'sea', deep: 4, n: 3, spots: 0xd8c898,
+    fact: 'A grouper lives in the same cave in the rocks for years. It sucks in its food by opening its huge mouth so fast the water rushes in.' },
+  moray: { body: 0x5a5a2a, stripe: 0xd8c860, len: 1.2, speed: 0.8, school: [1, 1], name: 'moray eel', where: 'sea', shape: 'eel', spots: 0xd8c860,
+    fact: 'A moray eel hides in a crack in the rocks with only its head out, opening and closing its mouth to breathe. The Roman Vedius Pollio kept morays in a pond.' },
+  mantaRay: { body: 0x2a2e36, stripe: 0xeef0f2, len: 2.4, speed: 1.4, school: [1, 2], name: 'manta ray', where: 'sea', lands: ['asia', 'yucatan', 'egypt'], deep: 6, shape: 'ray',
+    fact: 'A manta ray is as wide as a car, but it eats only tiny floating animals. It flies through the water on its huge fins, and sometimes leaps right out.' },
+  seahorse: { body: 0xd8a040, stripe: 0xf0c870, len: 0.18, speed: 0.15, school: [1, 2], name: 'seahorse', where: 'sea', shape: 'seahorse',
+    fact: 'A seahorse swims upright and holds on to seagrass with its tail. It is the father seahorse that carries the eggs in a pouch until the babies hatch.' },
+  flyingFish: { body: 0x2a4a8a, stripe: 0xd8dce8, len: 0.32, speed: 2.8, school: [4, 8], name: 'flying fish', where: 'sea', shape: 'flying', lands: ['asia', 'yucatan', 'egypt', 'mediterranean'],
+    fact: 'A flying fish beats its tail to leap out of the water, then glides on its wing-like fins for up to 50 metres to escape a hungry tuna.' },
+  barracuda: { body: 0x8a98a8, stripe: 0x3a4a5a, len: 1.1, speed: 3.6, school: [1, 3], name: 'barracuda', where: 'sea', lands: ['yucatan', 'asia', 'mediterranean', 'egypt'], deep: 4, bars: 0x4a5a6a,
+    fact: 'Barracudas hunt by sight and dash at anything shiny. They can swim in short bursts at 40 km an hour.' },
+  swordfish: { body: 0x3a4658, stripe: 0xc8ccd4, len: 2.2, speed: 3.0, school: [1, 1], name: 'swordfish', where: 'sea', deep: 8, shape: 'sword', n: 3,
+    fact: 'A swordfish slashes through a shoal of fish with its long flat sword. It can warm its eyes and brain to see better in cold, deep water.' },
+  anchovy: { body: 0x9aa8b8, stripe: 0x4a6a8a, len: 0.16, speed: 2.8, school: [12, 18], name: 'anchovy', where: 'sea', deep: 2,
+    fact: 'Anchovies swim in shoals of thousands that twist and turn together like one huge animal. Greek and Roman fishermen caught them at night by lamplight.' },
+  carp: { body: 0xb8862a, stripe: 0xe8c060, len: 0.6, speed: 1.0, school: [2, 4], name: 'carp', where: 'fresh', lands: ['asia'], whiskers: 0xc89a4a,
+    fact: 'The Chinese were the first to farm fish, in carp ponds. Fan Li wrote a book on raising carp nearly 2,500 years ago.' },
+  tilapia: { body: 0x7a8a7a, stripe: 0xb84a4a, len: 0.35, speed: 1.2, school: [3, 6], name: 'Nile tilapia', where: 'fresh', lands: ['egypt', 'mediterranean', 'asia'], bars: 0x5a6a5a,
+    fact: 'Egyptians painted tilapia on tomb walls 4,000 years ago. A mother tilapia keeps her babies safe inside her mouth, and when danger comes they all swim back in.' },
+  nilePerch: { body: 0x9aa088, stripe: 0xd8d8c0, len: 1.4, speed: 1.4, school: [1, 1], name: 'Nile perch', where: 'fresh', lands: ['egypt'], n: 3,
+    fact: 'The Nile perch can grow as long as a man. The Egyptians held it sacred at the city of Latopolis, and buried mummified perch there.' },
+  catfish: { body: 0x4a4038, stripe: 0x8a7a60, len: 0.7, speed: 0.8, school: [1, 2], name: 'upside-down catfish', where: 'fresh', whiskers: 0x2a2420, shape: 'cat', n: 2,
+    fact: 'This little catfish from the Nile swims upside down to feed on the underside of leaves. Egyptian artists drew it upside down too, 4,500 years ago.' },
+};

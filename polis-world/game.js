@@ -12,7 +12,8 @@ import { TALK, ORDERS } from './talk.js';
 import { ROLES, REFUGEE_NAMES, WHY, LOOKS as REFUGEE_LOOKS } from './village.js';
 import { createScenery } from './scenery.js';
 import { createShips, SHIP_TYPES } from './ships.js';
-import { WILD, buildWild, GROUP, LAND, wildHere, HABIT } from './animals.js';
+import { WILD, buildWild, GROUP, LAND, wildHere, HABIT, HOME, REAL } from './animals.js';
+import { FISH } from './fish.js';
 import { buildMC, VARIANTS, pickVariant, sexOf, SEXED } from './mcmobs.js';
 import { createEvents, ARMIES, FLEETS_OF } from './events.js';
 import { PARTS as BODY, JOINTS, isUpper, dress, JOBS, pose, boxModel, toolGeometry, useToolModels, LOADS, PROPS, PROP_DIST } from './people.js';
@@ -24,14 +25,14 @@ import { createMegajungle, JUNGLE } from './megajungle.js';
 import { createNet, readCode, cleanName, MAX_GUESTS } from './net.js';
 import { ChunkWorld } from './world2.js';
 import { pickHome, citiesOf, mapPicture, CITY_NAME, declutter, fitMap } from './v2.js';
-import { MAPS, KM, SIZE as MAP_SIZE, planQ, HPB, PARTS, landAt, landView, sample, TREE as TREE_KINDS, growTree, setKeep } from './geo.js';
+import { MAPS, KM, SIZE as MAP_SIZE, planQ, HPB, PARTS, landAt, landView, sample, TREE as TREE_KINDS, growTree, CITY_RIVERS, setKeep } from './geo.js';
 import { EMPIRES, VILLAGE_NAMES, NEIGHBOURS, STEPS, goalText, REBUILD_BLOCKS, REBUILD_PEOPLE, CHAPTERS, CITY_JOBS, CITY_PEOPLE, RANSOM, WANDERER_KINDS, WANDERER_NAMES, BARBARIANS, RUMOURS, HUNTER_TRADES, HUNTER_TIPS, FAMOUS } from './story.js';
 import { createFarLand2 } from './farland2.js';
 import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isFree } from './commerce.js';
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '26 Dec 2026 · Polis World 2 (test 44)';
+const BUILD = '26 Dec 2026 · Polis World 2 (test 45)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
@@ -491,6 +492,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyP') togglePanel('friends');
   if (e.code === 'KeyG') { if (openPanel === 'shop') closePanels(); else money.open('purse'); }
   if (e.code === 'KeyJ' && !openPanel && !dialogueOpen) showStory();
+  if (e.code === 'KeyN') togglePanel('guide');
+  if (e.code === 'KeyY') togglePanel('village');
   if (e.code === 'KeyB') { if (D.mode) endDesign(); togglePanel('designs'); }
   if (e.code === 'KeyR' && D.mode === 'place') { D.rot = (D.rot + 1) % 4; buildGhost(); }
   // T makes a twin of the animal you're looking at, if it's one of yours.
@@ -985,6 +988,7 @@ function placeBlock(t) {
   if (ITEM[s.id].water && !IS_WATER[world.get(x, y, z)]) { message(`${ITEM[s.id].name} only grows under water.`); return true; }
   if (BLOCKS[b].shape === 'ladder' && !nextToWall(x, y, z)) { message('A ladder needs a wall to lean on.'); return true; }
   setBlock(x, y, z, b);
+  if (s.id === 'craftingTable') G.tried?.add('placedTable');
   inv.remove(s.id, 1);
   P.swing = 0.25;
   settle(x, y, z);
@@ -1662,6 +1666,7 @@ function eat() {
   const s = heldItem();
   if (!s || !ITEM[s.id].food) { message('Hold some food to eat it (apples, bread, cooked meat…)'); return; }
   if (G.hunger >= 9.99) { message("You're full!"); return; }
+  G.tried?.add('eat');
   inv.remove(s.id, 1);
   G.hunger = Math.min(10, G.hunger + ITEM[s.id].food);
   sound.play('eat');
@@ -1735,18 +1740,7 @@ function makeAnimal(kind, vr) { const a = buildMC(kind, vr) || buildWild(kind); 
 // (test 41) Life size. The pixel models were all made about the same size, so a fox stood as tall as a wolf, an
 // armadillo came up to your knee and a junglefowl to your waist. Each kind is now drawn so that its back is as high
 // off the ground as the real animal's (metres). Animals you ride keep their size (the seats are fitted to them).
-const REAL = {
-  sheep: 0.8, cow: 1.4, pig: 0.8, chicken: 0.35, duck: 0.28, goat: 0.75, tiger: 1.0, jaguar: 0.72, boar: 0.85, crocodile: 0.45, deer: 1.2, panda: 0.8, llama: 1.15,
-  parrot: 0.3, lion: 1.15, wolf: 0.8, bear: 1.2, aurochs: 1.75, ibex: 0.95, gazelle: 0.7, hippo: 1.5, monkey: 0.5, peacock: 0.5, fox: 0.42, pangolin: 0.3,
-  junglefowl: 0.32, bezoar: 0.8, guanaco: 1.15, snowLeopard: 0.62, leopard: 0.68, cheetah: 0.85, lynx: 0.65, hyena: 0.8, jackal: 0.45, waterBuffalo: 1.6,
-  rhino: 1.8, tapir: 1.0, coati: 0.3, armadillo: 0.25, mouflon: 0.75, iguana: 0.2, scorpion: 0.12, gibbon: 0.62, redPanda: 0.3, flamingo: 1.0, ibis: 0.55,
-  crane: 1.1, pelican: 0.75, toucan: 0.28,
-  howlerMonkey: 0.55, spiderMonkey: 0.6, ocelot: 0.45, puma: 0.7, peccary: 0.5, tamandua: 0.35, opossum: 0.25, skunk: 0.2, agouti: 0.35, quetzal: 0.25,
-  harpyEagle: 0.6, turkey: 0.6, kingVulture: 0.5, giraffe: 3.0, zebra: 1.3, baboon: 0.65, porcupine: 0.5, honeyBadger: 0.3, onager: 1.25, oryx: 1.0,
-  caracal: 0.48, hedgehog: 0.2, hare: 0.4, beaver: 0.35, bison: 1.9, vulture: 0.45, eagle: 0.55, owl: 0.22, stork: 1.0, tortoise: 0.22, monitor: 0.3,
-  chameleon: 0.18, orangutan: 1.0, slothBear: 0.85, mongoose: 0.22, blackbuck: 0.8, takin: 1.2, saiga: 0.75, marmot: 0.3, slowLoris: 0.2, komodo: 0.45,
-  muntjac: 0.55, fruitBat: 0.25, cloudedLeopard: 0.5,
-};
+// (test 45: REAL, each kind's height, is in animals.js)
 const lifeSizes = new Map();
 function lifeSize(kind, a) {
   if (!REAL[kind] || RIDE[kind] || !a.mc) return 1;
@@ -1773,10 +1767,17 @@ function addMob(kind, x, z, young = false, vr) {
   if (young) g.scale.setScalar(0.55 * U * sz);
   g.userData.entity = m;
   g.position.set(x, y, z);
+  // (test 45) Life-size small animals are hard to click: they get an unseen box round them at least 0.6 m across.
+  const S0 = SPECIES[kind].size || [0.5, 0.5, 0.5], k = U * sz * (young ? 0.55 : 1);
+  if (Math.max(S0[0], S0[1]) < 0.6 || sz < 0.6) {
+    const w = Math.max(0.6, S0[0]) / k, h = Math.max(0.55, S0[1]) / k, d = Math.max(0.7, S0[2]) / k;
+    const box = new THREE.Mesh(HIT_GEO, HIT_MAT); box.scale.set(w, h, d); box.position.y = h / 2; box.userData.hitBox = true; g.add(box);
+  }
   entityGroup.add(g);
   mobs.push(m);
   return m;
 }
+const HIT_GEO = new THREE.BoxGeometry(1, 1, 1), HIT_MAT = new THREE.MeshBasicMaterial({ visible: false });
 /// Animals that live in trees (monkeys, gibbons, birds) may be up there; anyone else standing on leaves or a branch
 /// climbs down to the ground below, or the nearest clear ground.
 const ARBOREAL = new Set(['monkey', 'gibbon', 'parrot', 'toucan', 'macaw', 'sloth']);
@@ -1800,9 +1801,16 @@ function roomFor(x, z, y, r, h) {
 }
 /// The highest ground under any part of an animal's feet (no higher than `cap`). Only the middle used to count, so an
 /// animal walking up to a step had its front corners inside the step before its middle reached it, and stopped there.
-function footGround(x, z, r, cap) {
+function footGround(x, z, r, cap, kind) {
   let g = -Infinity; const k = r;   // (the same corners roomFor checks)
-  for (const [ox, oz] of [[0, 0], [k, k], [-k, k], [k, -k], [-k, -k]]) g = Math.max(g, world.groundY(Math.floor(x + ox), Math.floor(z + oz), cap));
+  const climber = kind && ARBOREAL.has(kind);
+  for (const [ox, oz] of [[0, 0], [k, k], [-k, k], [k, -k], [-k, -k]]) {
+    const fx = Math.floor(x + ox), fz = Math.floor(z + oz), y = world.groundY(fx, fz, cap);
+    // (test 45) Leaves, trunks, bamboo and cacti are not something to step up onto: an animal walked into a tree's low
+    // leaves, stood on them, was put back on the ground, and did it again. They're a wall to it instead.
+    if (!climber && y > g && notGround(world.get(fx, Math.floor(y - 0.5), fz))) return Infinity;
+    g = Math.max(g, y);
+  }
   return g;
 }
 /// How wide an animal is, as a radius, and how many blocks tall.
@@ -2262,7 +2270,7 @@ function updateMobs(dt) {
       // (December 22) Animals hop up a step a block high, as the player does; climbers (goats, ibex, snow leopards…) and
       // a fleeing deer or gazelle can manage two. Before, anything higher than half a block stopped them dead.
       const up = climbOf(m, sp0);
-      const g = footGround(nx, nz, mobR(sp0), Math.floor(m.y + up + 0.05));
+      const g = footGround(nx, nz, mobR(sp0), Math.floor(m.y + up + 0.05), m.kind);
       const wet = world.hasWater(Math.floor(nx), Math.floor(nz)) && g < WL;
       if (g > m.y + 0.55 * U && g <= m.y + up + 0.05 && !wet) m.hop = { t: 0, dur: 0.28 + (g - m.y) * 0.08 };
       if ((sp0.swims || !wet) && g <= m.y + up + 0.05 && (g > m.y - 3.5 * U || wet)
@@ -2756,6 +2764,7 @@ function abilityTick(m, sp0, dt, dP) {
   }
   // (test 41) After a skunk's spray, every animal that can smell you keeps away until you wash in water.
   if (G.stink > 0 && dP < 10 * U && !m.tame && WILD[m.kind]?.temper !== 'fight' && !m.dead) { m.flee = Math.max(m.flee || 0, 1.2); }
+  if (dP < 14 * U && !m.dead && !(m.hidden > 0) && !G.seen.has(m.kind)) sawKind(m.kind);
   if (!A || m.dead || m.ridden) return;
   A.tick?.(m, dt, dP);
   if (A.noThirst) m.thirst = 0;
@@ -2972,6 +2981,12 @@ function flyMob(m, dt) {
   m.x += Math.sin(f.a) * sp * dt; m.z += Math.cos(f.a) * sp * dt;
   m.x = Math.max(3, Math.min(world.n - 3, m.x)); m.z = Math.max(3, Math.min(world.n - 3, m.z));
   const g = world.groundY(Math.floor(m.x), Math.floor(m.z));
+  // (test 45) A bird that doesn't live in trees doesn't come down on top of one: it flies on until there's open ground
+  // below (it had landed on the canopy, been set down on the soil, taken fright and flown up into the trees again).
+  if (f.t > 6.8 && !ARBOREAL.has(m.kind) && (f.over = (f.over || 0) + dt) < 40) {
+    const top = world.get(Math.floor(m.x), Math.floor(g - 0.5), Math.floor(m.z));
+    if (notGround(top)) f.t = 6.8;
+  }
   const up = f.t < 7 ? Math.min(8, f.t * 3) : Math.max(0, 8 - (f.t - 7) * 2.5);
   m.y = Math.max(g, Math.max(g, f.base) + up);
   m.g.rotation.y = f.a;
@@ -3100,57 +3115,7 @@ function mobDies(m) {
 
 // ---------- sea creatures: fish in schools, sea turtles and jellyfish ----------
 const swimmers = [];
-const FISH = {
-  clownfish: { body: 0xf2701c, stripe: 0xffffff, len: 0.32, speed: 1.5, school: [2, 4], name: 'clownfish' },
-  blueTang: { body: 0x2456d6, stripe: 0xf2d22a, len: 0.4, speed: 1.8, school: [2, 5], name: 'blue tang' },
-  yellowTang: { body: 0xf3d321, stripe: 0xfff2a0, len: 0.34, speed: 1.7, school: [3, 6], name: 'yellow tang' },
-  sardine: { body: 0xaebccb, stripe: 0x4f6a85, len: 0.26, speed: 2.6, school: [8, 14], name: 'sardine' },
-  turtle: { body: 0x7d8f45, shell: 0x5c4a2a, len: 1.0, speed: 0.8, school: [1, 1], name: 'sea turtle' },
-  jellyfish: { body: 0xf2a6d8, len: 0.55, speed: 0.35, school: [2, 4], name: 'jellyfish' },
-  // Hugh's catches. `catch` says what you get when you take one.
-  squid: { body: 0xe8c0c8, stripe: 0xc98fa0, len: 0.5, speed: 1.4, school: [2, 4], name: 'squid', catch: 'rawSquid' },
-  pufferfish: { body: 0xd8bc46, stripe: 0x8a7a2a, len: 0.34, speed: 0.9, school: [1, 2], name: 'pufferfish', catch: 'rawPufferfish' },
-  sailfish: { body: 0x4a6f9a, stripe: 0x2f4f8a, len: 1.5, speed: 3.4, school: [1, 2], name: 'sailfish', catch: 'rawSailfish' },
-  // (test 41)
-  dolphin: { body: 0x6a7a8a, stripe: 0xd8dce0, len: 2.2, speed: 3.0, school: [2, 4], name: 'bottlenose dolphin' },
-  octopus: { body: 0xb85a3a, stripe: 0xe8a080, len: 0.6, speed: 0.8, school: [1, 1], name: 'octopus', catch: 'rawSquid' },
-  shark: { body: 0x5a6a80, stripe: 0xe8ecf0, len: 2.6, speed: 2.2, school: [1, 1], name: 'blue shark' },
-  // (test 44) More fish. `where`: the sea or fresh water (rivers and lakes); `lands`: where they live (all if missing);
-  // `deep`: how deep the water must be; `shape`: a model of their own; `n`: how many you get; `fact`: said the first
-  // time you catch one (or meet one you can't).
-  tuna: { body: 0x2a3a66, stripe: 0xc8ccd8, len: 1.6, speed: 3.2, school: [4, 7], name: 'bluefin tuna', where: 'sea', lands: ['mediterranean', 'asia', 'egypt'], deep: 6, n: 3, fin: 0xe8c838,
-    fact: 'A bluefin tuna can weigh more than a horse and swim across a whole ocean. Every spring the people of the Mediterranean waited on the cliffs to spot the tuna coming, and netted them in great traps.' },
-  mackerel: { body: 0x3a7a8a, stripe: 0xe0e8ec, len: 0.38, speed: 2.4, school: [6, 10], name: 'mackerel', where: 'sea', deep: 3, bars: 0x1a3a44,
-    fact: 'Romans made their famous fish sauce, garum, from mackerel left to soak in salt in the sun for months. They put it on almost everything.' },
-  seaBream: { body: 0xb8c0c8, stripe: 0xe8c040, len: 0.42, speed: 1.6, school: [2, 5], name: 'gilt-head bream', where: 'sea', lands: ['mediterranean', 'egypt', 'asia'],
-    fact: 'The gilt-head bream has a gold band between its eyes. Rich Romans raised bream in seawater ponds at their villas: the first fish farms in Europe.' },
-  redMullet: { body: 0xd86a5a, stripe: 0xf0c8a0, len: 0.3, speed: 1.4, school: [3, 6], name: 'red mullet', where: 'sea', lands: ['mediterranean', 'egypt', 'asia'], whiskers: 0xf0d8a0,
-    fact: 'Red mullet feel along the sea floor with two whiskers on their chins. Romans paid fortunes for big ones, and liked to watch them change colour at the table.' },
-  grouper: { body: 0x6a5a40, stripe: 0xb8a070, len: 1.3, speed: 0.9, school: [1, 1], name: 'dusky grouper', where: 'sea', deep: 4, n: 3, spots: 0xd8c898,
-    fact: 'A grouper lives in the same cave in the rocks for years. It sucks in its food by opening its huge mouth so fast the water rushes in.' },
-  moray: { body: 0x5a5a2a, stripe: 0xd8c860, len: 1.2, speed: 0.8, school: [1, 1], name: 'moray eel', where: 'sea', shape: 'eel', spots: 0xd8c860,
-    fact: 'A moray eel hides in a crack in the rocks with only its head out, opening and closing its mouth to breathe. The Roman Vedius Pollio kept morays in a pond.' },
-  mantaRay: { body: 0x2a2e36, stripe: 0xeef0f2, len: 2.4, speed: 1.4, school: [1, 2], name: 'manta ray', where: 'sea', lands: ['asia', 'yucatan', 'egypt'], deep: 6, shape: 'ray',
-    fact: 'A manta ray is as wide as a car, but it eats only tiny floating animals. It flies through the water on its huge fins, and sometimes leaps right out.' },
-  seahorse: { body: 0xd8a040, stripe: 0xf0c870, len: 0.18, speed: 0.15, school: [1, 2], name: 'seahorse', where: 'sea', shape: 'seahorse',
-    fact: 'A seahorse swims upright and holds on to seagrass with its tail. It is the father seahorse that carries the eggs in a pouch until the babies hatch.' },
-  flyingFish: { body: 0x2a4a8a, stripe: 0xd8dce8, len: 0.32, speed: 2.8, school: [4, 8], name: 'flying fish', where: 'sea', shape: 'flying', lands: ['asia', 'yucatan', 'egypt', 'mediterranean'],
-    fact: 'A flying fish beats its tail to leap out of the water, then glides on its wing-like fins for up to 50 metres to escape a hungry tuna.' },
-  barracuda: { body: 0x8a98a8, stripe: 0x3a4a5a, len: 1.1, speed: 3.6, school: [1, 3], name: 'barracuda', where: 'sea', lands: ['yucatan', 'asia', 'mediterranean', 'egypt'], deep: 4, bars: 0x4a5a6a,
-    fact: 'Barracudas hunt by sight and dash at anything shiny. They can swim in short bursts at 40 km an hour.' },
-  swordfish: { body: 0x3a4658, stripe: 0xc8ccd4, len: 2.2, speed: 3.0, school: [1, 1], name: 'swordfish', where: 'sea', deep: 8, shape: 'sword', n: 3,
-    fact: 'A swordfish slashes through a shoal of fish with its long flat sword. It can warm its eyes and brain to see better in cold, deep water.' },
-  anchovy: { body: 0x9aa8b8, stripe: 0x4a6a8a, len: 0.16, speed: 2.8, school: [12, 18], name: 'anchovy', where: 'sea', deep: 2,
-    fact: 'Anchovies swim in shoals of thousands that twist and turn together like one huge animal. Greek and Roman fishermen caught them at night by lamplight.' },
-  carp: { body: 0xb8862a, stripe: 0xe8c060, len: 0.6, speed: 1.0, school: [2, 4], name: 'carp', where: 'fresh', lands: ['asia'], whiskers: 0xc89a4a,
-    fact: 'The Chinese were the first to farm fish, in carp ponds. Fan Li wrote a book on raising carp nearly 2,500 years ago.' },
-  tilapia: { body: 0x7a8a7a, stripe: 0xb84a4a, len: 0.35, speed: 1.2, school: [3, 6], name: 'Nile tilapia', where: 'fresh', lands: ['egypt', 'mediterranean', 'asia'], bars: 0x5a6a5a,
-    fact: 'Egyptians painted tilapia on tomb walls 4,000 years ago. A mother tilapia keeps her babies safe inside her mouth, and when danger comes they all swim back in.' },
-  nilePerch: { body: 0x9aa088, stripe: 0xd8d8c0, len: 1.4, speed: 1.4, school: [1, 1], name: 'Nile perch', where: 'fresh', lands: ['egypt'], n: 3,
-    fact: 'The Nile perch can grow as long as a man. The Egyptians held it sacred at the city of Latopolis, and buried mummified perch there.' },
-  catfish: { body: 0x4a4038, stripe: 0x8a7a60, len: 0.7, speed: 0.8, school: [1, 2], name: 'upside-down catfish', where: 'fresh', whiskers: 0x2a2420, shape: 'cat', n: 2,
-    fact: 'This little catfish from the Nile swims upside down to feed on the underside of leaves. Egyptian artists drew it upside down too, 4,500 years ago.' },
-};
+// (test 45: the table of sea creatures and fish is in fish.js)
 const fishMat = new Map();
 function fmat(color, opts = {}) { const k = color + JSON.stringify(opts); let m = fishMat.get(k); if (!m) { m = new THREE.MeshLambertMaterial({ color, ...opts }); fishMat.set(k, m); } return m; }
 function fbox(w, h, d, color, x, y, z, opts) { const m = new THREE.Mesh(boxUvs(new THREE.BoxGeometry(w, h, d)), fmat(color, opts)); m.position.set(x, y, z); return m; }
@@ -3468,6 +3433,7 @@ function seaAbility(f, pd) {
 /// (test 41) What the dolphins, sharks and octopuses do with you about.
 function seaLife(f, pd, dt) {
   const now = performance.now();
+  if (pd < 10 && !G.seen.has(f.kind)) sawKind(f.kind);
   if (f.kind === 'dolphin' && P.water && pd < 25) {
     // Curious: they come and swim round you. And a dolphin pushes a drowning swimmer up to the air (the Greeks told of
     // the singer Arion, carried to land on a dolphin's back).
@@ -3511,6 +3477,7 @@ function touchSwimmer(f) {
   P.swing = 0.25;
   if (Math.random() < 0.6) {
     entityGroup.remove(f.g); swimmers.splice(swimmers.indexOf(f), 1);
+    G.tried?.add('fish');
     const got = FISH[f.kind].catch ?? 'rawFish';
     give(got, FISH[f.kind].n || 1);
     if (spec.fact && !G.talked.has('fish:' + f.kind)) { G.talked.add('fish:' + f.kind); message(`You caught a ${spec.name}! ${spec.fact}`); return; }
@@ -3729,6 +3696,7 @@ function wetNear(x, y, z) {
 function farmAction(t) {
   const s = heldItem();
   if (!s) return false;
+  if (SOW[s.id] || /hoe|plough|diggingStick/i.test(s.id)) G.tried?.add('farm');
   if (s.id === 'silt' && useSilt(t)) return true;
   if (isHoe(s)) {
     if (!canTill(t.b) && t.b !== 51) return false;
@@ -6849,6 +6817,39 @@ function storyTalk(who, page) {
 const andList = (a) => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 const dirWord = (dx, dz) => ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west'][(Math.round(Math.atan2(dx, dz) / (Math.PI / 4)) + 8) % 8];
 /// The journal: the story so far.
+// ---------- things to try: the first hour (test 45) ----------
+// A gentle path through the game for a new player, one step at a time, shown under the story (and in J). Each is
+// ticked off the moment it's done, for a star; the whole list is a few hours of play at most.
+const TRY = [
+  ['wood', 'Chop a tree: hold the click on its trunk', () => inv.count?.('planks') > 0 || Object.keys(ITEM).some((k) => /Log$|^log/.test(k) && inv.count?.(k) > 0)],
+  ['table', 'Make a crafting table: E, then 4 planks', () => inv.count?.('craftingTable') > 0 || G.tried.has('placedTable')],
+  ['eat', 'Eat something: hold food and press F', null],
+  ['bed', 'Make a bed and press X on it: your spawn point', () => !!G.spawn],
+  ['guide', 'Meet 10 kinds of animal (N opens your field guide)', () => G.seen.size >= 10],
+  ['tame', 'Tame an animal: hold its favourite food and press X', () => mobs.some((m) => m.tame && !m.dead)],
+  ['fish', 'Catch a fish: swim up to one and press X', null],
+  ['farm', 'Plant seeds: dig the grass with a hoe or digging stick', null],
+  ['villager', 'Take in a villager (Y shows your village)', () => G.villagers.length > 0],
+  ['city', 'Find one of the great cities (M for the map)', () => [...G.found].some((k) => G.cities?.[k])],
+];
+let tryT = 0;
+function showTries() {
+  const lines = TRY.map(([id, text]) => `${G.tried.has(id) ? '✓' : '○'} ${text}`).join('\n');
+  showDialogue('Things to try', `${TRY.filter(([id]) => G.tried.has(id)).length} of ${TRY.length} done`, lines + '\n\nEach one is a star.', [
+    ['OK', () => closeDialogue()],
+    [G.tried.has('hideTries') ? 'Show this list on screen' : 'Hide this list', () => { if (G.tried.has('hideTries')) G.tried.delete('hideTries'); else G.tried.add('hideTries'); tryT = 0; closeDialogue(); scheduleSave(); }],
+  ]);
+}
+function updateTries(dt) {
+  if ((tryT -= dt) > 0 || !G.started || guestWorld) return;
+  tryT = 2;
+  for (const [id, , test] of TRY) if (!G.tried.has(id) && test?.()) G.tried.add(id);
+  for (const [id, text] of TRY) if (G.tried.has(id) && !G.tried.has('✓' + id)) { G.tried.add('✓' + id); G.stars++; toast(`Done: ${text.split(':')[0]} ★`); refreshHud(); scheduleSave(); break; }
+  const next = TRY.find(([id]) => !G.tried.has(id)), el = $('tryPill');
+  if (!el) return;
+  el.hidden = !next || G.tried.has('hideTries');
+  if (next) el.innerHTML = `<span class="label">Things to try · ${TRY.filter(([id]) => G.tried.has(id)).length} of ${TRY.length}</span>${next[1]}`;
+}
 function showStory() {
   const st = G.story;
   if (!st) return;
@@ -6872,6 +6873,71 @@ function showStory() {
 const wanderers = [];
 let wanderT = 40;
 function nearestCityTo(x, z) { let best = null, bd = Infinity; for (const [id, c] of Object.entries(G.cities)) { const d = Math.hypot(c.center[0] - x, c.center[1] - z) - c.R; if (d < bd) { bd = d; best = id; } } return [best, bd]; }
+// ---------- the rivers (test 45) ----------
+// Reach a river and its name comes up, with a little of its story. And by the rivers live fishers: talk to one for the
+// river's story, and once a day they give you a fish.
+const RIVER_FACT = {
+  'the Nile': 'The longest river in the world. Every summer it flooded and left rich black mud on the fields: the Egyptians called their land Kemet, "the black land".',
+  'the Nile (the western branch)': 'Near the sea the Nile splits into branches that spread out like a fan: the delta, named after the Greek letter Δ.',
+  'the Nile (the eastern branch)': 'Near the sea the Nile splits into branches that spread out like a fan: the delta, named after the Greek letter Δ.',
+  'the Euphrates': 'Babylon, Ur and Uruk grew up along the Euphrates. Mesopotamia means "the land between the rivers".',
+  'the Tigris': 'The fast-flowing Tigris, the other river of Mesopotamia. Assyria\'s great cities, Nineveh and Ashur, stood on its banks.',
+  'the Indus': 'The cities of the Indus, like Mohenjo-daro, had drains and baths 4,500 years ago, when most of the world had neither.',
+  'the Yellow River': 'It carries so much yellow mud that it is called "China\'s Sorrow": its floods drowned whole provinces, and its silt fed the first Chinese farms.',
+  'the Yangtze': 'The longest river in Asia. Rice farming began along it more than 8,000 years ago.',
+  'the Mekong': 'Angkor\'s rice fields were fed by the Mekong and the great lake it fills every rainy season.',
+  'the Arno': 'Florence grew on the Arno, where the Romans built a bridge. The Ponte Vecchio, its old bridge with shops on it, still stands.',
+  'the Tiber': 'Rome grew up where the Tiber could be crossed, by seven hills. Legend says Romulus and Remus were washed up on its bank as babies.',
+  'the Jordan': 'The Jordan runs from the Sea of Galilee down into the Dead Sea, the lowest place on land.',
+  'the Usumacinta': 'The great river of the Maya, the road for their canoes: cities like Palenque and Yaxchilán stood along it.',
+  'the canal to the Nile': 'Alexandria had no river of its own, so a canal brought Nile water and boats to the city.',
+  'the Bagradas': 'The Bagradas watered the wheat fields that made Carthage rich, and later fed Rome.',
+  'the Ilissos': 'Socrates liked to sit with his friends under a plane tree on the Ilissos, outside the walls of Athens.',
+  'the Pleistos': 'The Pleistos runs in a deep gorge below Delphi, through olive groves down to the sea.',
+  'the Alpheios': 'Hercules turned the Alpheios through the stables of King Augeas to wash them clean in a single day.',
+  'the Pulvar': 'The Pulvar flows past Persepolis, the great palace of the Persian kings.',
+  'the Yongding': 'Beijing\'s river. Its floods were so bad that its name means "forever calm", as a wish.',
+  'the Bian': 'The Bian canal joined the Yellow River to the south, and boats of grain came along it to feed the capital.',
+  'the Wusong': 'The Wusong runs from the lake country round Suzhou down to the sea, past where Shanghai stands today.',
+  'the Tiaoxi': 'The Tiaoxi flows past Liangzhu, where people built great dams and waterways 5,000 years ago.',
+  'the Holmul': 'A slow jungle river, thick with water lilies, the flower the Maya carved on their kings.',
+  'the San Juan': 'The San Juan flowed right through Teotihuacan: the city\'s builders turned it to fit their streets.',
+};
+const RIVER_LINES = [
+  ...CITY_RIVERS.map((R) => ({ name: R.name, pts: R.pts })),
+  ...PARTS.flatMap(([id, ox, oz]) => (MAPS[id].rivers || []).filter((R) => R.name).map((R) => ({ name: R.name, pts: R.pts.map(([x, z]) => [x + ox, z + oz]) }))),
+];
+function nearestRiver(xb, zb) {
+  const x = xb / KM, z = zb / KM;
+  let best = null, bd = Infinity, at = null;
+  for (const R of RIVER_LINES) for (let i = 0; i + 1 < R.pts.length; i++) {
+    const [ax, az] = R.pts[i], [bx, bz] = R.pts[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
+    if (d < bd) { bd = d; best = R; at = [px * KM, pz * KM]; }
+  }
+  return best ? { river: best, d: bd * KM, at } : null;
+}
+let riverT = 0;
+function updateRivers(dt) {
+  if ((riverT -= dt) > 0 || !G.started) return;
+  riverT = 2;
+  const nr = nearestRiver(P.x, P.z);
+  if (!nr || nr.d > 260) return;
+  const name = nr.river.name, key = 'river:' + name;
+  if (nr.d < 160 && !G.riverSaid?.[name]) { G.riverSaid = { ...(G.riverSaid || {}), [name]: true }; toast(cap(name)); if (!G.talked.has(key)) { G.talked.add(key); message(`${cap(name)}. ${RIVER_FACT[name] || ''}`); } }
+  // A fisher on the bank, now and then (one at a time).
+  if (guestWorld || wanderers.some((w) => w.type === 'fisher') || (G.fisherT || 0) > G.clock) return;
+  G.fisherT = G.clock + 90;
+  const ang = Math.atan2(P.z - nr.at[1], P.x - nr.at[0]);
+  for (const off of [140, 120, 160, 100]) {
+    const sp = groundSpot(nr.at[0] + Math.cos(ang) * off * 0.5, nr.at[1] + Math.sin(ang) * off * 0.5, 14);
+    if (!sp || Math.hypot(sp[0] - P.x, sp[1] - P.z) < 18) continue;
+    const [city] = nearestCityTo(sp[0], sp[1]);
+    spawnWanderer('fisher', sp[0], sp[1], city, sp[2]);
+    const n = wanderers[wanderers.length - 1]; n.river = name; n.dir = [0, 0]; n.roam = 2;
+    break;
+  }
+}
 function updateWanderers(dt) {
   if (guestWorld) return;
   for (const n of [...wanderers]) {
@@ -6906,24 +6972,39 @@ const WANDER_LOOK = {
   trader: { look: [0xbd8a5c, 0x8a3a2a, 0x3a3a5a], hat: [['hat1', [0.56, 0.18, 0.56], [0, 0.5, 0], 0xe8e0c8]], beard: true, hair: 0x2a1a10 },
   hunter: { look: [0xb48262, 0x5a6a3a, 0x4c3c2a], hat: [['hat1', [0.56, 0.2, 0.56], [0, 0.5, 0], 0x6a5038]], beard: false, hair: 0x5a3820 },
   refugee: { look: [0xa87850, 0x8a7a5a, 0x5a4632], beard: false, hair: 0x3a2716 },
+  fisher: { look: [0xb07c56, 0x4a6a8a, 0x5a4a3a], hat: [['hat1', [0.7, 0.05, 0.7], [0, 0.44, 0], 0xd8c890], ['hat2', [0.34, 0.16, 0.34], [0, 0.52, 0], 0xd8c890]], beard: true, hair: 0x5a4a3a },
   barbarian: { look: [0xe0b894, 0x6a5038, 0x3a3020], hat: [['hat1', [0.6, 0.24, 0.6], [0, 0.5, 0], 0x8a7058], ['hat2', [0.08, 0.28, 0.08], [0.32, 0.72, 0], 0xece4d0], ['hat3', [0.08, 0.28, 0.08], [-0.32, 0.72, 0], 0xece4d0]], beard: true, hair: 0xc85a20 },
 };
 function spawnWanderer(kind, x, z, city, y) {
   const L = WANDER_LOOK[kind], land = world.landAt?.(Math.floor(x), Math.floor(z));
-  const names = kind === 'barbarian' ? (BARBARIANS[land] || BARBARIANS.medit)[2] : WANDERER_NAMES[kind], name = names[Math.floor(Math.random() * names.length)];
-  const title = kind === 'barbarian' ? cap((BARBARIANS[land] || BARBARIANS.medit)[0].replace(/^an? /, '')) : { traveller: 'Wandering traveller', trader: 'Pedlar', hunter: 'Hunter', refugee: 'Refugee' }[kind];
+  const names = kind === 'barbarian' ? (BARBARIANS[land] || BARBARIANS.medit)[2] : kind === 'fisher' ? FISHER_NAMES : WANDERER_NAMES[kind], name = names[Math.floor(Math.random() * names.length)];
+  const title = kind === 'barbarian' ? cap((BARBARIANS[land] || BARBARIANS.medit)[0].replace(/^an? /, '')) : { traveller: 'Wandering traveller', trader: 'Pedlar', hunter: 'Hunter', refugee: 'Refugee', fisher: 'Fisher' }[kind];
   const n = addNpc('wanderer', name, title, x, z, L.look, { type: kind, roam: 4, hat: L.hat, beard: L.beard, hair: L.hair, land, city: moneyOf(city) || 'rome', y: y ?? soilY(Math.floor(x), Math.floor(z)) });
   const a = Math.random() * Math.PI * 2; n.dir = [Math.cos(a), Math.sin(a)];
   if (kind === 'trader' || kind === 'refugee' || kind === 'traveller') n.body.g.add(boxMesh(0.44, 0.48, 0.3, kind === 'trader' ? 0x8a5a2e : 0xa8946a, 0, 1.2, -0.3));   // a pack
+  if (kind === 'fisher') n.body.arms[1].add(boxMesh(0.04, 0.04, 1.8, 0x8a6a3a, 0, -0.5, 0.8));   // a fishing rod
   if (kind === 'hunter' || kind === 'barbarian') { const tool = kind === 'hunter' ? 'ironSpear' : 'ironAxe'; if (ICON_CANVAS.has(tool)) n.body.arms[1].add(new THREE.Mesh(itemModel(tool, 'hand'), MODEL_MAT)); }
   if (kind === 'barbarian') n.hp = 8;
   wanderers.push(n);
+  if (kind === 'fisher') return;   // (no announcement: they're just there by the water)
   if (!G.talked.has('wander:' + kind)) message(kind === 'barbarian' ? `Look out: ${title.toLowerCase().replace(/^/, 'a ')} is on the road nearby!` : `Someone is coming along the road: ${name}, ${title.toLowerCase()}.`);
 }
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const FISHER_NAMES = ['Old Peleus', 'Nebamun', 'Halieus', 'Li the Fisher', 'Ix Tz\'ib', 'Glaucus', 'Menna', 'Kofi', 'Rana', 'Tiro'];
 function wandererTalk(who, page) {
   const go = (p) => () => wandererTalk(who, p), bye = ['Goodbye', () => { closeDialogue(who); }];
   const say = (text, choices) => showDialogue(who.name, who.title, text, choices);
+  if (who.type === 'fisher') {
+    const river = who.river || 'the river', day = Math.floor(G.clock / 1440);
+    if (page === 'river') { say(RIVER_FACT[river] || 'This river has fed my family for as long as anyone remembers.', [['Can you spare a fish?', go('fish')], bye]); return; }
+    if (page === 'fish') {
+      if ((G.fishGift || -1) === day) { say('One a day, friend: the river has to feed my family too. Come back tomorrow!', [bye]); return; }
+      G.fishGift = day; give('rawFish', 2); G.tried?.add('fish');
+      say('Here, two from this morning\'s catch. Cook them on a fire. If you want to catch your own, swim up close and grab them: they are quick!', [['Tell me about the river', go('river')], bye]); return;
+    }
+    say(`Good day! I fish ${river}. ${['The fish are biting this morning.', 'Quiet, or you will scare them off!', 'My father fished here, and his father before him.'][Math.floor(Math.random() * 3)]}`, [['Tell me about the river', go('river')], ['Can you spare a fish?', go('fish')], bye]);
+    return;
+  }
   const first = !G.talked.has('wander:' + who.type);
   if (first && page === 'start') { G.talked.add('wander:' + who.type); addStars(1, `You met ${{ traveller: 'a wandering traveller', trader: 'a pedlar', hunter: 'a hunter', refugee: 'a refugee', barbarian: 'a barbarian' }[who.type]}!`); }
   const st = G.story;
@@ -8659,6 +8740,24 @@ $('mapMoveHome').addEventListener('click', async () => {
 });
 $('mapWhole').addEventListener('click', () => { mapWhole = !mapWhole; drawMap(); });
 $('mapSpawn').addEventListener('click', () => setSpawnHere());
+$('tryPill')?.addEventListener('click', () => showTries());
+$('btnGuide2')?.addEventListener('click', () => togglePanel('guide'));
+$('btnVillage2')?.addEventListener('click', () => togglePanel('village'));
+// (test 45) A speed check: 15 seconds of play timed frame by frame, then what it found. Run it on the device the game
+// is really played on: the test computers here have no graphics chip, so they can't say how fast it is for Hugh.
+$('btnSpeed')?.addEventListener('click', () => {
+  closePanels(); message('Speed check: play normally for 15 seconds…');
+  const times = []; let last = performance.now(); const end = last + 15000;
+  const tick = (t) => { times.push(t - last); last = t; if (t < end) requestAnimationFrame(tick); else done(); };
+  const done = () => {
+    const ms = times.slice(5).sort((a, b) => a - b), avg = ms.reduce((a, b) => a + b, 0) / ms.length, slow = ms[Math.floor(ms.length * 0.95)] || avg;
+    const fps = Math.round(1000 / avg), verdict = fps >= 50 ? 'Smooth.' : fps >= 30 ? 'Fine to play.' : 'Slow: try the Fast graphics setting (H, then Graphics).';
+    showCard('Speed check', `${fps} frames a second`, `On average a picture took ${avg.toFixed(1)} ms (${fps} a second); the slowest one in twenty took ${slow.toFixed(1)} ms. Graphics: ${QUALITY[gfx.quality].name}. ${verdict}\n\nAnimals near you: ${mobs.filter((m) => !m.dead).length} · sea creatures: ${swimmers.length} · villagers: ${G.villagers.length}.`);
+    console.log('speed check', { fps, avg, slow, quality: gfx.quality, mobs: mobs.length, swimmers: swimmers.length, ua: navigator.userAgent });
+  };
+  requestAnimationFrame((t) => { last = t; requestAnimationFrame(tick); });
+});
+$('bookDone')?.addEventListener('click', () => closePanels());
 $('mapLands').addEventListener('click', async () => {
   closePanels(true);
   const pick = await pickHome({ home: null, marks: { ...G.otherHomes, here: [Math.round(P.x), Math.round(P.z)] }, title: 'Travel somewhere', travel: true });
@@ -8720,7 +8819,7 @@ function updateCursor() {
 }
 function togglePanel(name) { if (openPanel === name) closePanels(); else { closePanels(true); openPanel = name; renderPanel(); if (document.pointerLockElement) document.exitPointerLock(); refreshPaused(); } }   // (refreshPaused shows the pointer straight away, even without the lock)
 function closePanels(keepUnlocked) {
-  for (const id of ['inventory', 'map', 'help', 'card', 'designs', 'friends', 'shop', 'chest', 'library']) $(id).hidden = true;
+  for (const id of ['inventory', 'map', 'help', 'card', 'designs', 'friends', 'shop', 'chest', 'library', 'book']) $(id).hidden = true;
   stationFilter = null;
   if (designer && designer.isOpen()) designer.close();
   const was = openPanel || dialogueOpen;
@@ -8805,7 +8904,55 @@ addEventListener('pointermove', moveDrag);
 addEventListener('pointerup', endDrag);
 addEventListener('pointercancel', endDrag);
 
+// ---------- the field guide and your village (test 45) ----------
+// N opens the field guide: every animal and fish in the world, each one filled in once you've met it (within 14 m, or
+// caught it), with where it lives and its fact. Y opens your village: everyone, their job, what they're doing, and what
+// they're waiting for. Both share one window (#book).
+G.seen = new Set();
+const LAND_NAME = { yucatan: 'the Maya lands', mediterranean: 'the Mediterranean', asia: 'Asia', egypt: 'Egypt', medit: 'Europe', africa: 'Africa', levant: 'the Levant', mesopotamia: 'Mesopotamia', persia: 'Persia', india: 'India', seasia: 'South-east Asia', china: 'China', steppe: 'the steppes', america: 'the Maya lands' };
+function sawKind(k) { if (!G.seen.has(k)) { G.seen.add(k); if (G.seen.size % 10 === 0) toast(`Field guide: ${G.seen.size} kinds of animal met! (N)`); } }
+let guideFilter = 'all';
+function renderGuide() {
+  const animals = Object.keys(SPECIES).filter((k) => !['sheep', 'cow', 'pig', 'chicken', 'goat', 'camel', 'llama', 'griffon'].includes(k) || G.seen.has(k));
+  const fish = Object.keys(FISH);
+  const list = guideFilter === 'fish' ? fish : guideFilter === 'land' ? animals : [...animals, ...fish];
+  const met = list.filter((k) => G.seen.has(k)).length;
+  const card = (k) => {
+    const isFish = !!FISH[k] && !SPECIES[k], sp = isFish ? FISH[k] : SPECIES[k], seen = G.seen.has(k);
+    const name = (sp?.name || k).replace(/^./, (c) => c.toUpperCase());
+    const where = isFish ? (sp.where === 'fresh' ? 'Rivers and lakes' : 'The sea') + (sp.lands ? ': ' + sp.lands.map((l) => LAND_NAME[l] || l).join(', ') : '') : (HOME[k]?.lands || []).map((l) => LAND_NAME[l] || l).filter((v, i, a) => a.indexOf(v) === i).join(', ');
+    return seen ? `<div class="gcard"><b>${name}</b><i>${where || ''}</i><span>${sp.fact || ''}</span></div>` : `<div class="gcard unseen"><b>???</b><i>${where ? 'Lives in ' + where : ''}</i></div>`;
+  };
+  $('bookTitle').textContent = 'Field guide';
+  $('bookBody').innerHTML = `<div class="gtabs">${[['all', 'Everything'], ['land', 'Animals'], ['fish', 'Fish and sea creatures']].map(([k, t]) => `<button data-f="${k}" class="${guideFilter === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <p class="gcount">You have met <b>${met}</b> of ${list.length}. Go and find the rest!</p><div class="ggrid">${list.map(card).join('')}</div>`;
+  $('bookBody').querySelectorAll('.gtabs button').forEach((b) => b.addEventListener('click', () => { guideFilter = b.dataset.f; renderGuide(); }));
+}
+/// What a villager is up to, in a few words, and what (if anything) they're waiting for.
+function villagerStatus(v) {
+  const n = npcs.find((q) => q.v === v), job = v.role ? ROLES[v.role]?.title || v.role : 'No job yet';
+  let doing = 'resting', wait = '';
+  if (v.order === 'war') doing = 'marching with you to war';
+  else if (v.order === 'follow') doing = 'following you';
+  else if (v.order === 'stay' || v.order === 'guard') doing = v.order === 'guard' ? 'guarding you' : 'waiting where you told them';
+  else if (v.build) { const B = bdef(v.build); doing = `building ${B?.name || v.build.type} (${Math.round((v.build.i / Math.max(1, v.build.plan.length)) * 100)}%)`; if (v.build.phase === 'gather') doing += ', fetching wood and stone'; }
+  else if (v.role && canProduce(v)) doing = `working at the ${BUILDINGS[WORKPLACE[v.role]]?.name?.replace(/^an? /, '') || 'workplace'}`;
+  if (v.noSite) wait = `can't find room to build ${BUILDINGS[v.noSite]?.name || v.noSite}: try "clear some ground"`;
+  else if (v.role && ROLES[v.role]?.gift?.length && !canProduce(v)) wait = whyIdle(v).replace(/^my /, 'their ').replace(/^I need /, 'needs ');
+  if (!v.role) wait = wait || 'give them a job in their talk (press X near them)';
+  if (v.hungry) wait = (wait ? wait + '; ' : '') + 'hungry: the granary is short of food';
+  const far = n ? Math.round(Math.hypot(n.x - P.x, n.z - P.z)) : null;
+  return { job, doing, wait, far };
+}
+function renderVillage() {
+  $('bookTitle').textContent = 'Your village';
+  if (!G.villagers.length) { $('bookBody').innerHTML = '<p class="gcount">Nobody lives in your village yet. Refugees come to your camp now and then: feed them and they stay.</p>'; return; }
+  const rows = G.villagers.map((v) => { const st = villagerStatus(v); return `<tr><td><b>${v.name}</b></td><td>${st.job}</td><td>${st.doing}${st.far != null ? ` <small>(${st.far} m away)</small>` : ''}</td><td class="${st.wait ? 'wait' : 'ok'}">${st.wait || 'nothing: all well'}</td></tr>`; }).join('');
+  $('bookBody').innerHTML = `<p class="gcount"><b>${G.villagers.length}</b> people · food in the granary: <b>${Object.values(G.store || {}).reduce((a, b) => a + b, 0)}</b></p><table class="vtab"><tr><th>Name</th><th>Job</th><th>Doing</th><th>Waiting for</th></tr>${rows}</table>`;
+}
 function renderPanel() {
+  if (openPanel === 'guide') { $('book').hidden = false; renderGuide(); return; }
+  if (openPanel === 'village') { $('book').hidden = false; renderVillage(); return; }
   if (openPanel === 'chest') { renderChest(); return; }
   if (openPanel === 'library') { renderLibrary(); return; }
   if (openPanel === 'inventory') {
@@ -9254,7 +9401,7 @@ function save() {
     const bag = new Inventory(); bag.slots = inv.slots.map((s) => s && { ...s });
     for (const d of drops) bag.add(d.id, d.n);
     localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, fire: G.fire || undefined, fert: G.fert, chests: G.chests, books: G.books, conquered: G.conquered, farms: G.farms || undefined, buildings: G.buildings?.length ? G.buildings : undefined, store: G.store, treasury: G.treasury || undefined, mint: G.mint, econ: G.econ, libraryCount: G.libraryCount || undefined, ground: drops.some((d) => d.thrown) ? drops.filter((d) => d.thrown).map((d) => [d.id, d.n, +d.x.toFixed(2), +d.y.toFixed(2), +d.z.toFixed(2)]) : undefined, builtTypes: G.builtTypes || undefined, cleared: G.cleared || undefined, paths: G.paths || undefined, capital: G.capital || undefined, builtSites: G.builtSites || undefined, quarried: G.quarried || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
-      animals: keptAnimals(), money: money.state(), terrain: 4, keep: G.keep?.length ? G.keep : undefined, keep3: G.keep3?.length ? G.keep3 : undefined, keep4: G.keep4?.length ? G.keep4 : undefined, spawn: G.spawn || undefined }));
+      animals: keptAnimals(), money: money.state(), terrain: 4, keep: G.keep?.length ? G.keep : undefined, keep3: G.keep3?.length ? G.keep3 : undefined, keep4: G.keep4?.length ? G.keep4 : undefined, spawn: G.spawn || undefined, seen: G.seen?.size ? [...G.seen] : undefined, tried: G.tried?.size ? [...G.tried] : undefined }));
   } catch (_) { /* storage may be off (private window): the game still plays */ }
 }
 /// Your own animals (in the pens, and any you've tamed), as they're saved.
@@ -9901,6 +10048,41 @@ function setUpLaunch(note) {
   if (bak) $('btnRestore').textContent = `Bring back my older world (${bak.stars || 0} stars)`;
 }
 let launchChoice = null;
+// ---------- bringing your first world across (test 45) ----------
+// A world from the first Polis World (before Polis World 2) can't come across block by block: the land is a different
+// map. What comes is everything you carry and own: your things, stars, the places you found, your relics, your coins,
+// what you're wearing, your villagers and your tame animals, all at your new home. The first world itself is never
+// changed, so it can be played again or carried across again.
+let carryFrom = null;
+const isFirstWorld = (o) => !!o && o.v === 1 && Array.isArray(o.inv) && !o.map;
+function carryAcross(o) {
+  let things = 0, left = 0;
+  for (const sl of o.inv || []) { if (!sl || !ITEM[sl.id]) continue; things += sl.n || 1; const rest = inv.add(sl.id, sl.n || 1); if (rest > 0) { left += rest; dropItem(sl.id, rest, P.x + (Math.random() - 0.5) * 2, P.y + 0.5, P.z + 1.5, 0.6); } }
+  G.stars += o.stars || 0;
+  for (const k of o.found || []) if (G.cities?.[k] || SITE_TEXT[k]) G.found.add(k);
+  for (const r of o.relics || []) G.relics.add(r);
+  try { if (o.money) money.load(o.money); } catch (_) { /* a purse from an older game: start with an empty one */ }
+  if (o.worn && typeof o.worn === 'object') { const w = {}; for (const [k, id] of Object.entries(o.worn)) if (ITEM[id]) w[k] = id; G.worn = { ...(G.worn || {}), ...w }; }
+  const [cx, cz] = G.camp.spawn, used = new Set(G.villagers.map((v) => v.name));
+  let folk = 0;
+  for (const v0 of o.villagers || []) {
+    if (!v0 || !v0.name || used.has(v0.name) || G.villagers.length >= 16) continue;
+    const v = { name: v0.name, role: v0.role || null, look: v0.look ?? Math.floor(Math.random() * 20), why: v0.why ?? 0, home: [cx + (Math.random() - 0.5) * 8, cz + 3 + Math.random() * 3], spot: null };
+    G.villagers.push(v); used.add(v.name); folk++;
+    const n = addVillager(v); n.x = v.home[0]; n.z = v.home[1]; n.y = soilY(Math.floor(n.x), Math.floor(n.z)); n.tx = n.x; n.tz = n.z;
+  }
+  let pets = 0;
+  for (const a of o.animals || []) {
+    const kind = ANCESTOR[a.kind] || a.kind;
+    if (!SPECIES[kind] || pets >= 12) continue;
+    const m = addMob(kind, cx + 6 + (Math.random() - 0.5) * 4, cz + (Math.random() - 0.5) * 4, !!a.young);
+    m.tame = true; m.home = [m.x, m.z]; pets++;
+  }
+  refreshHotbar(); refreshHud(); save();
+  try { localStorage.setItem('polis-carried', String(Date.now())); } catch (_) { /* no storage */ }
+  showCard('Your first world came with you', 'Welcome to Polis World 2',
+    `You brought ${things} things${left ? ` (${left} wouldn't fit in your pack, so they're on the ground beside you)` : ''}, ${o.stars || 0} stars, ${(o.found || []).length} places you'd found${folk ? `, ${folk} villager${folk > 1 ? 's' : ''}` : ''}${pets ? ` and ${pets} tame animal${pets > 1 ? 's' : ''}` : ''}. The land is all new, so your buildings stayed behind in your first world, which is still there, just as you left it.`);
+}
 function launch() { $('launch').hidden = true; launchGo(); }
 /// Polis World 2: a new world starts by choosing a land and where your home goes.
 async function chooseAndLaunch() {
@@ -9976,6 +10158,7 @@ $('btnPasteBack').addEventListener('click', () => {
   let save = null;
   try { save = JSON.parse(text); } catch (_) { /* not a backup */ }
   if (!save || save.v !== 1 || !Array.isArray(save.inv)) { setUpLaunch("That doesn't look like a Polis World backup. Copy the whole text, from the first { to the last }."); return; }
+  if (isFirstWorld(save)) { startCarry(save); return; }   // (a world from the first Polis World: bring what can come)
   try {
     const cur = localStorage.getItem(SAVE_KEY);
     if (cur) localStorage.setItem(BACKUP_PREFIX + Date.now(), cur);   // the world that was here is kept too
@@ -9991,6 +10174,54 @@ $('btnRestore').addEventListener('click', () => {
     localStorage.setItem(SAVE_KEY, old); localStorage.removeItem(k);
     setUpLaunch('Your older world is back. Press Continue to play it.');
   } catch (_) { setUpLaunch('Couldn\'t swap worlds: storage is full.'); }
+});
+/// Start a new world and bring a first world's things, stars, villagers and animals into it.
+function startCarry(old) {
+  try {
+    const cur = localStorage.getItem(SAVE_KEY);
+    if (cur) localStorage.setItem(BACKUP_PREFIX + Date.now(), cur);   // (the Polis World 2 world that was here is kept as a backup)
+    localStorage.removeItem(SAVE_KEY);
+  } catch (_) { setUpLaunch("There isn't room to keep a backup of your world, so nothing has changed."); return; }
+  carryFrom = old;
+  $('backupBox').hidden = true; $('btnBackup').hidden = false;
+  chooseAndLaunch();
+}
+try { $('btnCarry').hidden = !localStorage.getItem(OLD_SAVE_KEY); } catch (_) { /* no storage */ }
+$('btnCarry').addEventListener('click', () => {
+  let old = null;
+  try { old = JSON.parse(localStorage.getItem(OLD_SAVE_KEY)); } catch (_) { /* no storage */ }
+  if (!isFirstWorld(old)) { setUpLaunch("Couldn't read your first world."); return; }
+  if (readSave(SAVE_KEY) && !confirm('Start a new Polis World 2 world with your first world\'s things? The world you have now is kept as a backup.')) return;
+  startCarry(old);
+});
+// (test 45) Your world as a file: keep it anywhere (a USB stick, an email, iCloud Drive), and load it back here or on
+// another computer. A first-world file works too: it's brought across into a new world.
+$('btnSaveFile').addEventListener('click', async () => {
+  let text = null;
+  try { text = localStorage.getItem(SAVE_KEY); } catch (_) { /* no storage */ }
+  if (!text) { setUpLaunch("You don't have a world saved yet. Play for a moment, then come back."); return; }
+  const name = `polis-world-2-${new Date().toISOString().slice(0, 10)}.json`, blob = new Blob([text], { type: 'application/json' });
+  // On a phone or tablet the share sheet saves it to Files or iCloud; on a computer it goes to Downloads.
+  try { const f = new File([blob], name, { type: 'application/json' }); if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], title: 'My Polis World' }); setUpLaunch('Your world was saved.'); return; } } catch (err) { if (err?.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  setUpLaunch('Your world was saved as a file in your Downloads. Keep it safe!');
+});
+$('btnLoadFile').addEventListener('click', () => $('loadFile').click());
+$('loadFile').addEventListener('change', async () => {
+  const f = $('loadFile').files?.[0];
+  if (!f) return;
+  let text = '', save = null;
+  try { text = await f.text(); save = JSON.parse(text); } catch (_) { /* not a world */ }
+  $('loadFile').value = '';
+  if (!save || save.v !== 1 || !Array.isArray(save.inv)) { setUpLaunch("That file isn't a Polis World world."); return; }
+  if (isFirstWorld(save)) { startCarry(save); return; }
+  try {
+    const cur = localStorage.getItem(SAVE_KEY);
+    if (cur) localStorage.setItem(BACKUP_PREFIX + Date.now(), cur);
+    localStorage.setItem(SAVE_KEY, text);
+  } catch (_) { setUpLaunch("There isn't room in this browser to store that world."); return; }
+  setUpLaunch('That world is here now. Press Continue to play it.');
 });
 // The world from before Polis World 2 is still in this browser, untouched. It can be saved as a file to keep.
 try { $('btnOldWorld').hidden = !localStorage.getItem(OLD_SAVE_KEY); } catch (_) { /* no storage */ }
@@ -10192,7 +10423,7 @@ function start() {
     if (!CITY_INFO[C.id]) continue;
     Object.assign(city, { v2: true, plan: planQ(C), count: 56, streets: [], doors: [] });
   }
-  G.relicSpots = []; G.canyon = null; G.wake = []; G.leo = null; G.mj = null; G.bank = null; G.spawn = null;
+  G.relicSpots = []; G.canyon = null; G.wake = []; G.leo = null; G.mj = null; G.bank = null; G.spawn = null; G.seen = new Set(); G.tried = new Set();
   scenery = createScenery({ scene, world, H, WL, isSolid: (x, y, z) => world.solid(x, y, z), isAir: (x, y, z) => world.get(x, y, z) === 0,
     groundY: (x, z) => world.groundY(x, z), lights: world.lights, glow: (b) => GLOW[b] > 0, skyOpen: (x, y, z) => world.skyOpen(x, y, z) });
   const s = guestWorld ? guestSave() : load();
@@ -10210,7 +10441,9 @@ function start() {
     if (s.p) { [P.x, P.y, P.z, P.yaw, P.pitch] = s.p; if (!canStand(P.x, P.y, P.z)) setOnGround(P.x, P.z, P.y); }
     else { setOnGround(G.camp.spawn[0], G.camp.spawn[1]); P.yaw = 0; P.pitch = -0.2; }
     money.load(s.money);
-    G.spawn = s.spawn && Array.isArray(s.spawn.at) ? s.spawn : null;   // (test 43: your bed, or wherever you set it)
+    G.spawn = s.spawn && Array.isArray(s.spawn.at) ? s.spawn : null;
+    G.seen = new Set(Array.isArray(s.seen) ? s.seen : []);   // (test 45: the field guide)
+    G.tried = new Set(Array.isArray(s.tried) ? s.tried : []);   // (test 45: things to try)   // (test 43: your bed, or wherever you set it)
     G.clock = s.clock; G.stars = s.stars; G.found = new Set(s.found); G.talked = new Set(s.talked); G.hunger = s.hunger; G.health = s.health ?? 10; selected = s.sel ?? 0; G.firstPerson = s.fp2 ?? true; G.relics = new Set(s.relics || []); G.villagers = s.villagers || []; G.worn = { body: null, head: null, neck: null, ...(s.worn || {}) }; G.aim = s.aim || null; if (G.aim && (G.aim.x > world.n || G.aim.z > world.n)) G.aim = null; G.giftDay = s.giftDay ?? Math.floor(G.clock / 1440); G.favour = s.favour || {}; G.kingTask = s.kingTask || {}; G.royal = !!s.royal;
     if (s.oneWorld && !G.talked.has('_oneworld')) { G.talked.add('_oneworld'); setTimeout(() => message('The four lands are one big world now! Everything you built in each land is still there. Press M and click "Whole world" to see it all.'), 5000); }
     for (const [i, b] of G.edits) if (b === 60) { const n = world.n; world.set(i % n, Math.floor(i / (n * n)), Math.floor(i / n) % n, 59); }
@@ -10250,6 +10483,7 @@ function start() {
   G.started = true;
   $('loading').hidden = true;
   refreshPaused();
+  if (carryFrom && !s) { const o = carryFrom; carryFrom = null; setTimeout(() => carryAcross(o), 1500); }
   // The story: a new world begins in the ashes of your village; a world you've been playing hears the news.
   try { if (!guestWorld) { if (!G.story) startStory(!s); refreshGoal(); } } catch (err) { console.warn('story', err); }
   if (guestWorld) guestArrived();
@@ -10357,7 +10591,7 @@ function frame(now) {
       } else breaking = null;
     }
     updateBreaking(dt);
-    updateFx(dt); updateDrops(dt); updateBeams(dt); updateLeafDecay(dt); updatePuffs(dt); updateParticles(dt); updateFurnaces(dt);
+    updateFx(dt); updateDrops(dt); updateBeams(dt); updateLeafDecay(dt); updateTries(dt); updateRivers(dt); updatePuffs(dt); updateParticles(dt); updateFurnaces(dt);
     updateMobs(dt); guardNests(dt); guardAtlantis(dt); updateTravellers(dt); updateNpcs(dt); try { battleStep(dt); } catch (err) { console.warn('battle', err); } updateHerds(dt); updateCities(dt); updateDiscovery(dt); updateVillage(dt); updateMoney(dt); updateStory(dt); updateWanderers(dt); updateLives(dt);
     updateFlow(dt); updateSwimmers(dt); updateRelics(dt); updateDesign(dt); updateSpray(dt);
     updateSurvival(dt); updateDaylight(dt); updateCityVisits(dt); updateGrowth(dt); updateCourts(dt); updatePets(dt); updateHeldThings(dt); updateArrows(dt); updateWeapons(dt); updateAutomatons(dt);
@@ -10381,5 +10615,5 @@ function frame(now) {
 }
 
 // For testing: open the page with ?debug to reach the game from the browser console.
-if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, capitalPlan, palisadePlan, planRoad, layPaths, PATHS, PATH_QUEUE, roadsForAll, stillNeeds, SELF, RECIPES, fellTree, get drops() { return drops; }, get fx() { return fx; }, buildSite, soilY, levelling, spawnSwimmers, FISH, useBed, setSpawnHere, spawnPoint, chooseWakePlace, placeBlock, canStand, standY, setOnGround, startTrick, TRICKS, REAL, lifeSize, seaLife, seaAbility, makeSwimmer, ABILITY, climbOf, updateSwimmers, touchSwimmer, puffs, weaponDown, weaponUp, showBuildingStats, allBuildings, buildingHere, villageDay, soldierPower, addMob, updateVillage, save, toggleBeams, updateBeams, openStation, SELF, selectSlot, updateDrops, throwHeld, soilY, G2edits() { return G.edits; }, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
+if (new URLSearchParams(location.search).has('debug')) window.polisDebug = { P, G, inv, money, BLOCKS, B2, ITEM, SHAPED, stepSurvive: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); updateSurvival(dt); } return [G.health, G.breath, P.y]; }, lifeLine, MONEY, placeAt, get moneyHere() { return moneyHere; }, interact, crowds_: () => crowds, input, wildHere, LAND, get world() { return world; }, travel, setBlock, give, camera, shared, scene, swimmers, D, designs, spawnSwimmers, waterDepthAt, simWater: (k) => { for (let i = 0; i < k; i++) { flowT = 0; updateFlow(1); } return flowQ.length; }, closePanels, wakeWater, flowQ, chunks, renderer, openDesigner, crowds, JOBS, talk: (who, p) => talkPage(who, p), findPath, get scenery() { return scenery; }, get ships() { return ships; }, get events() { return events; }, npcs, updateNpcs, mobs, addMob, hitMob, hurt, mount, dismount, RIDE, NO_RIDE, updateRide, heldItem, offerTreat, sound, updateSound, guardNests, SPECIES, FISH, makeSwimmer, cloneAnimal, W, look, stepWeather: (dt) => updateWeather(dt), dressPreview, wearFrom, takeOffWorn, outfitLook, mobStep: (dt, n) => { for (let i = 0; i < n; i++) updateMobs(dt); }, roomFor, mobR, mobH, breed: () => { breedT = 0; herdT = 0; breed(); return mobs.length; }, save, toggleDoor, villageTalk, get refugeeT() { return refugeeT; }, set refugeeT(v) { refugeeT = v; }, stepCities: (dt, n) => { for (let i = 0; i < n; i++) updateCities(dt); }, get designer() { return designer; }, get machines() { return machines; }, get farland() { return farland; }, get far2() { return far2; }, get mats() { return mats; }, storm, strike, get jungle() { return jungle; }, JUNGLE, net, others, addOther, updateOthers, get guestWorld() { return guestWorld; }, get netAsking() { return netAsking; }, answerFriend, applyEdits, worldForGuest, netFlush, get netEdits() { return netEdits; }, cleanEdits, toggleFriends: () => togglePanel('friends'), chop: (x, y, z) => finishBreak({ x, y, z, b: world.get(x, y, z) }), get fx() { return fx; }, get fellWhy() { return fellWhy; }, compass: () => { compassLast = ""; updateCompass(); }, stepPlayer: (dt, n) => { for (let i = 0; i < n; i++) { updatePlayer(dt); if (machines) machines.update(dt, P); if (jungle) { jungle.update(dt, P); jungleVisit(); } updateCamera(dt); } }, render: (tweak) => { updateCamera(0.016); streamChunks(400); updateDaylight(0.001); if (scenery) scenery.update(0.016, { P, ...look }); if (tweak) tweak(); gfx.render(scene, camera, 1 / 60); }, gfx, useOrPlace: () => useOrPlace(), hitPerson, updateLives, groundSpot, refreshHotbar, addVillager, villagerWorld, campFire, hunterHunt, findTask, workAt, updateFootprints, get prints() { return prints; }, get GROW2() { return GROW; }, storyTalk, updateStory, storyFolk, wanderers, spawnWanderer, wandererTalk, famousTalk, startStory, showStory, freeCaptive, hitBarbarian, faint, get storyState() { return G.story; }, farmAction, harvestDrops, updateGrowth, get GROW() { return GROW; }, finishBreak, startBreak, get breaking() { return breaking; }, renderPanel, togglePanel, canopy, leoTalk: (who, p) => leoTalk(who, p), MACHINES, capitalPlan, palisadePlan, planRoad, layPaths, PATHS, PATH_QUEUE, roadsForAll, stillNeeds, SELF, RECIPES, fellTree, get drops() { return drops; }, get fx() { return fx; }, buildSite, soilY, togglePanel, carryAcross, isFirstWorld, villagerStatus, nearestRiver, updateRivers, wanderers, updateTries, TRY, levelling, spawnSwimmers, FISH, useBed, setSpawnHere, spawnPoint, chooseWakePlace, placeBlock, canStand, standY, setOnGround, startTrick, TRICKS, REAL, lifeSize, seaLife, seaAbility, makeSwimmer, ABILITY, climbOf, updateSwimmers, touchSwimmer, puffs, weaponDown, weaponUp, showBuildingStats, allBuildings, buildingHere, villageDay, soldierPower, addMob, updateVillage, save, toggleBeams, updateBeams, openStation, SELF, selectSlot, updateDrops, throwHeld, soilY, G2edits() { return G.edits; }, levelling, updateCourts, updateBreaking, openLibrary, startBattle, battleStep, marchToWar, conquer, get battle() { return battle; }, courts, workStep, WORKS, workBuilt, WORKPLACE, plantSapling, growSapling, useSilt, openStorage, renderChest, aimOutline, startBuilding, builderStep, villagerHears, blueprint, BUILDINGS, get chestAt() { return chestAt; } };
 boot();
