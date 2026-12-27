@@ -33,7 +33,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '26 Dec 2026 · Polis World 2 (test 52)';
+const BUILD = '26 Dec 2026 · Polis World 2 (test 53)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
@@ -573,13 +573,21 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => input.keys.delete(e.code));
 addEventListener('blur', () => { input.keys.clear(); input.mining = false; });
-document.addEventListener('mouseleave', () => { edgeAt = null; });
+// (test 53) Looking round without the mouse lock, the pointer used to slip off the edge of the window and the game let go
+// of it. Now, if it leaves by an edge, the view keeps turning that way until the pointer comes back (or you switch to
+// another app), the same as resting it on the edge.
+document.addEventListener('mouseleave', (e) => {
+  if (!input.freeLook || input.letGo || !G.started) { edgeAt = null; return; }
+  edgeAt = [Math.min(1, Math.max(0, e.clientX / innerWidth)), Math.min(1, Math.max(0, e.clientY / innerHeight))];
+  if (edgeAt[0] > 0.02 && edgeAt[0] < 0.98 && edgeAt[1] > 0.02 && edgeAt[1] < 0.98) edgeAt = null;
+});
+addEventListener('blur', () => { edgeAt = null; });
 
 canvas.addEventListener('mousedown', (e) => {
   setMode('desk');
   if (!G.started) return;
   if (!document.pointerLockElement && (!input.freeLook || input.letGo)) { requestLock(); return; }
-  if (input.freeLook) { drag = { x: e.clientX, y: e.clientY, moved: false }; try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* still refused */ } }
+  if (input.freeLook) { drag = { x: e.clientX, y: e.clientY, moved: false }; try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* still refused */ } goFullScreen(); }
   if (D.mode) { if (e.button === 2 && D.mode === 'place') { D.rot = (D.rot + 1) % 4; buildGhost(); } else if (e.button === 0) designAction(); return; }
   if (e.button === 0 && machines && machines.riding) { machineClick = true; return; }   // in a machine, a click fires its guns or its bow
   if (e.button === 0 && weaponHeld()) { weaponDown(); return; }   // (a weapon never digs: a click uses it)
@@ -643,6 +651,19 @@ function lockRefused() {
   refreshPaused();
   setTimeout(() => { if (document.pointerLockElement !== canvas && !input.letGo && !openPanel && !dialogueOpen && G.started && input.mode === 'desk') { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => refreshPaused()); } catch (_) { /* the veil asks for a click */ } } }, 1300);
 }
+/// (test 53) Where the browser won't hold the mouse, fill the screen instead (once a session, on a click: browsers only
+/// allow it then), so the pointer can't wander off the game; and ask for the mouse again once it's filled, since some
+/// browsers (Safari) are happier to hold it then.
+let triedFull = false;
+function goFullScreen() {
+  if (triedFull || input.mode !== 'desk' || document.fullscreenElement || document.webkitFullscreenElement) return;
+  triedFull = true;
+  const el = document.documentElement, go = el.requestFullscreen || el.webkitRequestFullscreen;
+  try { const p = go && go.call(el); if (p && p.catch) p.catch(() => {}); } catch (_) { /* not allowed here */ }
+}
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => {
+  if ((document.fullscreenElement || document.webkitFullscreenElement) && G.started && !openPanel && !dialogueOpen && document.pointerLockElement !== canvas) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* still refused */ } }
+});
 /// This browser won't let the game hold the mouse, so the player looks around by dragging instead.
 function dragLookInstead() {
   if (input.freeLook) return;

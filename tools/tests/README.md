@@ -19,6 +19,7 @@ back the page with `window.polisDebug`. A world takes a few minutes to build und
 | `t49.mjs` | test 45: a first world carried across, the village window, small animals' hit boxes, things to try, a fisher by the Tiber, no animals left standing on leaves |
 | `t51.mjs` | test 51: walk into a village (found, its people, their talk), the villages on the map and when choosing a home, travel back |
 | `mig.mjs` | tests 51–52: `HOME_AT=75000,50000 FILE=/tmp/m.json ROOT=/tmp/old-copy node game/mig.mjs old` builds a house with the old game and saves; then `DX=-17600 DZ=8000 FILE=/tmp/m.json node game/mig.mjs new` loads it in this one: everything moved by (DX, DZ), every block round the house the same (Egypt moved by -17600, 8000; test 51's Yucatán by -14400, 0) |
+| `lock.mjs`, `lock2.mjs` | test 53: the mouse lock is taken on the first click; with the lock refused, the view keeps turning while the pointer is outside the window |
 | `zoo3.mjs` | pictures: `KINDS=lion.male,lion.female,deer NAME=x node zoo3.mjs` puts them on a platform → `shots/x.png` |
 
 Run one with `node game/t46.mjs`; filter the proxy noise with `| grep -v agent-proxy`.

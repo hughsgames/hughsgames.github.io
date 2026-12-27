@@ -585,6 +585,12 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   same, Yucatán's and Egypt's land unchanged away from the joins (`tools/tests/ground/moved.mjs`). **Saves** (`layout:
   4`): `moveRegion` moves what was in Egypt's old square (and test 51's Yucatán back), z as well as x (an array's z is
   told from a y by being over 1200); a copy under `polis-world-3-before-lands-moved`. Villages come out at 96.
+- Test 53 (26 Dec): **the mouse slipping away.** Where a browser won't hold the mouse (the game looks round by moving
+  it, `input.freeLook`), the pointer used to run off the edge of the window and the game let go. Now leaving by an edge
+  keeps the view turning that way (`mouseleave` keeps `edgeAt` on the edge it left by; `blur` stops it), and the first
+  click while looking round that way fills the screen (`goFullScreen`, once a session) and asks for the mouse again on
+  `fullscreenchange`. Chromium still takes the lock on the first click (`tools/tests/game/lock.mjs`; `lock2.mjs` refuses
+  the lock and checks the view keeps turning with the pointer outside the window).
 
 ## The other two versions
 
