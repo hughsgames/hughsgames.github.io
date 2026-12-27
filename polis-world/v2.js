@@ -1,5 +1,5 @@
 // Polis World 2: choosing a map and where your home is, the pictures of the maps, and the cities' names.
-import { MAPS, KM, SIZE, sample, PARTS, landAt, landView, WORLD_VIEW } from './geo.js';
+import { MAPS, KM, SIZE, sample, PARTS, landAt, landView, WORLD_VIEW, allVillages } from './geo.js';
 
 export const CITY_NAME = {
   alexandria: 'Alexandria', giza: 'Giza', memphis: 'Memphis', thebes: 'Thebes', babylon: 'Babylon', persepolis: 'Persepolis',
@@ -100,7 +100,11 @@ export function pickHome({ home = null, marks = {}, title = null, travel = false
       mapPicture(mapId, land ? 400 : 480, view).then((pic) => { if (view.join(',') === want) { g.imageSmoothingEnabled = true; g.drawImage(pic, 0, 0, canvas.width, canvas.height); } });
       pins.innerHTML = '';
       if (!land) for (const [id, x, z] of PARTS) pin('wpland', (x + 20) * KM, (z + 20) * KM, LAND_LABEL[id]);
-      else for (const c of W.cities) pin('wpcity', c.x * KM, c.z * KM, CITY_NAME[c.id] || c.id);
+      else {
+        for (const c of W.cities) pin('wpcity', c.x * KM, c.z * KM, CITY_NAME[c.id] || c.id);
+        // (test 51) and the villages, so you can choose to live beside one
+        for (const V of allVillages()) pin('wpcity wpvillage', V.x, V.z, V.name);
+      }
       for (const [k, h] of Object.entries(marks || {})) if (h) pin('wphome old', h[0], h[1], k === 'here' ? '●' : '⌂');
       if (spot) pin('wphome', spot[0], spot[1], travel ? '★' : '⌂');
       requestAnimationFrame(() => declutter([...pins.querySelectorAll('.wpcity')]));
@@ -109,7 +113,7 @@ export function pickHome({ home = null, marks = {}, title = null, travel = false
       view = WORLD_VIEW; land = null;
       document.getElementById('wpTitle').textContent = title || (story ? 'Where was your village?' : 'Choose where to live');
       document.getElementById('wpSub').textContent = story ? 'Your story begins in a little village somewhere in the ancient world. You choose where. Tap a land to look closer.' : 'The whole ancient world is one big land you can walk across. Tap a land to look closer.';
-      note.textContent = spot ? (travel ? '' : 'Your home is marked. Tap a land to choose somewhere else.') : 'Yucatán is across the ocean to the west; Asia lies east of the Mediterranean, and Egypt south of it.';
+      note.textContent = spot ? (travel ? '' : 'Your home is marked. Tap a land to choose somewhere else.') : 'All one land: the Maya lands in the west, then Europe and the Mediterranean, Asia to the east and Egypt to the south.';
       back.textContent = 'Back'; back.onclick = () => finish(null);
       go.disabled = !spot; go.hidden = false; go.onclick = () => spot && finish({ map: mapId, home: spot });
       draw();
@@ -118,7 +122,7 @@ export function pickHome({ home = null, marks = {}, title = null, travel = false
       land = id; view = landView(id);
       document.getElementById('wpTitle').textContent = MAPS[id].name;
       document.getElementById('wpSub').textContent = travel ? 'Tap the map where you want to go.' : story ? 'Tap the map where your village stood. That is where you start. Near a great city, its soldiers will be the ones who came for your village.' : 'Tap the map where you want your home. That is where you start, and where you come back to. You can move it later.';
-      note.textContent = '40 km across. The red dots are the great cities.';
+      note.textContent = '40 km across. The red dots are the great cities, the green ones villages.';
       back.textContent = 'Whole world'; back.onclick = showWorld;
       draw();
     };

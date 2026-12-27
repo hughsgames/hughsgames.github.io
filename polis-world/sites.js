@@ -57,16 +57,17 @@ export function siteIn(map, i, j, look) {
   if (map.atlantis && i === Math.floor(map.atlantis[0] / CELL) && j === Math.floor(map.atlantis[1] / CELL)) {
     const [x, z] = map.atlantis, c = look(x, z);
     site = { kind: 'atlantis', x, z, r: REACH.atlantis, gy: c.gy, map: map.id, seed: 7 };
-  } else for (let tries = 0; tries < 3 && !site; tries++) {
-    if (hash(i, j, s + tries * 11) > 0.72) continue;
-    const x = Math.round((i + 0.15 + 0.7 * hash(i, j, s + 1 + tries)) * CELL), z = Math.round((j + 0.15 + 0.7 * hash(i, j, s + 2 + tries)) * CELL);
+  } else for (let tries = 0, sh = map.siteShift ? map.siteShift(i) : 0, ii = i - sh; tries < 3 && !site; tries++) {
+    // (test 51: a land that moved keeps its places: they're worked out from the cell they were in, then moved with it)
+    if (hash(ii, j, s + tries * 11) > 0.72) continue;
+    const x = Math.round((ii + 0.15 + 0.7 * hash(ii, j, s + 1 + tries)) * CELL) + sh * CELL, z = Math.round((j + 0.15 + 0.7 * hash(ii, j, s + 2 + tries)) * CELL);
     const c = look(x, z);
     if (c.city || c.nearCity) continue;
     const fits = Object.keys(KINDS).filter((k) => KINDS[k].includes(c.biomeName) && (k !== 'wreck' || (c.e < -4 && c.e > -35)) && (k !== 'waterfall' || c.e > 4) && (c.e > 1.5 || k === 'wreck'));
     if (!fits.length) continue;
-    const kind = fits[Math.floor(hash(i, j, s + 3 + tries) * fits.length)];
+    const kind = fits[Math.floor(hash(ii, j, s + 3 + tries) * fits.length)];
     if (kind !== 'wreck' && c.river < 0.15) continue;
-    site = { kind, x, z, r: REACH[kind], gy: c.gy, map: map.id, seed: (i * 73856093) ^ (j * 19349663), dir: Math.floor(hash(i, j, s + 5) * 4) };
+    site = { kind, x, z, r: REACH[kind], gy: c.gy, map: map.id, seed: (ii * 73856093) ^ (j * 19349663), dir: Math.floor(hash(ii, j, s + 5) * 4) };
   }
   map._sites.set(i + ',' + j, site);
   return site;

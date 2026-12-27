@@ -8,7 +8,7 @@
 // doesn't need to know the difference.
 
 import { BLOCKS, IS_SOLID, BLOCKS_SKY, GLOW, IS_WATER, IS_CROSS } from './engine.js';
-import { SIZE, H, SL, CS, BPM, KM, MAPS, BIOME_NAME, genChunk, column, sectionize, landAt as geoLandAt, landView, keepCells, keepCells3, keepCells4 } from './geo.js';
+import { SIZE, H, SL, CS, BPM, KM, MAPS, BIOME_NAME, genChunk, column, sectionize, landAt as geoLandAt, landView, keepCells, keepCells3, keepCells4, keepCells5 } from './geo.js';
 
 export { SIZE, H, SL, CS };
 /// One block of a chunk (lx, lz 0 … 15).
@@ -159,7 +159,7 @@ export class ChunkWorld {
   startWorkers(n = 2) {
     for (let i = 0; i < n; i++) {
       const wk = new Worker(new URL('./chunkworker.js', import.meta.url), { type: 'module' });
-      wk.postMessage({ kind: 'keep', cells: keepCells(), cells3: keepCells3(), cells4: keepCells4() });   // (the old ground kept where a player had built: geo.js)
+      wk.postMessage({ kind: 'keep', cells: keepCells(), cells3: keepCells3(), cells4: keepCells4(), cells5: keepCells5() });   // (the old ground kept where a player had built: geo.js)
       wk.onmessage = (e) => {
         const c = e.data;
         if (c.map !== this.mapId) return;

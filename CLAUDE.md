@@ -553,6 +553,25 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
 - Test 50 (26 Dec): **no constant hum.** The drone (three oscillators held for as long as you're in a land, `setDrone`)
   is off (`DRONE = false`); the soft chords under the tune are shorter and quieter (5 eighths, 0.035), so the music falls
   fully silent between phrases (quietest quarter-second ~0). Same `audio.js` on `main` and the artifact.
+- Test 51 (26 Dec): **one land mass, and villages.** Yucatán moved 14.4 km east (`PARTS`, `YUC_DX` in `geo.js`) so it
+  overlaps Europe's west edge; the old neck is no longer a bridge. In the overlap (`MERGE`, x 40–54.4 km) the two lands
+  blend right across, and where either's own map is land the other's sea rises to meet it (`lift` in `sampleWorld`), so
+  the Mediterranean is now an inland sea with Tulum on its west shore (Tulum had been under the sea since test 38).
+  **Everything about Yucatán is worked out at its old place**: the coast (`oldCoast` with the old `LANDS`, `NECK`, at
+  x − `YUC_DX`), drama and rolling noise (`sh`), its city rivers (`R.sh`), and in `genChunk` every per-column hash and
+  bump (`hx(bx)`, west of the overlap's middle), the ore layers (`cxh`), its cities' gardens (`P.draw`) and its hidden
+  places (`MAPS.world.siteShift`: nine 1.6 km cells). So Yucatán chunks come out block for block as before, just moved.
+  **Saves** (`layout: 3`): `moveYucatan` shifts everything west of x 40 km (edits, chests, books, fert, paths, keep lists,
+  things on the ground, and a walk over homes, villagers and their plans, animals, the story, farms, buildings, spawn…
+  for `[x, …]` arrays and `x`/`z` keys); a copy is kept under `polis-world-3-before-yucatan-moved`. **Villages**
+  (`villages.js`; `villageAt`, `allVillages`, `villagesNear` in `geo.js`): one chance in each 6 km square (`VCELL`), on
+  fairly level dry ground away from cities, hidden places and anything built before (`KEEP5`, `terrain: 5`, `keep5`,
+  `cells5` to the workers); 73 in the world, named from `VILLAGE_NAMES` per land. Each is a well, 5–8 houses in the
+  land's style facing it, dirt paths, two fenced fields, levelled ground blending out over 12 m (`villageGround`,
+  `villageColumn`, built in `genChunk`; no trees within it). Walking in finds it (`G.found` `village:<id>`, a star); its
+  people are wanderers of type `'local'` (`VILLAGE_FOLK`, `VILLAGE_TALK`: talk, trade, "Can I stay here?" sets your
+  spawn point there). Villages show on the map (`.pin.village`, travel once found) and on the choose-a-home map
+  (`.wpvillage`); a story's burnt village is moved off any village.
 
 ## The other two versions
 

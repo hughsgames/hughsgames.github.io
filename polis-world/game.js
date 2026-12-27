@@ -25,14 +25,15 @@ import { createMegajungle, JUNGLE } from './megajungle.js';
 import { createNet, readCode, cleanName, MAX_GUESTS } from './net.js';
 import { ChunkWorld } from './world2.js';
 import { pickHome, citiesOf, mapPicture, CITY_NAME, declutter, fitMap } from './v2.js';
-import { MAPS, KM, SIZE as MAP_SIZE, planQ, HPB, PARTS, landAt, landView, sample, TREE as TREE_KINDS, growTree, CITY_RIVERS, setKeep } from './geo.js';
+import { MAPS, KM, SIZE as MAP_SIZE, planQ, HPB, PARTS, landAt, landView, sample, TREE as TREE_KINDS, growTree, CITY_RIVERS, setKeep, YUC_DX, allVillages } from './geo.js';
+import { VR as VILLAGE_R, VILLAGE_FOLK, VILLAGE_TALK } from './villages.js';
 import { EMPIRES, VILLAGE_NAMES, NEIGHBOURS, STEPS, goalText, REBUILD_BLOCKS, REBUILD_PEOPLE, CHAPTERS, CITY_JOBS, CITY_PEOPLE, RANSOM, WANDERER_KINDS, WANDERER_NAMES, BARBARIANS, RUMOURS, HUNTER_TRADES, HUNTER_TIPS, FAMOUS } from './story.js';
 import { createFarLand2 } from './farland2.js';
 import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isFree } from './commerce.js';
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '26 Dec 2026 · Polis World 2 (test 50)';
+const BUILD = '26 Dec 2026 · Polis World 2 (test 51)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
@@ -110,7 +111,7 @@ try {
     for (const v of s.villagers || []) { v.home = mv(v.home); if (v.spot) { v.spot[0] += ox; v.spot[1] += oz; } }
     for (const a of s.animals || []) { a.x += ox; a.z += oz; a.home = mv(a.home); }
     for (const g of s.grow || []) { g[0] += ox; g[2] += oz; }
-    Object.assign(s, { map: 'world', n: N1, edits, lands: {}, otherHomes: homes, oneWorld: true, layout: 2 });
+    Object.assign(s, { map: 'world', n: N1, edits, lands: {}, otherHomes: homes, oneWorld: true, layout: 3 });   // (PARTS already has every land where it is now)
     localStorage.setItem(SAVE_KEY, JSON.stringify(s));
   }
 } catch (_) { /* no storage, or no room: the old save stays as it was */ }
@@ -139,6 +140,46 @@ try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(s));
   }
 } catch (_) { /* no storage, or no room: the old save stays as it was */ }
+// Test 51: Yucatán moved 14.4 km east, right up against Europe, so the lands are one land mass. Everything saved west of
+// x 40 km (all of it Yucatán, or the sea round it) moves with it: blocks, chests, books, homes, villagers and what they
+// were building, animals, the story's places, roads, farms, buildings, the spawn point, things lying on the ground and the
+// lists of ground kept from older changes. A copy of the old save is kept first.
+try {
+  const raw = localStorage.getItem(SAVE_KEY), s = raw && JSON.parse(raw);
+  if (s && s.v === 1 && s.map === 'world' && (s.layout || 1) < 3) {
+    try { localStorage.setItem(SAVE_KEY + '-before-yucatan-moved', raw); } catch (_) { /* no room for the spare copy */ }
+    s.layout = 3;
+    moveYucatan(s);
+    localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+  }
+} catch (_) { /* no storage, or no room: the old save stays as it was */ }
+/// Moves everything of an old save that lay west of x 40 km by Yucatán's move (in place).
+function moveYucatan(s) {
+  const N = s.n || MAP_SIZE, D = Math.round(YUC_DX * KM), LIM = 40 * KM, inOld = (x) => typeof x === 'number' && x >= 600 && x < LIM;
+  const key = (k) => { const x = k % N; return inOld(x) ? k + D : k; };
+  const E = s.edits || [];
+  for (let i = 0; i + 1 < E.length; i += 2) E[i] = key(E[i]);
+  for (const f of ['chests', 'books']) if (s[f]) s[f] = Object.fromEntries(Object.entries(s[f]).map(([k, v]) => [String(key(+k)), v]));
+  if (Array.isArray(s.fert)) s.fert = s.fert.map(key);
+  if (Array.isArray(s.paths)) s.paths = s.paths.map((p) => { const [x, z] = String(p).split(',').map(Number); return inOld(x) ? `${x + D},${z}` : p; });
+  for (const f of ['keep', 'keep3', 'keep4', 'keep5']) if (Array.isArray(s[f])) for (const c of s[f]) if (Array.isArray(c) && c[0] * 64 >= 0 && c[0] * 64 < LIM) c[0] += D / 64;
+  if (Array.isArray(s.ground)) for (const g of s.ground) if (inOld(g[2])) g[2] += D;
+  // Everything else that says where something is: [x, z], [x, y, z], [x, z, y, …] and { x, z } (tx/tz, cx/cz…).
+  const walk = (o, depth) => {
+    if (!o || typeof o !== 'object' || depth > 9) return;
+    if (Array.isArray(o)) {
+      if (o.length >= 2 && typeof o[0] === 'number' && typeof o[1] === 'number') { if (inOld(o[0])) o[0] += D; return; }
+      for (const v of o) walk(v, depth + 1);
+      return;
+    }
+    for (const k of Object.keys(o)) {
+      const v = o[k];
+      if (typeof v === 'number' && k.endsWith('x') && typeof o[k.slice(0, -1) + 'z'] === 'number') { if (inOld(v)) o[k] = v + D; }
+      else if (v && typeof v === 'object') walk(v, depth + 1);
+    }
+  };
+  for (const f of ['home', 'otherHomes', 'p', 'grow', 'story', 'fire', 'farms', 'buildings', 'capital', 'builtSites', 'cleared', 'villagers', 'animals', 'aim', 'spawn', 'machines']) walk(s[f], 0);
+}
 const OLD_SAVE_KEY = 'polis-world-web-1';    // the first world: never touched, and can be downloaded from the launch page
 // Polis World 2: a block is a metre again (it was a quarter of a metre for a while). Everything about how people move is
 // measured in metres times U, blocks to the metre, so the size of a block can change in one place.
@@ -6917,6 +6958,42 @@ function nearestRiver(xb, zb) {
   }
   return best ? { river: best, d: bd * KM, at } : null;
 }
+// ---------- the villages (test 51) ----------
+// Little farming villages between the cities (villages.js, built into the land by geo.js). Walk into one and it's
+// found: a star, its name, and it's on your map to travel back to. A few of its people are about while you're near.
+let villageT = 0;
+const VILLAGE_LAND = { mediterranean: 'Europe', egypt: 'Egypt', asia: 'Asia', yucatan: 'the Maya lands' };
+function nearestVillage(x, z) {
+  let best = null, bd = Infinity;
+  for (const V of allVillages()) { const d = Math.hypot(V.x - x, V.z - z); if (d < bd) { bd = d; best = V; } }
+  return best ? [best, bd] : [null, Infinity];
+}
+function updateVillages(dt) {
+  if ((villageT -= dt) > 0 || !G.started) return;
+  villageT = 1;
+  const [V, d] = nearestVillage(P.x, P.z);
+  if (!V) return;
+  const key = 'village:' + V.id;
+  if (d < VILLAGE_R + 6 && !G.found.has(key)) {
+    G.found.add(key); toast(V.name);
+    addStars(1, `You found the village of ${V.name}, in ${VILLAGE_LAND[V.land] || 'the countryside'}! It's on your map now: you can travel back here any time.`);
+    scheduleSave();
+  }
+  // Its people, while you're close (they go when you walk away, and come back when you return).
+  if (guestWorld) return;
+  const here = wanderers.filter((w) => w.type === 'local' && w.village === V.id);
+  if (d < 140 && !here.length) {
+    const folk = VILLAGE_FOLK[V.land] || VILLAGE_FOLK.mediterranean, n = 3 + (V.seed & 1);
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + 0.6, sp = groundSpot(V.x + Math.cos(a) * 8, V.z + Math.sin(a) * 8, 6);
+      if (!sp) continue;
+      const [nm, job] = folk[(Math.abs(V.seed) + k) % folk.length];
+      const [city] = nearestCityTo(sp[0], sp[1]);
+      spawnWanderer('local', sp[0], sp[1], city, sp[2], { name: nm, title: `${job} of ${V.name}` });
+      const w = wanderers[wanderers.length - 1]; w.village = V.id; w.vname = V.name; w.vland = V.land; w.dir = [0, 0]; w.roam = 14; w.home = [V.x + 0.5, V.z + 0.5];
+    }
+  }
+}
 let riverT = 0;
 function updateRivers(dt) {
   if ((riverT -= dt) > 0 || !G.started) return;
@@ -6972,13 +7049,14 @@ const WANDER_LOOK = {
   trader: { look: [0xbd8a5c, 0x8a3a2a, 0x3a3a5a], hat: [['hat1', [0.56, 0.18, 0.56], [0, 0.5, 0], 0xe8e0c8]], beard: true, hair: 0x2a1a10 },
   hunter: { look: [0xb48262, 0x5a6a3a, 0x4c3c2a], hat: [['hat1', [0.56, 0.2, 0.56], [0, 0.5, 0], 0x6a5038]], beard: false, hair: 0x5a3820 },
   refugee: { look: [0xa87850, 0x8a7a5a, 0x5a4632], beard: false, hair: 0x3a2716 },
+  local: { look: [0xb8845c, 0x9a7a4a, 0x5a4632], hat: [['hat1', [0.6, 0.06, 0.6], [0, 0.44, 0], 0xc8b070]], beard: false, hair: 0x3a2a1a },
   fisher: { look: [0xb07c56, 0x4a6a8a, 0x5a4a3a], hat: [['hat1', [0.7, 0.05, 0.7], [0, 0.44, 0], 0xd8c890], ['hat2', [0.34, 0.16, 0.34], [0, 0.52, 0], 0xd8c890]], beard: true, hair: 0x5a4a3a },
   barbarian: { look: [0xe0b894, 0x6a5038, 0x3a3020], hat: [['hat1', [0.6, 0.24, 0.6], [0, 0.5, 0], 0x8a7058], ['hat2', [0.08, 0.28, 0.08], [0.32, 0.72, 0], 0xece4d0], ['hat3', [0.08, 0.28, 0.08], [-0.32, 0.72, 0], 0xece4d0]], beard: true, hair: 0xc85a20 },
 };
-function spawnWanderer(kind, x, z, city, y) {
+function spawnWanderer(kind, x, z, city, y, who = null) {
   const L = WANDER_LOOK[kind], land = world.landAt?.(Math.floor(x), Math.floor(z));
-  const names = kind === 'barbarian' ? (BARBARIANS[land] || BARBARIANS.medit)[2] : kind === 'fisher' ? FISHER_NAMES : WANDERER_NAMES[kind], name = names[Math.floor(Math.random() * names.length)];
-  const title = kind === 'barbarian' ? cap((BARBARIANS[land] || BARBARIANS.medit)[0].replace(/^an? /, '')) : { traveller: 'Wandering traveller', trader: 'Pedlar', hunter: 'Hunter', refugee: 'Refugee', fisher: 'Fisher' }[kind];
+  const names = kind === 'barbarian' ? (BARBARIANS[land] || BARBARIANS.medit)[2] : kind === 'fisher' ? FISHER_NAMES : WANDERER_NAMES[kind] || ['Someone'], name = who?.name || names[Math.floor(Math.random() * names.length)];
+  const title = who?.title || (kind === 'barbarian' ? cap((BARBARIANS[land] || BARBARIANS.medit)[0].replace(/^an? /, '')) : { traveller: 'Wandering traveller', trader: 'Pedlar', hunter: 'Hunter', refugee: 'Refugee', fisher: 'Fisher' }[kind]);
   const n = addNpc('wanderer', name, title, x, z, L.look, { type: kind, roam: 4, hat: L.hat, beard: L.beard, hair: L.hair, land, city: moneyOf(city) || 'rome', y: y ?? soilY(Math.floor(x), Math.floor(z)) });
   const a = Math.random() * Math.PI * 2; n.dir = [Math.cos(a), Math.sin(a)];
   if (kind === 'trader' || kind === 'refugee' || kind === 'traveller') n.body.g.add(boxMesh(0.44, 0.48, 0.3, kind === 'trader' ? 0x8a5a2e : 0xa8946a, 0, 1.2, -0.3));   // a pack
@@ -6986,7 +7064,7 @@ function spawnWanderer(kind, x, z, city, y) {
   if (kind === 'hunter' || kind === 'barbarian') { const tool = kind === 'hunter' ? 'ironSpear' : 'ironAxe'; if (ICON_CANVAS.has(tool)) n.body.arms[1].add(new THREE.Mesh(itemModel(tool, 'hand'), MODEL_MAT)); }
   if (kind === 'barbarian') n.hp = 8;
   wanderers.push(n);
-  if (kind === 'fisher') return;   // (no announcement: they're just there by the water)
+  if (kind === 'fisher' || kind === 'local') return;   // (no announcement: they're just there by the water, or at home)
   if (!G.talked.has('wander:' + kind)) message(kind === 'barbarian' ? `Look out: ${title.toLowerCase().replace(/^/, 'a ')} is on the road nearby!` : `Someone is coming along the road: ${name}, ${title.toLowerCase()}.`);
 }
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -6994,6 +7072,14 @@ const FISHER_NAMES = ['Old Peleus', 'Nebamun', 'Halieus', 'Li the Fisher', 'Ix T
 function wandererTalk(who, page) {
   const go = (p) => () => wandererTalk(who, p), bye = ['Goodbye', () => { closeDialogue(who); }];
   const say = (text, choices) => showDialogue(who.name, who.title, text, choices);
+  if (who.type === 'local') {
+    const lines = VILLAGE_TALK[who.vland] || VILLAGE_TALK.mediterranean;
+    if (page === 'about') { say(lines[Math.floor(Math.random() * lines.length)], [['Tell me more', go('about')], ['Can I stay here?', go('stay')], bye]); return; }
+    if (page === 'stay') { say(`Of course! Sleep by our well tonight: if you ever faint on the road, you'll wake up here in ${who.vname}.`, [['Thank you!', () => { closeDialogue(who); const V = allVillages().find((q) => q.id === who.village); if (V) { G.spawn = { at: [V.x + 3.5, V.gy, V.z + 0.5] }; scheduleSave(); message(`${who.vname} is your spawn point now.`); } }], ['No, thank you', go('start')]]); return; }
+    if (page === 'trade') { closeDialogue(who); money.open('trade', { name: who.name, city: who.city, kind: 'merchant', title: who.title, shop: who.shop }); return; }
+    say(`Welcome to ${who.vname}! ${['Travellers are always welcome here.', 'Have you come far? Have some water from our well.', 'It is a quiet place, but we like it.'][Math.floor(Math.random() * 3)]}`, [['Tell me about your village', go('about')], ['Have you anything to trade?', go('trade')], ['Can I stay here?', go('stay')], bye]);
+    return;
+  }
   if (who.type === 'fisher') {
     const river = who.river || 'the river', day = Math.floor(G.clock / 1440);
     if (page === 'river') { say(RIVER_FACT[river] || 'This river has fed my family for as long as anyone remembers.', [['Can you spare a fish?', go('fish')], bye]); return; }
@@ -9095,6 +9181,16 @@ function drawMap() {
     b.addEventListener('click', () => { if (!G.found.has(id)) { aimFor(name, c2.center[0], c2.center[1]); return; } travel(c2.center[0] + c2.R + 20, c2.center[1]); });
     pins.appendChild(b);
   }
+  // (test 51) The villages: the ones you've walked into can be travelled to; the rest go on your compass.
+  for (const V of allVillages()) {
+    const b = document.createElement('button'), found = G.found.has('village:' + V.id);
+    b.className = 'pin village' + (found ? ' found' : ' unfound');
+    b.style.left = `${L(V.x)}%`; b.style.top = `${T(V.z)}%`;
+    b.textContent = V.name;
+    b.title = found ? `Travel to the village of ${V.name}` : `The village of ${V.name}: not visited yet. Click to put it on your compass, then walk there.`;
+    b.addEventListener('click', () => { if (!found) { aimFor(V.name, V.x, V.z); return; } travel(V.x + 4, V.z + 4); });
+    pins.appendChild(b);
+  }
   if (G.mj) {
     // Hugh's megajungle, up on its plateau. Once you've been there you can travel to the foot of its stair.
     const mjb = document.createElement('button'), found = G.found.has('megajungle');
@@ -9405,8 +9501,8 @@ function save() {
     for (const [i, b] of world.allEdits()) edits.push(i, b);
     const bag = new Inventory(); bag.slots = inv.slots.map((s) => s && { ...s });
     for (const d of drops) bag.add(d.id, d.n);
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 2, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, fire: G.fire || undefined, fert: G.fert, chests: G.chests, books: G.books, conquered: G.conquered, farms: G.farms || undefined, buildings: G.buildings?.length ? G.buildings : undefined, store: G.store, treasury: G.treasury || undefined, mint: G.mint, econ: G.econ, libraryCount: G.libraryCount || undefined, ground: drops.some((d) => d.thrown) ? drops.filter((d) => d.thrown).map((d) => [d.id, d.n, +d.x.toFixed(2), +d.y.toFixed(2), +d.z.toFixed(2)]) : undefined, builtTypes: G.builtTypes || undefined, cleared: G.cleared || undefined, paths: G.paths || undefined, capital: G.capital || undefined, builtSites: G.builtSites || undefined, quarried: G.quarried || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
-      animals: keptAnimals(), money: money.state(), terrain: 4, keep: G.keep?.length ? G.keep : undefined, keep3: G.keep3?.length ? G.keep3 : undefined, keep4: G.keep4?.length ? G.keep4 : undefined, spawn: G.spawn || undefined, seen: G.seen?.size ? [...G.seen] : undefined, tried: G.tried?.size ? [...G.tried] : undefined }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 3, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, fire: G.fire || undefined, fert: G.fert, chests: G.chests, books: G.books, conquered: G.conquered, farms: G.farms || undefined, buildings: G.buildings?.length ? G.buildings : undefined, store: G.store, treasury: G.treasury || undefined, mint: G.mint, econ: G.econ, libraryCount: G.libraryCount || undefined, ground: drops.some((d) => d.thrown) ? drops.filter((d) => d.thrown).map((d) => [d.id, d.n, +d.x.toFixed(2), +d.y.toFixed(2), +d.z.toFixed(2)]) : undefined, builtTypes: G.builtTypes || undefined, cleared: G.cleared || undefined, paths: G.paths || undefined, capital: G.capital || undefined, builtSites: G.builtSites || undefined, quarried: G.quarried || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
+      animals: keptAnimals(), money: money.state(), terrain: 5, keep: G.keep?.length ? G.keep : undefined, keep3: G.keep3?.length ? G.keep3 : undefined, keep4: G.keep4?.length ? G.keep4 : undefined, keep5: G.keep5?.length ? G.keep5 : undefined, spawn: G.spawn || undefined, seen: G.seen?.size ? [...G.seen] : undefined, tried: G.tried?.size ? [...G.tried] : undefined }));
   } catch (_) { /* storage may be off (private window): the game still plays */ }
 }
 /// Your own animals (in the pens, and any you've tamed), as they're saved.
@@ -9554,7 +9650,7 @@ function netFlush() {
 function worldForGuest() {
   const edits = [];
   for (const [i, b] of G.edits) edits.push(i, b);
-  return { t: 'world', wv: WORLD_VERSION, n: world.n, edits, keep: G.keep, keep3: G.keep3, keep4: G.keep4, clock: G.clock, want: W.want, now: W.now, relics: [...G.relics], villagers: G.villagers,
+  return { t: 'world', wv: WORLD_VERSION, n: world.n, edits, keep: G.keep, keep3: G.keep3, keep4: G.keep4, keep5: G.keep5, clock: G.clock, want: W.want, now: W.now, relics: [...G.relics], villagers: G.villagers,
     machines: machines ? machines.state() : undefined, animals: keptAnimals(), at: [P.x, P.y, P.z] };
 }
 /// (A guest) a saved game made from the host's world, with your own things, clothes and stars from your own world at
@@ -10095,6 +10191,8 @@ async function chooseAndLaunch() {
   $('launch').hidden = true;
   const pick = await pickHome({ story: true });
   if (!pick) { $('launch').hidden = false; return; }
+  // (test 51) Your burnt village stands a little way off from any of the villages that are still standing.
+  for (const V of allVillages()) { const d = Math.hypot(pick.home[0] - V.x, pick.home[1] - V.z); if (d < VILLAGE_R + 70) { const k = (VILLAGE_R + 80) / Math.max(1, d); pick.home = [Math.round(V.x + (pick.home[0] - V.x) * k + (d < 1 ? VILLAGE_R + 80 : 0)), Math.round(V.z + (pick.home[1] - V.z) * k)]; } }
   launchChoice = pick;
   launch();
 }
@@ -10413,7 +10511,9 @@ function start() {
   G.keep3 = guestWorld ? (guestWorld.keep3 || []) : s0 ? (s0.terrain >= 3 ? (s0.keep3 || []) : oldGround(s0)) : [];
   // (test 44) The plains roll now: not where anything was built before.
   G.keep4 = guestWorld ? (guestWorld.keep4 || []) : s0 ? (s0.terrain >= 4 ? (s0.keep4 || []) : oldGround(s0)) : [];
-  setKeep(G.keep, G.keep3, G.keep4);
+  // (test 51) And villages: none where anything was built before they came.
+  G.keep5 = guestWorld ? (guestWorld.keep5 || []) : s0 ? (s0.terrain >= 5 ? (s0.keep5 || []) : oldGround(s0)) : [];
+  setKeep(G.keep, G.keep3, G.keep4, G.keep5);
   world = new ChunkWorld(choice.map, startEdits);
   world.startWorkers(Math.min(3, Math.max(2, (navigator.hardwareConcurrency || 4) >> 1)));
   G.placed = {}; G.cities = citiesOf(choice.map); G.camp = makeCamp(choice.home); G.otherHomes = (s0 && s0.otherHomes) || {};
@@ -10596,7 +10696,7 @@ function frame(now) {
       } else breaking = null;
     }
     updateBreaking(dt);
-    updateFx(dt); updateDrops(dt); updateBeams(dt); updateLeafDecay(dt); updateTries(dt); updateRivers(dt); updatePuffs(dt); updateParticles(dt); updateFurnaces(dt);
+    updateFx(dt); updateDrops(dt); updateBeams(dt); updateLeafDecay(dt); updateTries(dt); updateRivers(dt); updateVillages(dt); updatePuffs(dt); updateParticles(dt); updateFurnaces(dt);
     updateMobs(dt); guardNests(dt); guardAtlantis(dt); updateTravellers(dt); updateNpcs(dt); try { battleStep(dt); } catch (err) { console.warn('battle', err); } updateHerds(dt); updateCities(dt); updateDiscovery(dt); updateVillage(dt); updateMoney(dt); updateStory(dt); updateWanderers(dt); updateLives(dt);
     updateFlow(dt); updateSwimmers(dt); updateRelics(dt); updateDesign(dt); updateSpray(dt);
     updateSurvival(dt); updateDaylight(dt); updateCityVisits(dt); updateGrowth(dt); updateCourts(dt); updatePets(dt); updateHeldThings(dt); updateArrows(dt); updateWeapons(dt); updateAutomatons(dt);
