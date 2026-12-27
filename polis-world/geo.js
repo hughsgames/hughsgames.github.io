@@ -258,26 +258,28 @@ for (const id of Object.keys(MAPS)) { MAPS[id].id = id; MAPS[id].size = 40; }
 // Mediterranean, with Asia to its east (the Levant runs on into Mesopotamia) and Egypt to its south (Africa runs on
 // into the Nile valley). Where two lands meet, the ground of one blends into the other over a kilometre and a half;
 // every other edge sinks into the open ocean. `[land, x, z]` in km; each land is 40 km square.
-export const PARTS = [['yucatan', 14.4, 0], ['mediterranean', 40, 0], ['asia', 80, 0], ['egypt', 57, 31.5]];
-// (Test 51: Yucatán moved 14.4 km east, right up against Europe, so the lands are one land mass with no ocean between
-// and no neck of land. Everything about Yucatán's ground is worked out as it was before, at its old place (`SHIFT`), so
-// what a player built there moves across with it unchanged; saves are moved in game.js.)
-export const YUC_DX = 14.4;
-const SHIFT = { yucatan: YUC_DX };
-/// Where Yucatán's lands and Europe's overlap (km): across this strip one blends into the other, and land wins over sea.
-const MERGE = [40, 0, 40 + YUC_DX, 40];
-// (Until test 15 Egypt sat at [40, 40], square under the Mediterranean, with a strip of desert between the Nile delta
-// and the sea. Now its coast is the Mediterranean's own south coast: Alexandria looks out over the sea, the delta
-// meets it, and Sinai runs into the Levant. Saves made before then are moved across in game.js.)
-// The part of the world each land owns, [x0, z0, x1, z1] in km, in order of who wins where two overlap: Asia keeps its
-// Persian Gulf, Egypt owns its delta, and the Mediterranean the rest. Yucatán reaches to Europe (December 21: one land, joined by a neck of land in the north; ocean south of it).
-const OWN = [['asia', 80, 0, 120, 40], ['egypt', 57, 33.5, 97, 71.5], ['mediterranean', 40 + YUC_DX / 2, 0, 80, 40], ['yucatan', YUC_DX, 0, 40 + YUC_DX / 2, 40]];
+export const PARTS = [['yucatan', 0, 0], ['mediterranean', 40, 0], ['asia', 80, 0], ['egypt', 39.4, 39.5]];
+// (Test 52: one land mass. The Maya lands, Europe and Asia in a row, and Egypt straight below Europe, each square right
+// up against the next with no sea between: where two squares meet, any sea of either within a few km of the join is
+// land (`JOINS`), so the coast only runs round the outside. Egypt moved from [57, 31.5]; test 51's move of Yucatán 14.4 km
+// east is undone. Everything about a land's ground is still worked out at the place it was drawn before (`MOVED`, km,
+// new minus old: in whole 1.6 km cells, so its hidden places, chunks and the 64 m kept squares line up), so what a player
+// built moves across with it unchanged; saves are moved in game.js.)
+export const MOVED = { egypt: [-17.6, 8.0] };
+export const YUC_DX = 14.4;   // (where test 51 had moved Yucatán: saves from then are moved back)
+const SHIFT = (id) => MOVED[id] || [0, 0];
+/// Where two lands meet: [x0, z0, x1, z1] of the line, and which side is which, for the joins.
+const JOINS = [[40, 0, 40, 40.25], [39.4, 39.75, 80, 39.75]];
+const JOIN_W = 12;   // km either side of a join where the sea becomes land (all of it within 6 km)
+const OWN = [['asia', 80, 0, 120, 40], ['mediterranean', 40, 0, 80, 40], ['yucatan', 0, 0, 40, 40], ['egypt', 39.4, 40, 79.4, 79.5]];
 // For finding the coast, lands that meet reach well across the edges they share (so no sea opens along a seam).
 // (These are where the lands were before test 51, with Yucatán at x 0 and a neck of land joining it to Europe along the
 // top of the world: the coast is still worked out from them, Yucatán's at its old place, so no coast anybody had built
-// on moves. Where Yucatán now overlaps Europe there's no coast at all: see `MERGE`.)
+// on moves; Egypt's at its old place. Where two lands meet there's no coast at all: see `JOINS`.)
 const LANDS = [[0, 72, 0, 120, 40], [0, 57, 26, 97, 71.5], [0, 40, 0, 88, 40], [0, 47, 30, 80, 45], [0, 0, 0, 36, 40], [0, 24, -4, 53, 15]];
 const NECK = [[36, 5.5], [44, 5], [50, 3.4], [56, 2.8], [63, 2.8]];   // km: the old neck of land along the top of the world
+// (the row's coast without Egypt's old rectangles, and Egypt's own, at its old place)
+const ROW_LANDS = LANDS.filter((r) => r[1] !== 57 && r[1] !== 47), EGY_LANDS = [LANDS[1]];
 const SEAM = 3, SHORE = 3;   // km: how far two lands blend into each other where they meet; how far a coast reaches out to sea
 const partOf = (id) => PARTS.find((q) => q[0] === id);
 MAPS.world = {
@@ -287,14 +289,13 @@ MAPS.world = {
   atlantis: [MAPS.mediterranean.atlantis[0] + 40 * 2000, MAPS.mediterranean.atlantis[1]],
   parts: PARTS,
 };
-// (test 51) The hidden places of Yucatán moved with it: a cell west of the middle of the overlap is worked out as the cell
-// it used to be (1.6 km cells: Yucatán moved nine).
-MAPS.world.siteShift = (i) => { const k = Math.round(YUC_DX / 1.6); return (i + 0.5) * 1.6 < 40 + YUC_DX / 2 && (i - k + 0.5) * 1.6 >= 0 ? k : 0; };
+// (test 52) The hidden places of Egypt moved with it: a cell in Egypt is worked out as the cell it used to be.
+MAPS.world.siteShift = (i, j) => { const [dx, dz] = MOVED.egypt, si = Math.round(dx / 1.6), sj = Math.round(dz / 1.6), x = (i + 0.5) * 1.6, z = (j + 0.5) * 1.6; return x >= 39.4 && x < 79.4 && z >= 39.75 ? [si, sj] : [0, 0]; };
 const WORLD_CITY = new Map(MAPS.world.cities.map((C) => [C.id, C]));
 export const MAP_IDS = ['world'];
 /// A land's square in the world, [x, z, width, height] in km; for anything else, the whole world, cropped to where the
 /// lands are (the ocean below Egypt isn't worth a third of the map).
-export const WORLD_VIEW = [12, 0, 108, 74];
+export const WORLD_VIEW = [0, 0, 120, 80];
 export function landView(id) { const q = partOf(id); return q ? [q[1], q[2], 40, 40] : WORLD_VIEW; }
 // Signed distance into a rectangle (positive inside), and into the part of the world a land owns.
 const sdRect = (r, x, z) => Math.min(x - r[1], r[3] - x, z - r[2], r[4] - z);
@@ -307,7 +308,7 @@ export function landAt(x, z) { for (let i = 0; i < OWN.length; i++) if (sdOwn(i,
 // inside it, so no city's plan changes) and runs on into the sea or into a bigger river. Chichén Itzá, Uxmal and Tulum
 // have none: in the north of the Yucatán there are no rivers at all, only the water underground in the cenotes.
 export const CITY_RIVERS = [
-  { name: 'the canal to the Nile', city: 'alexandria', pts: [[72.45, 36.0], [70.0, 36.6], [67.5, 36.7], [66.0, 36.2], [65.4, 35.0], [65.5, 33.6], [65.4, 32.6]] },
+  { name: 'the canal to the Nile', city: 'alexandria', land: 'egypt', pts: [[72.45, 36.0], [70.0, 36.6], [67.5, 36.7], [66.0, 36.2], [65.4, 35.0], [65.5, 33.6], [65.4, 32.6]] },
   { name: 'the Bagradas', city: 'carthage', pts: [[55.2, 31.6], [56.1, 30.2], [56.6, 29.0], [56.65, 27.9], [56.6, 27.0]] },
   { name: 'the Ilissos', city: 'athens', pts: [[77.9, 11.6], [78.4, 13.4], [78.7, 15.0], [79.4, 15.4]] },
   { name: 'the Pleistos', city: 'delphi', pts: [[75.4, 12.2], [74.6, 13.55], [73.7, 14.25], [73.35, 15.3], [72.6, 15.7], [71.6, 15.9]] },
@@ -317,9 +318,9 @@ export const CITY_RIVERS = [
   { name: 'the Bian', city: 'wei', pts: [[108.4, 17.0], [108.7, 15.2], [108.75, 13.2], [108.3, 11.5], [107.8, 9.8]] },
   { name: 'the Wusong', city: 'wu', pts: [[108.8, 29.1], [110.6, 28.85], [112.4, 28.8], [113.6, 28.4], [114.3, 27.6]] },
   { name: 'the Tiaoxi', city: 'liangzhu', pts: [[111.4, 32.0], [113.0, 31.4], [114.5, 30.95], [115.3, 31.3], [116.3, 31.6]] },
-  { name: 'the Holmul', city: 'tikal', sh: YUC_DX, pts: [[23.6, 28.2], [23.0, 30.4], [22.85, 32.6], [22.7, 34.6], [22.4, 36.4]] },
-  { name: 'the San Juan', city: 'teotihuacan', sh: YUC_DX, pts: [[7.0, 29.0], [10.2, 30.4], [10.85, 33.4], [10.95, 35.6], [11.2, 37.9]] },
-].map((R) => (R.sh ? { ...R, pts: R.pts.map(([x, z]) => [x + R.sh, z]) } : R)).map((R) => ({ w: 0.07, valley: 0.18, sh: 0, ...R, box: [Math.min(...R.pts.map((p) => p[0])) - 0.4, Math.min(...R.pts.map((p) => p[1])) - 0.4, Math.max(...R.pts.map((p) => p[0])) + 0.4, Math.max(...R.pts.map((p) => p[1])) + 0.4] }));
+  { name: 'the Holmul', city: 'tikal', pts: [[23.6, 28.2], [23.0, 30.4], [22.85, 32.6], [22.7, 34.6], [22.4, 36.4]] },
+  { name: 'the San Juan', city: 'teotihuacan', pts: [[7.0, 29.0], [10.2, 30.4], [10.85, 33.4], [10.95, 35.6], [11.2, 37.9]] },
+].map((R) => { const [sx, sz] = SHIFT(R.land); return { ...R, sx, sz, pts: R.pts.map(([x, z]) => [x + sx, z + sz]) }; }).map((R) => ({ w: 0.07, valley: 0.18, ...R, box: [Math.min(...R.pts.map((p) => p[0])) - 0.4, Math.min(...R.pts.map((p) => p[1])) - 0.4, Math.max(...R.pts.map((p) => p[0])) + 0.4, Math.max(...R.pts.map((p) => p[1])) + 0.4] }));
 /// How far (km) the nearest of these rivers is, with the bank's wobble, and which; 99 if none is near (or a player
 /// had built there before it came).
 function cityRiver(x, z) {
@@ -327,33 +328,43 @@ function cityRiver(x, z) {
   for (const R of CITY_RIVERS) {
     const b = R.box;
     if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
-    const dd = lineDist(x, z, R.pts)[0] + fbm(x - R.sh, z, 2, 2, 307) * R.w * 0.6;
+    const dd = lineDist(x, z, R.pts)[0] + fbm(x - R.sx, z - R.sz, 2, 2, 307) * R.w * 0.6;
     if (dd < best) { best = dd; at = R; }
   }
   if (!at) return [99, null, 0];
   const k3 = KEEP3.at(x * KM, z * KM);
   return k3 > 0.999 ? [99, null, 0] : [best, at, k3];
 }
+/// How much a point is part of a join between two lands (0 … 1): fully within 6 km of the line, fading out by 12 km,
+/// and fading at the line's ends so the coast round the outside meets it cleanly.
+function joinAt(x, z) {
+  let f = 0;
+  for (const [x0, z0, x1, z1] of JOINS) {
+    const along = x0 === x1 ? [z, z0, z1] : [x, x0, x1], across = x0 === x1 ? Math.abs(x - x0) : Math.abs(z - z0);
+    if (across > JOIN_W) continue;
+    f = Math.max(f, smooth(JOIN_W, 6, across) * smooth(along[1] + 0.5, along[1] + 3.5, along[0]) * smooth(along[2] - 0.5, along[2] - 3.5, along[0]));
+  }
+  return f;
+}
 /// The coast as it was before test 51 at (x, z) km in the old layout: [how much land (0 sea … 1 land), how far inland].
-function oldCoast(x, z) {
-  let inside = -1e9; for (const r of LANDS) inside = Math.max(inside, sdRect(r, x, z));
+function oldCoast(x, z, rects = LANDS, neck = true) {
+  let inside = -1e9; for (const r of rects) inside = Math.max(inside, sdRect(r, x, z));
   // (big bays and headlands as well as small ones, so no land looks like the square it was drawn in)
   const wander = Math.max(0, fbm(x, z, 0.05, 3, 229)) * 5 + (fbm(x, z, 0.12, 3, 223) * 0.5 + 0.5) * 3.2 + (fbm(x, z, 0.7, 2, 227) * 0.5 + 0.5) * 0.8;
   let coast = smooth(0.3, SHORE, inside - wander);
   // (December 21) Along the neck of land from Yucatán into Europe the coast kept back, so the land joined up.
-  const [bd] = lineDist(x, z, NECK);
-  if (bd < 2.6) coast = Math.max(coast, smooth(2.6, 1.4, bd));
+  if (neck) { const [bd] = lineDist(x, z, NECK); if (bd < 2.6) coast = Math.max(coast, smooth(2.6, 1.4, bd)); }
   return [coast, inside - wander];
 }
 function sampleWorld(x, z) {
   // How far inside the land the point is (any land), with a wandering edge, decides where the coast is.
-  // (test 51) Yucatán's coast is the coast it had at its old place; everyone else's is as it was. Where the two overlap,
-  // either's land counts, and across the middle of the overlap there's no coast at all.
-  const yuc = x < 40 + YUC_DX, med = x >= 40;
-  const cY = yuc ? oldCoast(x - YUC_DX, z) : null, cM = med ? oldCoast(x, z) : null;
-  let coast = Math.max(cY ? cY[0] : 0, cM ? cM[0] : 0);
-  const inlandY = cY ? cY[1] : -99, inlandM = cM ? cM[1] : -99, inland = Math.max(inlandY, inlandM);
-  if (yuc && med) coast = Math.max(coast, smooth(40, 42, x) * smooth(40 + YUC_DX, 38 + YUC_DX, x) * smooth(0.5, 3.5, z) * smooth(39.5, 36.5, z));
+  // (test 52) The row of lands has the coast it always had; Egypt has the coast it had at its old place. Where two lands
+  // meet, there is no coast at all (`join`).
+  const [ex, ez] = MOVED.egypt, inE = x > 36.4 && x < 82.4 && z > 36.5, inN = z < 43;
+  const cN = inN ? oldCoast(x, z, ROW_LANDS) : null, cE = inE ? oldCoast(x - ex, z - ez, EGY_LANDS, false) : null;
+  const join = joinAt(x, z);
+  let coast = Math.max(cN ? cN[0] : 0, cE ? cE[0] : 0, join);
+  const inlandN = Math.max(cN ? cN[1] : -99, join * 4), inlandE = Math.max(cE ? cE[1] : -99, join * 4), inland = Math.max(inlandN, inlandE);
   // (December 19: out in the open ocean the floor falls away to deep water, nearly down to the bedrock: up to 58 m)
   if (coast <= 0) return { x, z, e: -35 - 23 * smooth(0.5, 6, -inland), sea: true, wob: 0, river: 99, snow: 0, land: -10, cenote: false, city: null, biome: BIOME.sea };
   // Each land near here, weighted by how far inside its own part of the world the point is (they blend at seams).
@@ -366,29 +377,19 @@ function sampleWorld(x, z) {
     const [id] = OWN[i], q = partOf(id);
     got.push({ w, id, c: sample(MAPS[id], x - q[1], z - q[2]) }); W += w;
   }
-  // (test 51) Where Yucatán and Europe overlap, one blends into the other right across the strip, and where either is
-  // land the other's sea rises to meet it, so the two make one shore-less land.
-  if (x > MERGE[0] && x < MERGE[2] && z >= MERGE[1] && z <= MERGE[3]) {
-    const wy = smooth(MERGE[2] - 0.6, MERGE[0] + 0.6, x), cy = sample(MAPS.yucatan, x - YUC_DX, z), cm = sample(MAPS.mediterranean, x - 40, z);
-    const lift = (a, b) => (a.e >= 0 ? a : { ...a, e: lerp(a.e, 2, smooth(0, 8, b.e)) });
-    const ly = lift(cy, cm), lm = lift(cm, cy);
-    got.length = 0; W = 0;
-    const gy = { w: wy, id: 'yucatan', c: ly }, gm = { w: 1 - wy, id: 'mediterranean', c: lm };
-    // (the one that leads, for the biome and the rest, is the heavier, unless it's sea and the other is land)
-    const yFirst = cy.e >= 0.8 && cm.e < 0.8 ? true : cm.e >= 0.8 && cy.e < 0.8 ? false : wy >= 0.5;
-    for (const g of yFirst ? [gy, gm] : [gm, gy]) if (g.w > 0.002) { got.push(g); W += g.w; }
-  }
+  // (test 52) Near where two lands meet, any sea of either one's own map rises to be land, so they join along the whole edge.
+  if (join > 0) for (const g of got) if (g.c.e < 0.8) { const f = join; g.c = { ...g.c, e: lerp(g.c.e, 3, f), sea: false, land: Math.max(g.c.land, f * 2), lifted: f }; }
   if (!got.length) return { x, z, e: -35, sea: true, wob: 0, river: 99, snow: 0, land: -10, cenote: false, city: null, biome: BIOME.sea };
-  if (!(x > MERGE[0] && x < MERGE[2] && z >= MERGE[1] && z <= MERGE[3])) got.sort((a, b) => b.w - a.w);
+  got.sort((a, b) => (b.c.e >= 0.8) - (a.c.e >= 0.8) || b.w - a.w);
   const top = got[0].c, c = { ...top };
   c.e = got.reduce((s, g) => s + g.c.e * g.w, 0) / W;
   c.river = Math.min(...got.filter((g) => g.w / W > 0.3).map((g) => g.c.river));
   c.wob = got.reduce((s, g) => s + g.c.wob * g.w, 0) / W;
   const [rd, rv, k3] = cityRiver(x, z), rdk = rd + k3 * 99;   // (a river beside a city: as far as the drama knows, it's only there where nobody had built)
   // December 21: more dramatic ground (see `drama`), blended across the seams like everything else.
-  if (!c.sea && c.e > 0.5) { let dd = 0; for (const g of got) dd += drama(x, z, g.id, rdk < g.c.river ? { ...g.c, river: rdk } : g.c, g.id === 'yucatan' ? inlandY : inlandM, SHIFT[g.id] || 0) * g.w; c.e += dd / W; }
+  if (!c.sea && c.e > 0.5) { let dd = 0; for (const g of got) dd += drama(x, z, g.id, rdk < g.c.river ? { ...g.c, river: rdk } : g.c, g.id === 'egypt' ? inlandE : inlandN, SHIFT(g.id)) * g.w; c.e += dd / W; }
   // (test 44) And no flat plains any more.
-  if (!c.sea && c.e > 0.5) { const amp = got.reduce((s, g) => s + (ROLL[g.id] ?? 1) * g.w, 0) / W, wy = got.reduce((s, g) => s + (g.id === 'yucatan' ? g.w : 0), 0) / W, rv2 = Math.min(c.river, rdk); c.e += ((wy > 0.001 ? rolling(x, z, c, inlandY, rv2, YUC_DX) * wy : 0) + (wy < 0.999 ? rolling(x, z, c, inlandM, rv2, 0) * (1 - wy) : 0)) * amp; }
+  if (!c.sea && c.e > 0.5) { const rv2 = Math.min(c.river, rdk); let rr = 0; for (const g of got) rr += rolling(x, z, c, g.id === 'egypt' ? inlandE : inlandN, rv2, SHIFT(g.id)) * (ROLL[g.id] ?? 1) * g.w; c.e += rr / W; }
   // A city keeps its own ground, whichever land it stands nearest the edge of.
   const city = got.find((g) => g.c.city);
   if (city) { c.city = city.c.city; c.e = city.c.e; }
@@ -405,6 +406,7 @@ function sampleWorld(x, z) {
     if (rd < 0.45 + c.wob * 0.15 && (c.biome === BIOME.desert || c.biome === BIOME.scrub || c.biome === BIOME.steppe || c.biome === BIOME.savanna)) c.biome = BIOME.fields;
   }
   c.e = lerp(-30, c.e, coast);
+  if (c.lifted && c.e > 0.8 && c.biome === BIOME.sea) { const id = got[0].id, q = partOf(id); c.biome = MAPS[id].climate({ ...c, x: x - q[1], z: z - q[2], sea: false }); }
   if (c.e >= 0 && c.e < 0.8 && coast < 1) c.biome = BIOME.beach;
   c.sea = c.e < 0;
   if (c.sea) { c.biome = BIOME.sea; c.city = null; }
@@ -437,7 +439,7 @@ function karst(x, z, s) {
   return h;
 }
 /// How much higher the ground is at (x, z) km in the world, for land `id` whose own sample there is `c`.
-function drama(x, z, id, c, inland, sh = 0) {
+function drama(x, z, id, c, inland, sh = [0, 0]) {
   const D = DRAMA[id];
   if (!D || c.cenote || c.city) return 0;
   let fade = smooth(0.3, 2.2, inland) * smooth(0.2, 1.4, c.land) * smooth(0.3, 1.3, c.river);
@@ -445,19 +447,19 @@ function drama(x, z, id, c, inland, sh = 0) {
   if (fade < 0.001) return 0;
   const keep = keepAt(x * KM, z * KM);
   if (keep > 0.999) return 0;
-  const q = partOf(id), lx = x - q[1], lz = z - q[2], s = MAPS[id].seed, nx = x - sh;   // (noise where the land was drawn)
-  let d = Math.pow(fbm(nx, z, 0.16, 4, s + 101) * 0.5 + 0.5, 1.7) * D.hills;                                  // big rolling hills
-  d += Math.pow(1 - Math.abs(noise(nx * 0.42, z * 0.42, s + 103)), 5) * (fbm(nx, z, 0.09, 2, s + 105) * 0.5 + 0.5) * D.ridge;   // ridges
-  d += Math.abs(fbm(nx, z, 0.9, 3, s + 109)) * (D.crag || 0);                                                 // crags and gullies
+  const q = partOf(id), lx = x - q[1], lz = z - q[2], s = MAPS[id].seed, nx = x - sh[0], nz = z - sh[1];   // (noise where the land was drawn)
+  let d = Math.pow(fbm(nx, nz, 0.16, 4, s + 101) * 0.5 + 0.5, 1.7) * D.hills;                                  // big rolling hills
+  d += Math.pow(1 - Math.abs(noise(nx * 0.42, nz * 0.42, s + 103)), 5) * (fbm(nx, nz, 0.09, 2, s + 105) * 0.5 + 0.5) * D.ridge;   // ridges
+  d += Math.abs(fbm(nx, nz, 0.9, 3, s + 109)) * (D.crag || 0);                                                 // crags and gullies
   d += (c.mtn || 0) * D.mtn;                                                                                  // taller mountains
   const tw = D.terrace ? D.terrace(lx, lz, c) : 0;
   if (tw > 0.001) {
-    d += smooth(0.04, 0.16, fbm(nx, z, 0.32, 3, s + 107)) * (D.mesa || 30) * tw;                              // flat-topped mesas
+    d += smooth(0.04, 0.16, fbm(nx, nz, 0.32, 3, s + 107)) * (D.mesa || 30) * tw;                              // flat-topped mesas
     const e1 = c.e + d, st = 9, t = e1 / st, f = t - Math.floor(t);
     d += ((Math.floor(t) + smooth(0.7, 1, f)) * st - e1) * tw;                                               // cut into steps
   }
   const kw = D.karst ? D.karst(lx, lz) : 0;
-  if (kw > 0.001) d += karst(nx, z, s) * kw * D.karstH;
+  if (kw > 0.001) d += karst(nx, nz, s) * kw * D.karstH;
   let e = c.e + d * fade * (1 - keep);
   if (e > 760) e = 760 + 220 * (1 - Math.exp(-(e - 760) / 220));   // (the very highest peaks squeezed in under the sky)
   return e - c.e;
@@ -510,17 +512,17 @@ export const keepCells5 = () => KEEP5.cells();
 // coming right up to the rivers' banks, the shores and a few hundred metres from the city walls. Never inside a city,
 // never in a river, lake or cenote, and not where anybody had built before it came (`KEEP4`, and `KEEP2`).
 const ROLL = { mediterranean: 1, asia: 1, egypt: 0.55, yucatan: 0.8 };
-function rolling(x, z, c, inland, river, sh = 0) {
+function rolling(x, z, c, inland, river, sh = [0, 0]) {
   if (c.cenote || c.city) return 0;
   let fade = smooth(0.12, 0.9, inland) * smooth(0.1, 0.6, c.land) * smooth(0.32, 0.8, river);
   for (const C of MAPS.world.cities) { const d = Math.hypot(x - C.x, z - C.z); if (d < C.r + 1.4) fade *= smooth(C.r + 0.3, C.r + 1.3, d); }
   if (fade < 0.001) return 0;
   const k2 = KEEP2.at(x * KM, z * KM), k4 = KEEP4.at(x * KM, z * KM);
   if (k2 > 0.999 || k4 > 0.999) return 0;
-  const nx = x - sh;   // (the noise as it was where the land was drawn: Yucatán's hills moved with it)
-  const swell = (fbm(nx, z, 0.55, 4, 401) * 0.5 + 0.5) * 14;                 // long low swells
-  const hump = fbm(nx, z, 2.4, 3, 403) * 5 + fbm(nx, z, 6.5, 2, 407) * 2.2;   // humps and dips, big and small
-  const knoll = Math.pow(smooth(0.25, 0.75, fbm(nx, z, 0.9, 3, 405) * 0.5 + 0.5), 2) * 16;   // the odd steeper knoll
+  const nx = x - sh[0], nz = z - sh[1];   // (the noise as it was where the land was drawn: its hills moved with it)
+  const swell = (fbm(nx, nz, 0.55, 4, 401) * 0.5 + 0.5) * 14;                 // long low swells
+  const hump = fbm(nx, nz, 2.4, 3, 403) * 5 + fbm(nx, nz, 6.5, 2, 407) * 2.2;   // humps and dips, big and small
+  const knoll = Math.pow(smooth(0.25, 0.75, fbm(nx, nz, 0.9, 3, 405) * 0.5 + 0.5), 2) * 16;   // the odd steeper knoll
   return (swell + hump + knoll) * fade * (1 - k2) * (1 - k4);
 }
 const keepAt = (bx, bz) => KEEP2.at(bx, bz);
@@ -707,10 +709,11 @@ function villagesNear(x0, z0, x1, z1) {
 /// and biomes. Trees near the edge are drawn from both sides, so they cross chunk borders cleanly.
 export function genChunk(map, cx, cz) {
   const x0 = cx * CS, z0 = cz * CS, s = map.seed;
-  // (test 51) Yucatán's columns are worked out with the numbers of the place it was drawn, so its trees, plants, ores
-  // and bumps are where they were before it moved east (and anything built among them still fits).
-  const SPLIT = map.parts ? (40 + YUC_DX / 2) * KM : -1, SHX = Math.round(YUC_DX * KM), hx = (bx) => (bx < SPLIT ? bx - SHX : bx);
-  const cxh = x0 < SPLIT ? cx - SHX / CS : cx;
+  // (test 52) Egypt's columns are worked out with the numbers of the place it was drawn, so its trees, plants, ores
+  // and bumps are where they were before it moved (and anything built among them still fits).
+  const [EX, EZ] = MOVED.egypt.map((v) => Math.round(v * KM)), inEg = (bx, bz) => map.parts && bz >= 39750 && bx >= 39400 && bx < 79400;
+  const ux = (bx, bz) => (inEg(bx, bz) ? bx - EX : bx), uz = (bx, bz) => (inEg(bx, bz) ? bz - EZ : bz);
+  const cxh = inEg(x0, z0) ? cx - EX / CS : cx, czh = inEg(x0, z0) ? cz - EZ / CS : cz;
   // (the blocks are made once the heights are known: only as tall as this chunk needs)
   let cells = null, HC = 0;
   const tops = new Int16Array(CS * CS), bio = new Uint8Array(CS * CS);
@@ -729,7 +732,7 @@ export function genChunk(map, cx, cz) {
     const e = (a.e * (1 - tx) + b.e * tx) * (1 - tz) + (c.e * (1 - tx) + d.e * tx) * tz;
     const near = tx < 0.5 ? (tz < 0.5 ? a : c) : (tz < 0.5 ? b : d);
     // Small bumps a block or two high so the ground isn't too smooth up close.
-    const bump = (noise(hx(bx) / (11 * BPM), bz / (11 * BPM), s + 78) * 0.45 + noise(hx(bx) / (30 * BPM), bz / (30 * BPM), s + 79) * 0.6) * BPM;
+    const bump = (noise(ux(bx, bz) / (11 * BPM), uz(bx, bz) / (11 * BPM), s + 78) * 0.45 + noise(ux(bx, bz) / (30 * BPM), uz(bx, bz) / (30 * BPM), s + 79) * 0.6) * BPM;
     colY[j * W + i] = Math.max(5 * BPM, Math.min(H - 40, SL + Math.round(e * BPM + (e > 1 ? bump : 0))));
     colB[j * W + i] = near.biome;
     colWet[j * W + i] = near.cenote ? 1 : 0;
@@ -750,7 +753,7 @@ export function genChunk(map, cx, cz) {
   if (sites.length) HC = Math.min(H, HC + 55 * BPM);
   HC = Math.ceil(HC / 16) * 16;
   cells = new Uint16Array(CS * CS * HC);
-  const oreLayer = []; for (let sy = 0; sy < H / 16; sy++) oreLayer.push(hash2(cxh * 31 + sy, cz * 17 - sy, s + 91) < 0.22);
+  const oreLayer = []; for (let sy = 0; sy < H / 16; sy++) oreLayer.push(hash2(cxh * 31 + sy, czh * 17 - sy, s + 91) < 0.22);
   for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
     const k = (z + PADW) * W + x + PADW, top = colY[k], biome = colB[k];
     // Steep ground is bare rock (cliffs and mountainsides), and snow only lies where it can.
@@ -764,11 +767,11 @@ export function genChunk(map, cx, cz) {
       let b = depth === 1 ? g[0] : depth <= 2 * BPM ? g[1] : g[2];
       if (depth === 1 && top <= SL && g[0] === T.grass) b = biome === BIOME.delta ? T.clay : T.dirt;   // under water
       // Silt (December 19): the fine yellow mud rivers carry, laid down on the beds of deltas and rivers.
-      if (depth <= 2 && top < SL && top > SL - 10 && (biome === BIOME.delta || colRiv[k] < 0.25) && (b === T.clay || b === T.dirt || b === T.sand || b === T.gravel) && hash2(hx(bx), bz, s + 77) < 0.55) b = B2.silt;
+      if (depth <= 2 && top < SL && top > SL - 10 && (biome === BIOME.delta || colRiv[k] < 0.25) && (b === T.clay || b === T.dirt || b === T.sand || b === T.gravel) && hash2(ux(bx, bz), uz(bx, bz), s + 77) < 0.55) b = B2.silt;
       if (b === T.grass && top > SL && top <= SL + BPM && biome !== BIOME.delta) b = T.sand;            // a strip of beach
       // Ores, deeper is richer: in seams (only some 16-block layers of rock have any, so the rest stays plain).
       if (depth > 3 * BPM && oreLayer[y >> 4]) {
-        const r = hash2(hx(bx) * 7 + y, bz * 13 - y, s + 90);
+        const r = hash2(ux(bx, bz) * 7 + y, uz(bx, bz) * 13 - y, s + 90);
         if (r < 0.012) b = 15; else if (r < 0.018) b = 17; else if (r < 0.022 && y < SL - 5 * BPM) b = 18; else if (r < 0.023 && y < SL - 20 * BPM) b = 19;
         else if (r < 0.0245 && y < SL - 10 * BPM) b = 16; else if (r < 0.0248 && y < 15 * BPM) b = 151;
         else if (r < 0.0255 && y < SL - 8 * BPM) b = B2.silverOre; else if (r < 0.0262) b = B2.malachiteOre; else if (r < 0.0266 && y < SL - 15 * BPM) b = B2.lapisOre;
@@ -777,24 +780,24 @@ export function genChunk(map, cx, cz) {
     }
     if (top <= SL) {
       for (let y = top; y < SL; y++) put(x, y, z, 40);
-      if (biome === BIOME.sea && top < SL - 3 * BPM && hash2(hx(bx), bz, s + 61) < 0.06) {
-        const r2 = hash2(hx(bx), bz, s + 62);
+      if (biome === BIOME.sea && top < SL - 3 * BPM && hash2(ux(bx, bz), uz(bx, bz), s + 61) < 0.06) {
+        const r2 = hash2(ux(bx, bz), uz(bx, bz), s + 62);
         if (r2 < 0.4) put(x, top, z, 66);                                   // sea grass
-        else if (r2 < 0.75) { const kh = 2 + Math.floor(hash2(hx(bx), bz, s + 63) * Math.min(8, SL - top - 2)); for (let y = top; y < top + kh; y++) put(x, y, z, 65); }   // kelp, swaying up
-        else if (top > SL - 14 * BPM) put(x, top, z, [67, 68, 69, 70, 71, B2.tubeCoralFan][Math.floor(hash2(hx(bx), bz, s + 64) * 6)]);   // coral and sea fans in the shallows
+        else if (r2 < 0.75) { const kh = 2 + Math.floor(hash2(ux(bx, bz), uz(bx, bz), s + 63) * Math.min(8, SL - top - 2)); for (let y = top; y < top + kh; y++) put(x, y, z, 65); }   // kelp, swaying up
+        else if (top > SL - 14 * BPM) put(x, top, z, [67, 68, 69, 70, 71, B2.tubeCoralFan][Math.floor(hash2(ux(bx, bz), uz(bx, bz), s + 64) * 6)]);   // coral and sea fans in the shallows
       }
     }
     // Algae only ever grow under water (December 19): green algae in the shallows (the sea's edges, rivers and lakes),
     // red algae only on the floor of the deep ocean, more than 50 m down (red light is the last to reach that deep, so
     // the real red algae are the deepest-living seaweeds).
-    if (top < SL - 1 && top > SL - 6 * BPM && hash2(hx(bx), bz, s + 71) < (biome === BIOME.sea ? 0.025 : 0.05)) put(x, top, z, B2.greenAlgae);
-    else if (top < SL - 50 && hash2(hx(bx), bz, s + 71) < 0.06) put(x, top, z, B2.redAlgae);
+    if (top < SL - 1 && top > SL - 6 * BPM && hash2(ux(bx, bz), uz(bx, bz), s + 71) < (biome === BIOME.sea ? 0.025 : 0.05)) put(x, top, z, B2.greenAlgae);
+    else if (top < SL - 50 && hash2(ux(bx, bz), uz(bx, bz), s + 71) < 0.06) put(x, top, z, B2.redAlgae);
     // Pools of natural tar (bitumen) that seep up in the deserts and dry steppes, the way they did in Mesopotamia.
     if (top > SL + 1 && (biome === BIOME.desert || biome === BIOME.steppe || biome === BIOME.scrub)) {
-      const ci = hx(bx) >> 5, cj = bz >> 5;
+      const ci = ux(bx, bz) >> 5, cj = uz(bx, bz) >> 5;
       if (hash2(ci, cj, s + 73) < 0.05) {
         const px = (ci << 5) + 8 + Math.floor(hash2(ci, cj, s + 74) * 16), pz = (cj << 5) + 8 + Math.floor(hash2(ci, cj, s + 75) * 16);
-        const d = Math.hypot(hx(bx) - px, bz - pz);
+        const d = Math.hypot(ux(bx, bz) - px, uz(bx, bz) - pz);
         if (d < 2.2 + hash2(ci, cj, s + 76) * 1.5) { put(x, top - 1, z, B2.naturalTar); if (d < 1.5) put(x, top - 2, z, B2.naturalTar); }
       }
     }
@@ -819,19 +822,19 @@ export function genChunk(map, cx, cz) {
     const gr = GROWS[biome];
     if (!gr) continue;
     const bx = x0 - PADW + i, bz = z0 - PADW + j, lx = bx - x0, lz = bz - z0;
-    const r = hash2(hx(bx), bz, s + 40);
+    const r = hash2(ux(bx, bz), uz(bx, bz), s + 40);
     if (r < gr.trees && i > 1 && j > 1 && i < W - 2 && j < W - 2) {
-      const kind = TREE[gr.kinds[Math.floor(hash2(hx(bx), bz, s + 41) * gr.kinds.length)]];
-      growTree(put, putSoft, lx, top, lz, kind, hash2(hx(bx), bz, s + 42));
+      const kind = TREE[gr.kinds[Math.floor(hash2(ux(bx, bz), uz(bx, bz), s + 41) * gr.kinds.length)]];
+      growTree(put, putSoft, lx, top, lz, kind, hash2(ux(bx, bz), uz(bx, bz), s + 42));
     } else if (lx >= 0 && lz >= 0 && lx < CS && lz < CS && r > 0.5 && r < 0.5 + gr.plants * 0.5) {
-      const p = gr.small[Math.floor(hash2(hx(bx), bz, s + 43) * gr.small.length)];
+      const p = gr.small[Math.floor(hash2(ux(bx, bz), uz(bx, bz), s + 43) * gr.small.length)];
       if (p === P.cactus || p === P.bamboo || p === P.papyrus) {
-        const hgt = p === P.bamboo ? 5 + Math.floor(hash2(hx(bx), bz, s + 44) * 6) : 1 + Math.floor(hash2(hx(bx), bz, s + 44) * 2);
+        const hgt = p === P.bamboo ? 5 + Math.floor(hash2(ux(bx, bz), uz(bx, bz), s + 44) * 6) : 1 + Math.floor(hash2(ux(bx, bz), uz(bx, bz), s + 44) * 2);
         for (let y = 0; y < hgt; y++) putSoft(lx, top + y, lz, p);
         if (p === P.bamboo) putSoft(lx, top + hgt, lz, B2.bambooSprig);   // a single cane, with its leafy tip (December 13)
       } else if (p === P.bananaPlant) {
         // A banana plant grows like bamboo: a trunk of three to five stems, its crown of leaves and fruit on top.
-        const hgt = 3 + Math.floor(hash2(hx(bx), bz, s + 44) * 3);
+        const hgt = 3 + Math.floor(hash2(ux(bx, bz), uz(bx, bz), s + 44) * 3);
         for (let y = 0; y < hgt; y++) putSoft(lx, top + y, lz, B2.bananaStem);
         putSoft(lx, top + hgt, lz, p);
       } else putSoft(lx, top, lz, p);
@@ -847,7 +850,7 @@ export function genChunk(map, cx, cz) {
       for (let y = gyq - 3 * BPM; y < HC; y++) cells[(y * CS + z) * CS + x] = 0;
       for (let y = Math.max(1, tops[z * CS + x] - BPM); y < gyq - 2 * BPM; y++) cells[(y * CS + z) * CS + x] = 3;
       // (the city is planned in half-metre pieces: each of our blocks is made from the 2 × 2 × 2 in it)
-      const g = shrinkColumn(cells, HC, x, z, (hx, hz, put) => cityColumn(P.draw.plan, hx - P.draw.sh, hz, put), bx, bz);
+      const g = shrinkColumn(cells, HC, x, z, (hx, hz, put) => cityColumn(P.draw.plan, hx - P.draw.sx, hz - P.draw.sz, put), bx, bz);
       if (g == null) { for (let y = gyq - 3 * BPM; y < gyq; y++) cells[(y * CS + z) * CS + x] = y === gyq - 1 ? 1 : 2; tops[z * CS + x] = gyq; }
       else tops[z * CS + x] = Math.ceil(g / HPB);
       bio[z * CS + x] = BIOME.fields;
@@ -920,10 +923,10 @@ export function planQ(C) {
     P = cityPlan(C, HK, SL * HPB);
     P.gy -= P.gy % HPB;   // (the ground lies on a whole block)
     P.cxq = P.cx / HPB; P.czq = P.cz / HPB; P.Rq = P.R / HPB; plansQ.set(C.id, P);
-    // (test 51) A city of a land that moved is drawn with the numbers of its old place, so its gardens and fields
+    // (test 51, 52) A city of a land that moved is drawn with the numbers of its old place, so its gardens and fields
     // grow where they did.
-    const sh = C.land === 'yucatan' ? Math.round(YUC_DX * KM) * HPB : 0;
-    P.draw = sh ? { plan: { ...P, cx: P.cx - sh }, sh } : { plan: P, sh: 0 };
+    const [mx, mz] = SHIFT(C.land), sx = Math.round(mx * KM) * HPB, sz = Math.round(mz * KM) * HPB;
+    P.draw = sx || sz ? { plan: { ...P, cx: P.cx - sx, cz: P.cz - sz }, sx, sz } : { plan: P, sx: 0, sz: 0 };
   }
   return P;
 }

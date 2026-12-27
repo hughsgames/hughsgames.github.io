@@ -572,6 +572,19 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   people are wanderers of type `'local'` (`VILLAGE_FOLK`, `VILLAGE_TALK`: talk, trade, "Can I stay here?" sets your
   spawn point there). Villages show on the map (`.pin.village`, travel once found) and on the choose-a-home map
   (`.wpvillage`); a story's burnt village is moved off any village.
+- Test 52 (26 Dec): **one land mass, repositioned** (William: test 51 still looked like separate lands joined by necks).
+  The Maya lands, Europe and Asia in a row and Egypt straight below Europe (`PARTS`: Yucatán back at [0, 0], Egypt at
+  [39.4, 39.5]; `OWN` without overlaps; `WORLD_VIEW` 120 × 80). Where two squares meet (`JOINS`: x 40 between Yucatán
+  and Europe, z 39.75 between Europe and Egypt) there's no coast, and any sea of either land's own map within 6 km of the
+  join (fading out by 12) is lifted to land (`joinAt`, the lift in `sampleWorld`; the lifted land takes its biome from
+  its land's `climate`), so the coast only runs round the outside; the Mediterranean is a lake-like inland sea. Test 51's
+  overlap (`MERGE`) is gone. Each land's ground is still worked out where it was drawn before test 51 (`MOVED` km, new −
+  old, in whole 1.6 km cells: Egypt [−17.6, 8]): coasts from `oldCoast` (`ROW_LANDS` for the row, Egypt's own rectangle
+  for Egypt), drama and rolling noise (`sh` = [x, z]), the canal to the Nile, every per-column hash in `genChunk` (`ux`,
+  `uz`, `cxh`, `czh`), city gardens (`P.draw.sx/sz`) and hidden places (`siteShift(i, j)`). Checked: every city plan the
+  same, Yucatán's and Egypt's land unchanged away from the joins (`tools/tests/ground/moved.mjs`). **Saves** (`layout:
+  4`): `moveRegion` moves what was in Egypt's old square (and test 51's Yucatán back), z as well as x (an array's z is
+  told from a y by being over 1200); a copy under `polis-world-3-before-lands-moved`. Villages come out at 96.
 
 ## The other two versions
 

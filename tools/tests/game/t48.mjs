@@ -15,7 +15,7 @@ try {
     if (best) { const lv = d.levelling(best[0], best[1], best[2], 11, 9); out.push(`slope of ${best[3]}: stone ${lv.filter((q) => q[3] === 22).length}, earth ${lv.filter((q) => q[3] === 2 || q[3] === 1).length}, digs ${lv.filter((q) => q[3] === -1).length}`); }
     return out; }));
   // sea fish here and in a river
-  for (const spot of [[78100, 52500], [70000, 10000]]) {
+  for (const spot of [[60500, 60500], [70000, 10000]]) {
     await D(([x, z]) => { const d = window.polisDebug; d.P.x = x; d.P.z = z; d.setOnGround(x, z); }, spot); await page.waitForTimeout(40000);
     log(await D(([x, z]) => { const d = window.polisDebug; d.setOnGround(x, z); const seen = {}; d.swimmers.length = 0;
       for (let i = 0; i < 400; i++) { d.spawnSwimmers(1.3); for (const f of d.swimmers) seen[f.kind] = (seen[f.kind] || 0) + 1; for (const f of d.swimmers.splice(0)) f.g.parent?.remove(f.g); }

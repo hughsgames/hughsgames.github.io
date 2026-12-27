@@ -1,10 +1,10 @@
-// Test 51: loose water where Yucatán now meets Europe (still water with air beside or under it, at or above the sea).
+// Tests 51–52: loose water where the lands now meet (Yucatán and Europe; Europe and Egypt) (still water with air beside or under it, at or above the sea).
 const G = await import(new URL('../../../polis-world/geo.js', import.meta.url));
 const { CS, SL } = G;
 let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 let bad = 0, chunks = 0, wet = 0;
 for (let k = 0; k < 400; k++) {
-  const x = 39000 + rnd() * 17000, z = rnd() * 40000, cx = Math.floor(x / CS), cz = Math.floor(z / CS);
+  const [x, z] = k % 2 ? [28000 + rnd() * 24000, rnd() * 42000] : [36000 + rnd() * 48000, 28000 + rnd() * 24000], cx = Math.floor(x / CS), cz = Math.floor(z / CS);
   const c = G.genChunk(G.MAPS.world, cx, cz), cells = c.cells, HC = cells.length / (CS * CS);
   const get = (x, y, z) => (x < 0 || z < 0 || x >= CS || z >= CS || y < 0 || y >= HC) ? -1 : cells[(y * CS + z) * CS + x];
   let b = 0, w = 0;

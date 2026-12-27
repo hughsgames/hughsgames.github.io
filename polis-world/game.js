@@ -25,7 +25,7 @@ import { createMegajungle, JUNGLE } from './megajungle.js';
 import { createNet, readCode, cleanName, MAX_GUESTS } from './net.js';
 import { ChunkWorld } from './world2.js';
 import { pickHome, citiesOf, mapPicture, CITY_NAME, declutter, fitMap } from './v2.js';
-import { MAPS, KM, SIZE as MAP_SIZE, planQ, HPB, PARTS, landAt, landView, sample, TREE as TREE_KINDS, growTree, CITY_RIVERS, setKeep, YUC_DX, allVillages } from './geo.js';
+import { MAPS, KM, SIZE as MAP_SIZE, planQ, HPB, PARTS, landAt, landView, sample, TREE as TREE_KINDS, growTree, CITY_RIVERS, setKeep, YUC_DX, MOVED, allVillages } from './geo.js';
 import { VR as VILLAGE_R, VILLAGE_FOLK, VILLAGE_TALK } from './villages.js';
 import { EMPIRES, VILLAGE_NAMES, NEIGHBOURS, STEPS, goalText, REBUILD_BLOCKS, REBUILD_PEOPLE, CHAPTERS, CITY_JOBS, CITY_PEOPLE, RANSOM, WANDERER_KINDS, WANDERER_NAMES, BARBARIANS, RUMOURS, HUNTER_TRADES, HUNTER_TIPS, FAMOUS } from './story.js';
 import { createFarLand2 } from './farland2.js';
@@ -33,7 +33,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '26 Dec 2026 · Polis World 2 (test 51)';
+const BUILD = '26 Dec 2026 · Polis World 2 (test 52)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
@@ -111,7 +111,7 @@ try {
     for (const v of s.villagers || []) { v.home = mv(v.home); if (v.spot) { v.spot[0] += ox; v.spot[1] += oz; } }
     for (const a of s.animals || []) { a.x += ox; a.z += oz; a.home = mv(a.home); }
     for (const g of s.grow || []) { g[0] += ox; g[2] += oz; }
-    Object.assign(s, { map: 'world', n: N1, edits, lands: {}, otherHomes: homes, oneWorld: true, layout: 3 });   // (PARTS already has every land where it is now)
+    Object.assign(s, { map: 'world', n: N1, edits, lands: {}, otherHomes: homes, oneWorld: true, layout: 4 });   // (PARTS already has every land where it is now)
     localStorage.setItem(SAVE_KEY, JSON.stringify(s));
   }
 } catch (_) { /* no storage, or no room: the old save stays as it was */ }
@@ -140,41 +140,49 @@ try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(s));
   }
 } catch (_) { /* no storage, or no room: the old save stays as it was */ }
-// Test 51: Yucatán moved 14.4 km east, right up against Europe, so the lands are one land mass. Everything saved west of
-// x 40 km (all of it Yucatán, or the sea round it) moves with it: blocks, chests, books, homes, villagers and what they
-// were building, animals, the story's places, roads, farms, buildings, the spawn point, things lying on the ground and the
-// lists of ground kept from older changes. A copy of the old save is kept first.
+// Test 52: the lands were repositioned into one land mass: the Maya lands, Europe and Asia in a row, Egypt straight below
+// Europe. Egypt moved from [57, 31.5] km to [39.4, 39.5]; Yucatán, which test 51 had moved 14.4 km east, is back where it
+// was. Everything saved in a land that moved moves with it (by where that land was then): blocks, chests, books, fert,
+// paths, the kept-ground lists, things on the ground, and a walk over homes, villagers and what they were building,
+// animals, the story, farms, buildings, the spawn point… A copy of the old save is kept first.
 try {
   const raw = localStorage.getItem(SAVE_KEY), s = raw && JSON.parse(raw);
-  if (s && s.v === 1 && s.map === 'world' && (s.layout || 1) < 3) {
-    try { localStorage.setItem(SAVE_KEY + '-before-yucatan-moved', raw); } catch (_) { /* no room for the spare copy */ }
-    s.layout = 3;
-    moveYucatan(s);
+  if (s && s.v === 1 && s.map === 'world' && (s.layout || 1) < 4) {
+    try { localStorage.setItem(SAVE_KEY + '-before-lands-moved', raw); } catch (_) { /* no room for the spare copy */ }
+    const km = KM, [ex, ez] = MOVED.egypt.map((v) => Math.round(v * km));
+    if (s.layout === 3) moveRegion(s, (x, z) => x >= YUC_DX * km && x < (40 + YUC_DX / 2) * km && z < 40 * km, -Math.round(YUC_DX * km), 0);   // (test 51's Yucatán, back)
+    moveRegion(s, (x, z) => x >= 57 * km && x < 97 * km && z >= 33.5 * km && z < 71.5 * km && !(x >= 80 * km && z < 40 * km), ex, ez);   // Egypt
+    s.layout = 4;
     localStorage.setItem(SAVE_KEY, JSON.stringify(s));
   }
 } catch (_) { /* no storage, or no room: the old save stays as it was */ }
-/// Moves everything of an old save that lay west of x 40 km by Yucatán's move (in place).
-function moveYucatan(s) {
-  const N = s.n || MAP_SIZE, D = Math.round(YUC_DX * KM), LIM = 40 * KM, inOld = (x) => typeof x === 'number' && x >= 600 && x < LIM;
-  const key = (k) => { const x = k % N; return inOld(x) ? k + D : k; };
+/// Moves everything of a save that lay in a region (blocks: inR(x, z)) by (DX, DZ) blocks, in place.
+function moveRegion(s, inR, DX, DZ) {
+  const N = s.n || MAP_SIZE;
+  const key = (k) => { const x = k % N, z = Math.floor(k / N) % N, y = Math.floor(k / (N * N)); return inR(x, z) ? (y * N + z + DZ) * N + x + DX : k; };
   const E = s.edits || [];
   for (let i = 0; i + 1 < E.length; i += 2) E[i] = key(E[i]);
   for (const f of ['chests', 'books']) if (s[f]) s[f] = Object.fromEntries(Object.entries(s[f]).map(([k, v]) => [String(key(+k)), v]));
   if (Array.isArray(s.fert)) s.fert = s.fert.map(key);
-  if (Array.isArray(s.paths)) s.paths = s.paths.map((p) => { const [x, z] = String(p).split(',').map(Number); return inOld(x) ? `${x + D},${z}` : p; });
-  for (const f of ['keep', 'keep3', 'keep4', 'keep5']) if (Array.isArray(s[f])) for (const c of s[f]) if (Array.isArray(c) && c[0] * 64 >= 0 && c[0] * 64 < LIM) c[0] += D / 64;
-  if (Array.isArray(s.ground)) for (const g of s.ground) if (inOld(g[2])) g[2] += D;
-  // Everything else that says where something is: [x, z], [x, y, z], [x, z, y, …] and { x, z } (tx/tz, cx/cz…).
+  if (Array.isArray(s.paths)) s.paths = s.paths.map((p) => { const [x, z] = String(p).split(',').map(Number); return inR(x, z) ? `${x + DX},${z + DZ}` : p; });
+  for (const f of ['keep', 'keep3', 'keep4', 'keep5']) if (Array.isArray(s[f])) for (const c of s[f]) if (Array.isArray(c) && inR(c[0] * 64, c[1] * 64)) { c[0] += DX / 64; c[1] += DZ / 64; }
+  if (Array.isArray(s.ground)) for (const g of s.ground) if (inR(g[2], g[4])) { g[2] += DX; g[4] += DZ; }
+  // Everything else that says where something is: [x, z, …], [x, y, z, …] (a y is under 1200, a z isn't, in any land
+  // that moved) and { x, z } (tx/tz, cx/cz…).
   const walk = (o, depth) => {
     if (!o || typeof o !== 'object' || depth > 9) return;
     if (Array.isArray(o)) {
-      if (o.length >= 2 && typeof o[0] === 'number' && typeof o[1] === 'number') { if (inOld(o[0])) o[0] += D; return; }
+      if (o.length >= 2 && typeof o[0] === 'number' && typeof o[1] === 'number') {
+        const zi = o.length >= 3 && typeof o[2] === 'number' && o[1] < 1200 && o[2] >= 1200 ? 2 : 1;
+        if (o[0] >= 600 && inR(o[0], o[zi])) { o[0] += DX; o[zi] += DZ; }
+        return;
+      }
       for (const v of o) walk(v, depth + 1);
       return;
     }
     for (const k of Object.keys(o)) {
-      const v = o[k];
-      if (typeof v === 'number' && k.endsWith('x') && typeof o[k.slice(0, -1) + 'z'] === 'number') { if (inOld(v)) o[k] = v + D; }
+      const v = o[k], kz = k.slice(0, -1) + 'z';
+      if (typeof v === 'number' && k.endsWith('x') && typeof o[kz] === 'number') { if (inR(v, o[kz])) { o[k] = v + DX; o[kz] += DZ; } }
       else if (v && typeof v === 'object') walk(v, depth + 1);
     }
   };
@@ -9501,7 +9509,7 @@ function save() {
     for (const [i, b] of world.allEdits()) edits.push(i, b);
     const bag = new Inventory(); bag.slots = inv.slots.map((s) => s && { ...s });
     for (const d of drops) bag.add(d.id, d.n);
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 3, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, fire: G.fire || undefined, fert: G.fert, chests: G.chests, books: G.books, conquered: G.conquered, farms: G.farms || undefined, buildings: G.buildings?.length ? G.buildings : undefined, store: G.store, treasury: G.treasury || undefined, mint: G.mint, econ: G.econ, libraryCount: G.libraryCount || undefined, ground: drops.some((d) => d.thrown) ? drops.filter((d) => d.thrown).map((d) => [d.id, d.n, +d.x.toFixed(2), +d.y.toFixed(2), +d.z.toFixed(2)]) : undefined, builtTypes: G.builtTypes || undefined, cleared: G.cleared || undefined, paths: G.paths || undefined, capital: G.capital || undefined, builtSites: G.builtSites || undefined, quarried: G.quarried || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, wv: WORLD_VERSION, n: world.n, map: world.mapId, layout: 4, home: G.camp.spawn, otherHomes: G.otherHomes || undefined, grow: GROW, story: G.story || undefined, fire: G.fire || undefined, fert: G.fert, chests: G.chests, books: G.books, conquered: G.conquered, farms: G.farms || undefined, buildings: G.buildings?.length ? G.buildings : undefined, store: G.store, treasury: G.treasury || undefined, mint: G.mint, econ: G.econ, libraryCount: G.libraryCount || undefined, ground: drops.some((d) => d.thrown) ? drops.filter((d) => d.thrown).map((d) => [d.id, d.n, +d.x.toFixed(2), +d.y.toFixed(2), +d.z.toFixed(2)]) : undefined, builtTypes: G.builtTypes || undefined, cleared: G.cleared || undefined, paths: G.paths || undefined, capital: G.capital || undefined, builtSites: G.builtSites || undefined, quarried: G.quarried || undefined, built: G.built || 0, edits, inv: bag.slots, p: [P.x, P.y, P.z, P.yaw, P.pitch], clock: G.clock, stars: G.stars, found: [...G.found], talked: [...G.talked], hunger: G.hunger, health: G.health, sel: selected, fp2: G.firstPerson, relics: [...G.relics], villagers: G.villagers, giftDay: G.giftDay, worn: G.worn, aim: G.aim || undefined, favour: G.favour, kingTask: G.kingTask, royal: G.royal || undefined, machines: machines ? machines.state() : undefined,
       animals: keptAnimals(), money: money.state(), terrain: 5, keep: G.keep?.length ? G.keep : undefined, keep3: G.keep3?.length ? G.keep3 : undefined, keep4: G.keep4?.length ? G.keep4 : undefined, keep5: G.keep5?.length ? G.keep5 : undefined, spawn: G.spawn || undefined, seen: G.seen?.size ? [...G.seen] : undefined, tried: G.tried?.size ? [...G.tried] : undefined }));
   } catch (_) { /* storage may be off (private window): the game still plays */ }
 }
