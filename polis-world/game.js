@@ -33,7 +33,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '26 Dec 2026 · Polis World 2 (test 53)';
+const BUILD = '26 Dec 2026 · Polis World 2 (test 54)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
@@ -599,17 +599,29 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 let drag = null, edgeAt = null;
 /// Keep turning while the pointer rests near the edge of the window (looking round without the mouse lock).
 function edgeTurn(dt) {
-  if (!input.freeLook || input.letGo || !edgeAt || !G.started || openPanel || dialogueOpen || document.pointerLockElement) return;
+  if (!input.freeLook || nativeLook || input.letGo || !edgeAt || !G.started || openPanel || dialogueOpen || document.pointerLockElement) return;
   const [ex, ey] = edgeAt, k = (v) => (v < 0.08 ? -(0.08 - v) / 0.08 : v > 0.92 ? (v - 0.92) / 0.08 : 0);
   P.yaw -= k(ex) * dt * 2.2;
   P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - k(ey) * dt * 1.4));
 }
 const turnBy = (mx, my) => { P.yaw -= mx * 0.0024; P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - my * 0.0024)); };
+// (test 54) In the app (iPad with a mouse or trackpad, or the iPad app on a Mac) the web view can't hold the mouse, so the
+// app reads the mouse itself (GCMouse) and hands its movement to the game here: it keeps turning you however far the
+// mouse goes, even with the pointer at the edge of the screen. The app hides the pointer while you play (updateCursor).
+let nativeLook = false;
+window.polisNative = {
+  look(dx, dy) {
+    nativeLook = true;
+    if (!G.started || input.mode !== 'desk' || input.letGo || openPanel || dialogueOpen || document.pointerLockElement === canvas) return;
+    turnBy(dx * 1.4, -dy * 1.4);
+  },
+};
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement === canvas) { turnBy(e.movementX, e.movementY); return; }
   // Without the mouse lock (Safari, the Claude app's browser, anything that refuses it) you look round just by moving
   // the mouse, no button needed; and with the pointer near the edge of the window you keep turning that way.
-  edgeAt = [e.clientX / innerWidth, e.clientY / innerHeight];
+  edgeAt = nativeLook ? null : [e.clientX / innerWidth, e.clientY / innerHeight];
+  if (input.freeLook && nativeLook) return;   // (in the app the mouse's own movement turns you: polisNative.look)
   if (input.freeLook && !input.letGo && G.started && !openPanel && !dialogueOpen) {
     if (drag && !drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 3) { drag.moved = true; input.mining = false; }
     turnBy((e.movementX || 0) * 1.6, (e.movementY || 0) * 1.6);
@@ -8933,9 +8945,13 @@ function refreshPaused() {
 }
 /// Hide the mouse pointer while you play (even when the browser won't let the game hold the mouse); it comes back
 /// for windows, talking, menus and the pause veil.
+let nativeHidden = null;
 function updateCursor() {
   const playing = G.started && input.mode === 'desk' && !openPanel && !dialogueOpen && (document.pointerLockElement === canvas || (input.freeLook && !input.letGo));
   if (playing !== document.body.classList.contains('playing')) document.body.classList.toggle('playing', playing);
+  // (in the app, it hides the pointer itself: a hidden pointer can't wander off anything)
+  const h = window.webkit?.messageHandlers?.polis;
+  if (h && playing !== nativeHidden) { nativeHidden = playing; try { h.postMessage({ hidePointer: playing }); } catch (_) { /* not the app */ } }
 }
 function togglePanel(name) { if (openPanel === name) closePanels(); else { closePanels(true); openPanel = name; renderPanel(); if (document.pointerLockElement) document.exitPointerLock(); refreshPaused(); } }   // (refreshPaused shows the pointer straight away, even without the lock)
 function closePanels(keepUnlocked) {

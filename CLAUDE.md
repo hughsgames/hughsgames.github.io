@@ -591,6 +591,13 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   click while looking round that way fills the screen (`goFullScreen`, once a session) and asks for the mouse again on
   `fullscreenchange`. Chromium still takes the lock on the first click (`tools/tests/game/lock.mjs`; `lock2.mjs` refuses
   the lock and checks the view keeps turning with the pointer outside the window).
+- Test 54 (26 Dec): **the mouse can't run off in the app.** A web view can't hold the mouse, so the app reads it itself:
+  `PolisWorld2Mouse` in the app's `PolisWorld2View.swift` listens to GameController's `GCMouse` (movement keeps coming
+  with the pointer against the screen's edge) and calls `window.polisNative.look(dx, dy)` in `game.js` (turns you,
+  y flipped; once it has been called, `nativeLook` turns off the move-to-look and edge turning so nothing turns twice),
+  and hides the pointer over the web view while you play (`UIPointerInteraction`, style `.hidden()`), told by
+  `updateCursor` through the `polis` message handler (`{ hidePointer }`). In a browser only the browser's own mouse lock
+  can stop the pointer; Chrome takes it on the first click.
 
 ## The other two versions
 
