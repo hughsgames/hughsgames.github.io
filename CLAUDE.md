@@ -598,6 +598,11 @@ offers *Continue my world*, an existing save still loads, and the hotbar icons a
   and hides the pointer over the web view while you play (`UIPointerInteraction`, style `.hidden()`), told by
   `updateCursor` through the `polis` message handler (`{ hidePointer }`). In a browser only the browser's own mouse lock
   can stop the pointer; Chrome takes it on the first click.
+- Test 55 (29 Dec): **animals rising into the sky.** Test 45 made `footGround` return `Infinity` when a foot is over a
+  tree (so leaves are a wall to walk into), but the same call also gave the floor an animal stands on, so a rhino with one
+  corner under a low branch was lifted 6 m a second, set down by `unstickFromTree` in the canopy, and lifted again. The
+  floor call now passes `floor = true`: a tree there counts as the ground under it (`floorUnder`). Check:
+  `node tools/tests/game/t55unit.mjs [game.js]` (the old code lifts it 60 m in 10 s; now 0).
 
 ## The other two versions
 

@@ -33,7 +33,7 @@ import { createCommerce, MONEY, CHANGERS, BANK_ID, coinImg, fmt as fmtMoney, isF
 
 // Shown on the launch page. If this doesn't match what you expect, your browser is using an old copy:
 // reload the page while holding Shift (or Cmd+Shift+R on a Mac).
-const BUILD = '26 Dec 2026 · Polis World 2 (test 54)';
+const BUILD = '29 Dec 2026 · Polis World 2 (test 55)';
 
 // ---------- every block drops itself (December 19) ----------
 // Break a block and you get that block back to place again: stone gives stone, grass gives grass, leaves give leaves,
@@ -1883,17 +1883,29 @@ function roomFor(x, z, y, r, h) {
 }
 /// The highest ground under any part of an animal's feet (no higher than `cap`). Only the middle used to count, so an
 /// animal walking up to a step had its front corners inside the step before its middle reached it, and stopped there.
-function footGround(x, z, r, cap, kind) {
+function footGround(x, z, r, cap, kind, floor = false) {
   let g = -Infinity; const k = r;   // (the same corners roomFor checks)
   const climber = kind && ARBOREAL.has(kind);
   for (const [ox, oz] of [[0, 0], [k, k], [-k, k], [k, -k], [-k, -k]]) {
-    const fx = Math.floor(x + ox), fz = Math.floor(z + oz), y = world.groundY(fx, fz, cap);
+    const fx = Math.floor(x + ox), fz = Math.floor(z + oz);
+    let y = world.groundY(fx, fz, cap);
     // (test 45) Leaves, trunks, bamboo and cacti are not something to step up onto: an animal walked into a tree's low
     // leaves, stood on them, was put back on the ground, and did it again. They're a wall to it instead.
-    if (!climber && y > g && notGround(world.get(fx, Math.floor(y - 0.5), fz))) return Infinity;
+    if (!climber && y > g && notGround(world.get(fx, Math.floor(y - 0.5), fz))) {
+      if (!floor) return Infinity;
+      // (test 55) But as the floor it stands on, a wall is no floor at all: "Infinity" here lifted a rhino with a foot
+      // under a low branch straight up into the sky, until it reached the leaves and was set down, and then again. As
+      // a floor, a tree counts as the real ground beneath it.
+      y = floorUnder(fx, fz, Math.floor(y - 0.5));
+    }
     g = Math.max(g, y);
   }
   return g;
+}
+/// The top of the first solid block that isn't part of a tree (or a cane or a cactus) at or below y.
+function floorUnder(x, z, y) {
+  for (; y > 1; y--) { const b = world.get(x, y, z); if (IS_SOLID[b] && !notGround(b)) return y + 1; }
+  return 0;
 }
 /// How wide an animal is, as a radius, and how many blocks tall.
 // (Polis World 2: sizes in metres, times U blocks to the metre)
@@ -2369,7 +2381,7 @@ function updateMobs(dt) {
       m.g.rotation.y = m.hd;
     }
     if (!moving) m.spd = Math.max(0, m.spd - dt * 8);
-    const g = footGround(m.x, m.z, mobR(sp0), Math.floor(m.y + climbOf(m, sp0) + 0.05));
+    const g = footGround(m.x, m.z, mobR(sp0), Math.floor(m.y + climbOf(m, sp0) + 0.05), m.kind, true);
     m.inSea = sp0.swims && world.hasWater(Math.floor(m.x), Math.floor(m.z)) && g < WL;
     const floor = m.inSea ? WL - 0.62 * U + Math.sin(performance.now() / 700 + m.x) * 0.04 * U : g;   // swimmers float with their backs out of the water
     m.y = m.y < floor ? Math.min(floor, m.y + dt * (m.hop ? 9 : 6) * U) : Math.max(floor, m.y - dt * 10 * U);
