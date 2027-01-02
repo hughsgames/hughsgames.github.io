@@ -1,10 +1,10 @@
 // All the writing in Vesper: shop signs, tall blade signs and big adverts, painted once into one picture.
 import { THREE, rng, shared, LIGHT } from './core.js';
 
-const WIDE = ['HOT NOODLES', 'TEA & TOAST', 'DRY SOCKS', 'MOTH REPAIR', 'OPEN ALL NIGHT', 'HOTEL ORBIT', 'UMBRELLAS', 'LANTERN SHOP', 'PUDDLE CAFE', 'GOOD SOUP', 'THE WET CAT', 'SPARE PARTS', 'BOOKS', 'CLOUD NINE', 'DUMPLINGS', 'NIGHT POST',
-  'LOST THINGS', 'FIZZ BAR', 'BOOTS', 'RADIO HUT', 'KITES', 'THE SNORE', 'PICKLES', 'ARCADE', 'CAKE', 'FISH? FISH!', 'TOY HOSPITAL', 'MAPS', 'WARM COATS', 'BUTTONS', 'GARDEN', 'PARCELS'];
-const TALL = ['NOODLES', 'HOTEL', 'ARCADE', 'TEA', 'SOUP', 'MOTHS', 'VESPER', 'DREAMS', 'SOCKS', 'RADIO', 'LAMPS', 'CAKE', 'KITES', 'BUNS', 'GLOW', 'OPEN'];
-const HUES = ['#ff4fa3', '#b6ff3c', '#ffb02e', '#a56bff', '#ff6a4d', '#5dffb0', '#ff8de0', '#ffe14d', '#7d8bff'];
+const WIDE = ['HOT NOODLES', 'TEA & TOAST', 'NEURAL INK', 'FLYING CARS', 'OPEN ALL NIGHT', 'HOTEL ORBIT', 'MEMORY SHOP', 'LANTERN SHOP', 'CAFE ZERO', 'GOOD SOUP', 'ROBOT CLINIC', 'SPARE PARTS', 'BOOKS', 'CLOUD NINE', 'DUMPLINGS', 'NIGHT POST',
+  'LOST THINGS', 'FIZZ BAR', 'BOOTS', 'RADIO HUT', 'CHROME', 'SLEEP PODS', 'BATTERIES', 'ARCADE', 'CAKE', 'DREAM BAR', 'DROID HOSPITAL', 'MAPS', 'WARM COATS', 'NIGHT MARKET', 'GARDEN', 'PARCELS'];
+const TALL = ['NOODLES', 'HOTEL', 'ARCADE', 'TEA', 'SOUP', 'CARS', 'VESPER', 'DREAMS', 'CHROME', 'RADIO', 'LAMPS', 'CAKE', 'DROIDS', 'BUNS', 'GLOW', 'OPEN'];
+const HUES = ['#ff2f4f', '#ffb02e', '#ff6a2e', '#eaf4ff', '#ff3fa0', '#ffd24a', '#b6ff3c', '#ff2f4f', '#9fd8ff'];
 const S = 2048;
 
 // Vesper's own alphabet: little made-up glyphs of arcs, dots and bars.
@@ -51,7 +51,7 @@ function paint() {
   ad(0, ['#3a0a3c', '#c02a78'], () => { // socks
     x.strokeStyle = '#ffe14d'; x.lineWidth = 46; x.lineCap = x.lineJoin = 'round';
     for (const [dx, c1] of [[-70, '#ffe14d'], [70, '#b6ff3c']]) { x.strokeStyle = c1; x.beginPath(); x.moveTo(236 + dx, 110); x.lineTo(236 + dx, 240); x.lineTo(290 + dx, 290); x.stroke(); x.strokeStyle = '#3a0a3c'; x.lineWidth = 8; x.beginPath(); x.moveTo(214 + dx, 140); x.lineTo(258 + dx, 140); x.moveTo(214 + dx, 165); x.lineTo(258 + dx, 165); x.stroke(); x.lineWidth = 46; }
-    txt('DRY SOCKS', 390, 76, '#fff'); txt('(finally)', 455, 42, '#ffe14d');
+    txt('SELF-DRYING SOCKS', 390, 50, '#fff'); txt('the future is warm', 455, 42, '#ffe14d');
   });
   ad(1, ['#240a4a', '#ff7a3c', '#ffd36b'], () => { // the sun museum
     x.fillStyle = '#fff3c4'; x.beginPath(); x.arc(256, 210, 86, 0, 7); x.fill(); x.strokeStyle = '#fff3c4'; x.lineWidth = 12; for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283; x.beginPath(); x.moveTo(256 + Math.cos(a) * 108, 210 + Math.sin(a) * 108); x.lineTo(256 + Math.cos(a) * 142, 210 + Math.sin(a) * 142); x.stroke(); }
@@ -65,7 +65,7 @@ function paint() {
   ad(3, ['#120a3a', '#5a2fd0'], () => { // moths
     x.fillStyle = '#ffb0f0'; for (const s2 of [-1, 1]) { x.beginPath(); x.moveTo(256, 230); x.bezierCurveTo(256 + s2 * 60, 60, 256 + s2 * 220, 80, 256 + s2 * 180, 210); x.bezierCurveTo(256 + s2 * 160, 330, 256 + s2 * 60, 320, 256, 230); x.fill(); }
     x.fillStyle = '#120a3a'; x.beginPath(); x.ellipse(256, 215, 18, 86, 0, 0, 7); x.fill();
-    txt('FLY HOME', 400, 74, '#fff'); txt('mothlight motors', 458, 40, '#ffb0f0');
+    txt('FLY HOME', 400, 74, '#fff'); txt('tanager motors', 458, 40, '#ffb0f0');
   });
   return c;
 }

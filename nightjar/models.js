@@ -10,24 +10,29 @@ export function figureGeo(hero) {
   m.lathe([[.30, .58], [.27, .80], [.25, .95]], { color: '#cccccc', role: 1 }, 14);
   for (const s of [-1, 1]) {
     const leg = s < 0 ? 1 : 2, arm = s < 0 ? 3 : 4;
-    m.cyl(.085, .075, .74, { at: [s * .11, .46, 0], color: W, role: 3, part: leg }, 8); m.box(.15, .13, .30, { at: [s * .11, .065, .05], color: hero ? '#e0561f' : '#15131a', part: leg }); if (hero) m.cyl(.10, .095, .18, { at: [s * .11, .2, 0], color: '#e0561f', part: leg }, 8);
+    m.cyl(.085, .075, .74, { at: [s * .11, .46, 0], color: W, role: 3, part: leg }, 8); m.box(.15, .13, .30, { at: [s * .11, .065, .05], color: hero ? '#14181b' : '#0c0d10', part: leg }); if (hero) m.cyl(.10, .095, .24, { at: [s * .11, .22, 0], color: '#20262b', part: leg }, 8);
     m.cyl(.068, .058, .56, { at: [s * .29, 1.15, 0], rot: [0, 0, s * .10], color: W, role: 1, part: arm }, 8); m.ball(.062, { at: [s * .32, .85, 0], color: W, role: 2, part: arm }, 7, 5);
   }
   m.cyl(.06, .07, .12, { at: [0, 1.54, 0], color: W, role: 2, part: 5 }, 8); m.ball(.155, { at: [0, 1.70, 0], scale: [.94, 1.08, 1], color: W, role: 2, part: 5 }, 14, 10);
   for (const s of [-1, 1]) m.ball(.021, { at: [s * .055, 1.71, .145], color: '#0c0a12', part: 5 }, 6, 5);
   m.add(new THREE.SphereGeometry(.172, 14, 8, 0, TAU, 0, 1.75), { at: [0, 1.725, -.02], rot: [-.42, 0, 0], color: W, role: 4, part: 5 });
-  if (hero) { // a patched blue poncho, a long striped scarf, brass goggles pushed up, and a satchel
-    m.lathe([[.43, .80], [.38, 1.05], [.29, 1.32], [.14, 1.50]], { color: W, role: 1 }, 18); m.lathe([[.445, .80], [.435, .86]], { color: '#ffe14d', glow: .5 }, 18);
-    for (const [a, y, c] of [[.5, 1.0, '#ff8de0'], [2.4, 1.1, '#b6ff3c'], [4.2, .98, '#ffb02e']]) m.box(.13, .13, .02, { at: [Math.sin(a) * .40, y, Math.cos(a) * .40], rot: [-.25, a, 0], color: c });
-    for (let k = 0; k < 2; k++) m.ring(.125, .05, { at: [0, 1.50 + k * .05, 0], rot: [Math.PI / 2, 0, 0], color: k ? '#fff3d8' : '#ff5a4d' }, 12);
-    for (let k = 0; k < 7; k++) m.box(.12, .10, .035, { at: [.07, 1.46 - k * .10, -.20 - k * .035], color: k % 2 ? '#fff3d8' : '#ff5a4d', part: 7 });
-    for (const s of [-1, 1]) { m.ring(.05, .016, { at: [s * .062, 1.825, .125], rot: [-.5, 0, 0], color: '#d09a3a' }, 12); m.cyl(.045, .045, .012, { at: [s * .062, 1.825, .128], rot: [Math.PI / 2 - .5, 0, 0], color: '#b6ff3c', glow: 1.2, part: 0 }, 10); }
-    m.box(.30, .24, .13, { at: [-.34, .86, -.10], rot: [0, .5, .05], color: '#7a4a24' }); m.box(.08, .05, .02, { at: [-.40, .86, -.18], color: '#ffe14d', glow: .6 });
-  }
+  if (hero) { // a night-runner's jacket: matt black, high collar, one live seam, a visor and a jet pack
+    m.lathe([[.335, .74], [.31, .98], [.27, 1.25], [.25, 1.42], [.16, 1.52]], { color: W, role: 1 }, 16); m.lathe([[.20, 1.40], [.185, 1.60], [.17, 1.64]], { at: [0, 0, -.02], color: '#1a1f24' }, 14);
+    for (const s of [-1, 1]) { m.box(.13, .09, .24, { at: [s * .255, 1.43, 0], rot: [0, 0, -s * .3], color: '#2a3138' }); m.cyl(.07, .055, .30, { at: [s * .10, 1.17, -.31], color: '#2a3138' }, 10); m.cyl(.045, .045, .03, { at: [s * .10, 1.01, -.31], color: '#8dffea', glow: 3 }, 10); }
+    for (let k = 0; k < 8; k++) m.box(.022, .09, .02, { at: [.07 + Math.sin(k * .5) * .03, .80 + k * .085, .335 - k * .0135], rot: [-.14, 0, 0], color: '#ffb02e', glow: 3.4 });
+    m.box(.022, .46, .02, { at: [0, 1.17, -.395], color: '#ffb02e', glow: 2.6 });
+    m.add(new THREE.CylinderGeometry(.168, .168, .062, 18, 1, true, -1.25, 2.5), { at: [0, 1.715, .008], color: '#ffb02e', glow: 3, part: 5 }); m.box(.03, .10, .12, { at: [.168, 1.73, 0], color: '#2a3138', part: 5 });
+    m.box(.16, .22, .09, { at: [-.30, .80, .02], color: '#2a3138' }); m.box(.05, .05, .15, { at: [.335, .98, .04], rot: [.2, 0, 0], color: '#8dffea', glow: 1.6, part: 4 });
+    for (let k = -3; k < 3; k++) { // the glider: six panes of solid light
+      const a = (k + .5) * .36, at = z => [Math.sin(a) * 1.75, 1.95 + Math.cos(a) * .75, z], rot = [0, 0, -a * .8];
+      m.box(.60, .015, .62, { at: at(.05), rot, color: '#ffffff', role: 5, part: 6, glow: .5 }).box(.60, .03, .03, { at: at(.36), rot, color: '#ffffff', role: 5, part: 6, glow: 4 }).box(.60, .03, .03, { at: at(-.26), rot, color: '#ffffff', role: 5, part: 6, glow: 2.5 });
+    }
+  } else {
   // the umbrella, with a glowing rim
   m.cyl(.012, .012, 1.15, { at: [.32, 1.62, .12], color: '#2a2630', part: 6 }, 5);
   m.lathe([[0, .33], [.25, .29], [.50, .18], [.68, 0]], { at: [.32, 2.02, .12], color: W, role: 5, part: 6, glow: .12 }, 10); m.lathe([[.68, 0], [.50, .17], [.25, .28], [0, .32]], { at: [.32, 2.015, .12], color: W, role: 5, part: 6, glow: .35 }, 10);
   m.ring(.68, .011, { at: [.32, 2.02, .12], rot: [Math.PI / 2, 0, 0], color: W, role: 5, part: 6, glow: 2.6 }, 10);
+  }
   return m.build(THREE.InstancedBufferGeometry);
 }
 const PV = /* glsl */`
@@ -54,16 +59,14 @@ export class Crowd {
   flush() { this.attr.iPos.needsUpdate = this.attr.iAnim.needsUpdate = true; }
 }
 export const SKINS = ['#f2c8a4', '#d9a074', '#a86c44', '#7a4a2e', '#553020', '#e8b48c'];
-export const randomLook = r => ({ coat: r.pick(['#5a2f4a', '#3a3f6a', '#6a4424', '#2f5a4a', '#7a2f2f', '#4a4a56', '#8a6a2a', '#5a3f7a', '#2a2a34']), skin: r.pick(SKINS), leg: r.pick(['#1f1d28', '#2e2630', '#26303a', '#3a2c24']), hair: r.pick(['#15100e', '#3a2014', '#6a3a1a', '#8a8a92', '#a04a2a', '#2a1a3a']), umb: r.pick(['#ff4fa3', '#b6ff3c', '#ffb02e', '#a56bff', '#ff6a4d', '#5dffb0', '#ff8de0', '#ffe14d']) });
+export const randomLook = r => ({ coat: r.pick(['#1c2024', '#2a2420', '#242a30', '#3a1c20', '#202a2a', '#30302c', '#4a3a22', '#18181c', '#3c3e42']), skin: r.pick(SKINS), leg: r.pick(['#1f1d28', '#2e2630', '#26303a', '#3a2c24']), hair: r.pick(['#15100e', '#3a2014', '#6a3a1a', '#8a8a92', '#a04a2a', '#2a1a3a']), umb: r.pick(['#ff2f4f', '#ffb02e', '#eaf4ff', '#9fd8ff', '#ff6a2e']) });
 
 // ---------- lamplings: little mushroom-shaped lamp robots ----------
 export function lamplingGeo() {
-  return new Model()
-    .lathe([[0, .13], [.15, .14], [.19, .22], [.19, .46], [.13, .52], [0, .52]], { color: '#c9852e' }, 16).ring(.19, .018, { at: [0, .24, 0], rot: [Math.PI / 2, 0, 0], color: '#5a3416' }, 16)
-    .lathe([[.37, .50], [.35, .60], [.24, .74], [.08, .82], [0, .83]], { color: '#ffb84a', glow: 1.35 }, 18).lathe([[0, .53], [.35, .50]], { color: '#fff0c0', glow: 2.1 }, 18).ring(.365, .018, { at: [0, .505, 0], rot: [Math.PI / 2, 0, 0], color: '#7a4a1e' }, 20).cyl(.02, .03, .10, { at: [0, .87, 0], color: '#7a4a1e' }, 6).ball(.035, { at: [0, .93, 0], color: '#b6ff3c', glow: 2.5 }, 8, 6)
-    .box(.25, .18, .02, { at: [0, .36, .182], color: '#1a0f14' }).ball(.032, { at: [-.058, .375, .192], scale: [1, 1.35, .4], color: '#fff3c4', glow: 2.6 }, 8, 6).ball(.032, { at: [.058, .375, .192], scale: [1, 1.35, .4], color: '#fff3c4', glow: 2.6 }, 8, 6).box(.05, .012, .01, { at: [0, .315, .195], color: '#fff3c4', glow: 2 })
-    .cyl(.03, .035, .14, { at: [-.08, .08, 0], color: '#5a3416' }, 6).cyl(.03, .035, .14, { at: [.08, .08, 0], color: '#5a3416' }, 6).ball(.055, { at: [-.08, .03, .02], scale: [1, .6, 1.4], color: '#8a5a2a' }, 8, 5).ball(.055, { at: [.08, .03, .02], scale: [1, .6, 1.4], color: '#8a5a2a' }, 8, 5)
-    .ball(.035, { at: [-.225, .32, .02], color: '#8a5a2a' }, 6, 5).ball(.035, { at: [.225, .32, .02], color: '#8a5a2a' }, 6, 5).build();
+  return new Model().lathe([[0, .20], [.10, .20], [.20, .30], [.215, .46], [.17, .58], [0, .60]], { color: '#1d2328' }, 18).ring(.212, .012, { at: [0, .40, 0], rot: [Math.PI / 2, 0, 0], color: '#ffb02e', glow: 2.4 }, 22)
+    .lathe([[.30, .60], [.28, .66], [.14, .76], [0, .78]], { color: '#39424a' }, 18).lathe([[0, .595], [.30, .60]], { color: '#ffc46a', glow: 2.6 }, 18).ring(.30, .014, { at: [0, .60, 0], rot: [Math.PI / 2, 0, 0], color: '#ffe0a0', glow: 3 }, 22)
+    .box(.24, .11, .03, { at: [0, .47, .195], color: '#050607' }).ball(.03, { at: [-.058, .475, .212], scale: [1, 1.2, .4], color: '#ffe9c4', glow: 4 }, 8, 6).ball(.03, { at: [.058, .475, .212], scale: [1, 1.2, .4], color: '#ffe9c4', glow: 4 }, 8, 6)
+    .cyl(.05, .11, .09, { at: [0, .16, 0], color: '#2a3138' }, 12).cyl(.05, .05, .02, { at: [0, .11, 0], color: '#8dffea', glow: 3 }, 12).box(.03, .14, .10, { at: [-.235, .42, 0], color: '#39424a' }).box(.03, .14, .10, { at: [.235, .42, 0], color: '#39424a' }).cyl(.008, .008, .18, { at: [.14, .80, -.05], color: '#39424a' }, 5).ball(.018, { at: [.14, .90, -.05], color: '#ff2f4f', glow: 5 }, 6, 5).build();
 }
 export function makePip() {
   const g = new THREE.Group(), b = new THREE.Mesh(lamplingGeo(), lit.clone()); b.material.uniforms = shared({ uTint: { value: new THREE.Color(1, 1, 1) }, uGlow: { value: 1 }, uOp: { value: 1 } }); g.add(b); g.body = b;
@@ -96,19 +99,8 @@ export function flapMoth(g, t, power, speed) {
   for (const w of g.wings) { const f = Math.sin(t * (7 + power * 22) - (w.back ? .7 : 0)) * (.10 + power * .34) + .12 + (1 - power) * .25; w.rotation.set(0, w.side * (speed * .55 + (w.back ? .25 : -.1)), w.side * f); w.mat.uniforms.g.value = .8 + power * .8; }
 }
 
-// ---------- the city's traffic: beetles, ladybird taxis and slow slug barges ----------
-export function trafficGeos() {
-  const beetle = new Model(), taxi = new Model(), barge = new Model(), T = -1;
-  for (const [m, l] of [[beetle, 1], [taxi, 1.1]]) {
-    m.add(new THREE.SphereGeometry(1, 16, 9, 0, TAU, 0, 1.6), { at: [0, .55, -.1], scale: [1.05, .95, 2 * l], color: '#ffffff', glow: T }); m.box(.05, .03, 3 * l, { at: [0, 1.49, -.3], color: '#15131a' }); m.ball(.6, { at: [0, .62, 1.55 * l], scale: [1.1, .7, .8], color: '#1c1a24' }, 12, 8);
-    for (const s of [-1, 1]) { m.ball(.17, { at: [s * .42, .6, 1.95 * l], color: '#fff3cf', glow: 4 }, 8, 6); m.box(.5, .09, .08, { at: [s * .5, .72, -2.0 * l], color: '#ff3048', glow: 4 }); m.box(.12, .08, 2.6, { at: [s * 1.02, .42, 0], color: '#a56bff', glow: 1.3 }); }
-  }
-  for (const [x, z] of [[-.5, .3], [.5, .3], [-.45, -.9], [.45, -.9]]) taxi.ball(.24, { at: [x, 1.2, z], scale: [1, .5, 1], color: '#15131a' }, 8, 6); taxi.box(.9, .26, .3, { at: [0, 1.68, .2], color: '#ffe14d', glow: 2.4 });
-  barge.add(new THREE.SphereGeometry(1, 18, 10), { at: [0, 1.6, 0], scale: [2.3, 1.7, 7], color: '#ffffff', glow: T }); barge.box(4.2, .5, 11, { at: [0, .5, 0], color: '#26222c' }); for (let k = -3; k <= 3; k++) for (const s of [-1, 1]) barge.box(.1, .7, .9, { at: [s * 2.18, 1.9, k * 1.35], color: '#ffc46a', glow: 1.5 }); for (const s of [-1, 1]) { barge.cyl(.08, .1, 1.6, { at: [s * .7, 3, 5], rot: [.7, 0, s * .3], color: '#3a3440' }, 6); barge.ball(.28, { at: [s * .95, 3.6, 5.55], color: '#b6ff3c', glow: 3.4 }, 9, 7); barge.box(1, .2, .1, { at: [s * 1, 1.2, -6.8], color: '#ff3048', glow: 4 }); }
-  return [beetle.build(), taxi.build(), barge.build()];
-}
 export function trainGeo() {
-  const m = new Model(); for (let k = 0; k < 6; k++) { m.add(new THREE.CapsuleGeometry(1.5, 9, 4, 12), { at: [0, 1.7, k * 12.8 - 32], rot: [Math.PI / 2, 0, 0], scale: [1, 1, 1], color: '#4a3a5a' }); for (const s of [-1, 1]) { m.box(.1, .85, 9, { at: [s * 1.47, 2.0, k * 12.8 - 32], color: '#ffd08a', glow: 1.7 }); m.box(.1, .1, 11, { at: [s * 1.46, 1.1, k * 12.8 - 32], color: '#ff4fa3', glow: 2 }); } } m.ball(.35, { at: [0, 1.7, 38.3], color: '#fff3cf', glow: 5 }); return m.build();
+  const m = new Model(); for (let k = 0; k < 6; k++) { m.add(new THREE.CapsuleGeometry(1.5, 9, 4, 12), { at: [0, 1.7, k * 12.8 - 32], rot: [Math.PI / 2, 0, 0], scale: [1, 1, 1], color: '#1a1f24' }); for (const s of [-1, 1]) { m.box(.1, .85, 9, { at: [s * 1.47, 2.0, k * 12.8 - 32], color: '#ffd08a', glow: 1.7 }); m.box(.1, .1, 11, { at: [s * 1.46, 1.1, k * 12.8 - 32], color: '#ff2f4f', glow: 2 }); } } m.ball(.35, { at: [0, 1.7, 38.3], color: '#fff3cf', glow: 5 }); return m.build();
 }
 // ---------- magpies: thieving clockwork birds ----------
 export function makeMagpie() {
@@ -123,7 +115,7 @@ export function makeWhale() { // swims between the towers all night
   const m = new Model(), pts = [[0, -34], [1.2, -30], [3.4, -18], [7, -4], [9, 8], [8.6, 18], [6, 26], [2.5, 30.5], [0, 31.5]].map(p => new THREE.Vector2(p[0], p[1]));
   m.add(new THREE.LatheGeometry(pts, 30).rotateX(Math.PI / 2), { scale: [1, .82, 1] });
   for (const s of [-1, 1]) { const f = new THREE.Shape(); f.moveTo(0, 0); f.quadraticCurveTo(s * 9, -2, s * 15, -12); f.quadraticCurveTo(s * 6, -10, 0, -6); m.add(new THREE.ShapeGeometry(f, 10).rotateX(-Math.PI / 2).scale(1, 1, -1), { at: [s * 7.5, -3, 12], rot: [0, 0, -s * .3] }); const t = new THREE.Shape(); t.moveTo(0, 0); t.quadraticCurveTo(s * 7, -1, s * 12, -8); t.quadraticCurveTo(s * 5, -6, 0, -4); m.add(new THREE.ShapeGeometry(t, 8).rotateX(-Math.PI / 2).scale(1, 1, -1), { at: [0, 0, -32] }); }
-  return new THREE.Mesh(m.build(), holo('#8a5cff', '#ff8de0', 1, 'float w=smoothstep(20.,-34.,p.z);p.y+=sin(uTime*.9+p.z*.07)*w*5.;p.y+=abs(p.x)>8.?sin(uTime*.9)*(abs(p.x)-8.)*.3*step(0.,p.z):0.;'));
+  return new THREE.Mesh(m.build(), holo('#1fd8c0', '#9fd8ff', 1.1, 'float w=smoothstep(20.,-34.,p.z);p.y+=sin(uTime*.9+p.z*.07)*w*5.;p.y+=abs(p.x)>8.?sin(uTime*.9)*(abs(p.x)-8.)*.3*step(0.,p.z):0.;'));
 }
 export function makeJelly(c1, c2) {
   const m = new Model().lathe([[0, 4], [2.6, 3.4], [4.4, 1.6], [4.9, 0], [4.2, .3], [0, 1.6]], {}, 26); for (let k = 0; k < 9; k++) { const a = k / 9 * TAU; for (let q = 0; q < 9; q++) m.box(.16, 1.25, .16, { at: [Math.cos(a) * 3.3, -.6 - q * 1.2, Math.sin(a) * 3.3] }); }

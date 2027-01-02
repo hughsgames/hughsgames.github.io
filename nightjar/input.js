@@ -1,6 +1,6 @@
 // Keyboard and mouse, touch, and gamepads, all turned into the same few actions.
 import { clamp } from './core.js';
-const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'jump', ShiftLeft: 'boost', ShiftRight: 'boost', KeyC: 'down', KeyE: 'use', Enter: 'use', KeyQ: 'sense', KeyF: 'call', KeyX: 'zap', KeyM: 'map', KeyJ: 'notes', KeyP: 'photo', Escape: 'menu', KeyH: 'help' };
+const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'jump', ShiftLeft: 'boost', ShiftRight: 'boost', KeyC: 'down', KeyE: 'use', Enter: 'use', KeyQ: 'sense', KeyF: 'call', KeyX: 'zap', KeyV: 'view', KeyM: 'map', KeyJ: 'notes', KeyP: 'photo', Escape: 'menu', KeyH: 'help' };
 export class Input {
   constructor(canvas) {
     this.c = canvas; this.held = {}; this.hit = {}; this.look = [0, 0]; this.stick = [0, 0]; this.touch = false; this.sens = 1; this.locked = false; this.everLocked = false; this.play = false; this.drag = null;
@@ -28,7 +28,7 @@ export class Input {
     const g = [...(navigator.getGamepads?.() || [])].find(p => p && p.connected && p.mapping === 'standard');
     if (g) {
       const d = v => Math.abs(v) < .16 ? 0 : v; x += d(g.axes[0]); y -= d(g.axes[1]); this.look[0] += d(g.axes[2]) * dt * 2.8 * this.sens; this.look[1] += d(g.axes[3]) * dt * 2 * this.sens; const b = i => g.buttons[i]?.pressed;
-      o.jump ||= b(0); o.down ||= b(1); o.boost ||= b(7) || b(10); this.pad ||= {}; for (const [i, a] of [[0, 'jump'], [2, 'use'], [3, 'call'], [4, 'sense'], [5, 'zap'], [8, 'map'], [9, 'menu'], [12, 'photo'], [13, 'notes']]) { const p = b(i); if (p && !this.pad[i]) this.hit[a] = true; this.pad[i] = p; }
+      o.jump ||= b(0); o.down ||= b(1); o.boost ||= b(7) || b(10); this.pad ||= {}; for (const [i, a] of [[0, 'jump'], [2, 'use'], [3, 'call'], [4, 'sense'], [5, 'zap'], [8, 'map'], [9, 'menu'], [11, 'view'], [12, 'photo'], [13, 'notes']]) { const p = b(i); if (p && !this.pad[i]) this.hit[a] = true; this.pad[i] = p; }
     }
     const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } o.x = x; o.y = y; o.look = this.look; this.look = [0, 0]; o.hit = this.hit; this.hit = {}; return o;
   }

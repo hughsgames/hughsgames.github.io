@@ -214,24 +214,31 @@ When William asks for something "in both", he means this one and the iPhone app.
 
 ## Nightjar (January 2027)
 
-An open-world detective game in `nightjar/`: an original neon-noir city, Vesper, with its own story and characters. Shares
-no code or saves with Polis World. Three.js 0.170.0 from the CDN; fonts are in `nightjar/fonts` (Open Font License).
+An open-world flying-car mystery in `nightjar/`: an original neon-noir city, Vesper, with its own story, cars and
+characters. It is meant to feel nothing like Polis World, and shares no code or saves with it. Three.js 0.170.0 from the
+CDN; fonts are in `nightjar/fonts` (Open Font License).
 
 | File | What it is |
 | --- | --- |
 | `index.html` | the page, the CSS, the title screen, the HUD markup |
-| `game.js` | the player, the Moth, the story runner, side jobs, saving, the camera |
+| `game.js` | the player, the car, the grapple, the story runner, side jobs, chases, saving, the camera |
 | `story.js` | every line of dialogue, the steps of the story in order, clues, lost things, shop prices |
 | `city.js` | grows the whole city from one seed: districts, towers, set pieces, what you can bump into, the wet street shader |
+| `cars.js` | the four cars you drive, the sky traffic, the Wardens' craft, headlight shafts, the cockpit |
+| `tech.js` | call signs, people scans, hologram replays, hacked billboards, the drone show, Wardens, sentries, news ribbons |
 | `core.js` | shared uniforms, the lighting code used by every material, the model builder |
 | `render.js` | quality settings, the mirror pass for wet streets, glow, rain, the finished picture |
-| `models.js` `life.js` `signs.js` `audio.js` `input.js` `ui.js` | models; crowds and traffic; sign pictures; sound and music made in code; controls; windows |
+| `models.js` `life.js` `signs.js` `audio.js` `input.js` `ui.js` | people and robots; crowds and traffic; sign pictures; sound and music made in code; controls; windows |
 
 - Save key `nightjar-save-1`, settings `nightjar-settings`. The save holds the story position as an index into `STEPS`
-  in `story.js`. **Adding or removing a step moves everyone's place**: bump the save's `v` and convert, and fix the
-  numbers in `game.js` that compare `S.step` (wings at 6, tower open at 17, and so on).
-- Changing the order of random calls in `city.js` moves buildings. Clues, rings, race courses and lost things sit at
-  fixed spots, so replay them afterwards.
+  in `story.js`. **Adding or removing a step moves everyone's place**: bump the save's `v`, convert it in `upgrade()`, and
+  fix the numbers in `game.js` that compare `S.step` (car at 6, Halcyon's shield until 15, tower open at 21, and so on).
+- *Just drive* and friends' dares run on a throwaway save (`sandbox()`, `this.toy`); `save()` does nothing there.
+- A dare is a link, `?beat=race.time.CALL-7`, with no server behind it. Call signs come only from the word list in
+  `tech.js`, and the link is ignored unless it fits exactly, so nobody can type a real name or a rude word into it.
+- Changing the order of random calls in `city.js` moves buildings. Clues, rings, race courses, billboards and lost
+  things sit at fixed spots, so replay them afterwards.
 - No dynamic lights here either: `bakeLight` paints every sign and lamp into one top-down picture that all shaders read.
-- Nothing hurts the player or anyone else; magpies are switched off and fly home. Keep it that way, and keep lines short.
+  If the city turns one flat colour, the fog is picking up too much of it (`fogTint` in `core.js`).
+- Dark, but nobody is hurt: drones switch off, Wardens only fine you. Keep spoken lines short.
 - `?debug` puts the game on `window.nj`. Set `nj.frozen = true`, step it with `nj.frame(1/30)`, draw with `nj.R.render()`.

@@ -39,29 +39,29 @@ float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+17.1;a*=.5;}return s;}
-vec3 lmap(vec2 p,float lod){vec3 c=textureLod(uLightMap,p/${LMAP}.+.5,lod).rgb;c=c*c*2.9;float l=dot(c,vec3(.33));return max(mix(vec3(l),c,1.35),0.);}
-vec3 skyHorizon(){return mix(vec3(.052,.026,.088),vec3(1.05,.56,.38),uDawn);}
+vec3 lmap(vec2 p,float lod){vec3 c=textureLod(uLightMap,p/${LMAP}.+.5,lod).rgb;c=c*c*2.1;float l=dot(c,vec3(.33));return max(mix(vec3(l),c,1.35),0.);}
+vec3 skyHorizon(){return mix(vec3(.019,.028,.031),vec3(1.05,.56,.38),uDawn);}
 vec3 fogTint(vec3 p){
   float h=exp(-max(p.y,0.)/150.);
-  vec3 night=mix(vec3(.022,.018,.05),vec3(.06,.026,.088),h)+lmap(p.xz,5.5)*.34*h;
+  vec3 night=mix(vec3(.006,.010,.014),vec3(.017,.026,.029),h)+lmap(p.xz,5.5)*.075*h;
   vec3 day=mix(vec3(.40,.38,.56),vec3(.92,.50,.34),h);
   return mix(night,day,uDawn)+uFlash*vec3(.16,.17,.26);
 }
 vec3 fogged(vec3 c,vec3 p){
   float d=length(p-cameraPosition);
   float y=max((p.y+abs(cameraPosition.y))*.5,0.);
-  float k=mix(.00185,.00062,uDawn)*(.32+.68*exp(-y/130.));
+  float k=mix(.0022,.00062,uDawn)*(.32+.68*exp(-y/130.));
   return mix(c,fogTint(mix(p,cameraPosition,.25)),1.-exp(-d*k));
 }
 vec3 lightAt(vec3 p,vec3 n){
   float h=max(p.y,0.);
-  vec3 near=lmap(p.xz+n.xz*4.,1.5)*exp(-h/11.)*.8*(.55+.45*clamp(1.-n.y,0.,1.)+.35*max(n.y,0.));
-  vec3 wide=lmap(p.xz+n.xz*16.,4.5)*exp(-h/42.)*.34;
-  vec3 amb=mix(vec3(.022,.018,.050),vec3(.036,.032,.075),n.y*.5+.5);
+  vec3 near=lmap(p.xz+n.xz*4.,1.5)*exp(-h/8.)*.85*(.55+.45*clamp(1.-n.y,0.,1.)+.35*max(n.y,0.));
+  vec3 wide=lmap(p.xz+n.xz*16.,4.5)*exp(-h/30.)*.13;
+  vec3 amb=mix(vec3(.009,.012,.018),vec3(.019,.026,.034),n.y*.5+.5);
   vec3 c=near+wide+amb;
   vec3 L=p-uLampPos;float d=length(L);vec3 l=L/max(d,.01);
   float cone=smoothstep(.72,.95,dot(l,uLampDir));
-  c+=uLampCol*(cone*max(dot(n,-l),0.)*1./(1.+d*d*.0022)+.3/(1.+d*d*.12));
+  c+=uLampCol*(cone*max(dot(n,-l),0.)*1./(1.+d*d*.0022)+.16/(1.+d*d*.12));
   c+=uFlash*vec3(.8,.85,1.2)*(.3+.5*max(n.y,0.));
   vec3 day=mix(vec3(.17,.18,.32),vec3(.36,.36,.56),n.y*.5+.5)*.8+vec3(2.9,1.55,.72)*max(dot(n,uSun),0.);
   return mix(c,day+near*.25,uDawn);
@@ -74,8 +74,8 @@ vec3 skyCol(vec3 d){
   vec2 q=d.xz/(up+.16);
   float c=fbm(q*1.1+uTime*.008);float c2=fbm(q*2.7-uTime*.013+c);
   float cl=smoothstep(.32,.8,c*.65+c2*.4);
-  vec3 night=mix(skyHorizon(),vec3(.014,.012,.034),pow(up,.45));
-  night+=cl*mix(vec3(.085,.032,.095),vec3(.03,.045,.05),c2)*(1.-up*.65);
+  vec3 night=mix(skyHorizon(),vec3(.003,.005,.008),pow(up,.45));
+  night+=cl*mix(vec3(.060,.030,.018),vec3(.010,.030,.033),c2)*(1.-up*.65);
   night+=uFlash*cl*vec3(.9,.95,1.5)*smoothstep(.0,.3,up);
   float s=max(dot(d,uSun),0.);
   vec3 day=mix(vec3(1.1,.60,.40),vec3(.24,.36,.66),pow(up,.5));
@@ -87,9 +87,9 @@ vec3 skyCol(vec3 d){
 const shared = extra => Object.assign({}, U, extra);
 
 // Everything that isn't a building or the ground: vertex colours plus a per-vertex glow.
-export function litMaterial({ side = THREE.FrontSide, transparent = false, opacity = 1 } = {}) {
+export function litMaterial({ side = THREE.FrontSide, transparent = false, opacity = 1, gloss = false, inside = false } = {}) {
   return new THREE.ShaderMaterial({
-    side, transparent, depthWrite: !transparent, uniforms: shared({ uTint: { value: new THREE.Color(1, 1, 1) }, uGlow: { value: 1 }, uOp: { value: opacity } }),
+    side, transparent, depthWrite: !transparent, defines: inside ? { INSIDE: 1 } : gloss ? { GLOSS: 1 } : {}, uniforms: shared({ uTint: { value: new THREE.Color(1, 1, 1) }, uGlow: { value: 1 }, uOp: { value: opacity } }),
     vertexShader: /* glsl */`
       attribute vec3 color; attribute float glow;
       #ifdef USE_INSTANCING
@@ -112,6 +112,15 @@ export function litMaterial({ side = THREE.FrontSide, transparent = false, opaci
         vec3 n=normalize(vN)*(gl_FrontFacing?1.:-1.); vec3 v=normalize(cameraPosition-vP);
         float rim=pow(1.-max(dot(n,v),0.),3.);
         vec3 L=lightAt(vP,n);L=mix(L,vec3(dot(L,vec3(.33))),.38*(1.-uDawn));vec3 c=vC*L*1.6+rim*(lmap(vP.xz,3.)*exp(-vP.y/60.)*.8+mix(vec3(.05,.04,.1),vec3(.4,.25,.15),uDawn));
+        #ifdef INSIDE
+        c=vC*(vec3(.10,.11,.13)+vec3(.55,.30,.10)*max(dot(n,normalize(vec3(0.,1.,0.))),0.)*.35+uFlash*.5+uDawn*.9)+rim*vec3(.05,.035,.02)*(1.+uDawn*6.);
+        #endif
+        #ifdef GLOSS
+        if(vG<.01){vec3 R=reflect(-v,n);float f=.10+.9*pow(1.-max(dot(n,v),0.),4.);float y=vP.y+R.y*26.;
+          vec3 e=fogTint(vP+R*90.)*2.+lmap(vP.xz+R.xz*26.,2.5)*exp(-max(y,0.)/38.)*.7+mix(vec3(0.),vec3(1.1,.62,.45),uDawn*max(R.y,0.));
+          float w=smoothstep(.78,.95,vn(vec2(atan(R.z,R.x)*11.,R.y*15.+vP.y*.05)+vP.xz*.03))*smoothstep(.75,.1,abs(R.y));e+=w*mix(vec3(1.,.55,.22),vec3(1.,.2,.28),h11(floor(vP.x*.02)))*.55*(1.-uDawn);
+          c=c*.8+e*f*1.25;}
+        #endif
         c+=vC*vG*uGlow;
         gl_FragColor=vec4(fogged(c,vP),uOp);
       }`,

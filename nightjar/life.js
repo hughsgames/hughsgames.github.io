@@ -1,23 +1,27 @@
 // What makes Vesper feel lived in: crowds, traffic, trains, the whale, the thieving magpies.
 import { THREE, rng, clamp, damp, TAU, instanced, lit, angDiff } from './core.js';
-import { Crowd, randomLook, trafficGeos, trainGeo, makeWhale, makeJelly, makeTeacup, makeMagpie } from './models.js';
+import { Crowd, randomLook, trainGeo, makeWhale, makeJelly, makeTeacup, makeMagpie } from './models.js';
+import { trafficGeos, shaft, gloss } from './cars.js';
 import { onLand, districtOf } from './city.js';
 
-const COLS = ['#7a2f5a', '#3a3f7a', '#8a5a1e', '#2f5a4a', '#7a2f2f', '#5a5a66', '#4a2f7a', '#9a7a2a'].map(c => new THREE.Color(c));
+const COLS = ['#14181b', '#22272b', '#4a1216', '#2b2f33', '#5a3a12', '#0e1012', '#394046', '#6a6e70'].map(c => new THREE.Color(c));
 export class Life {
   constructor(scene, city, people) {
     this.scene = scene; this.city = city; this.r = rng(321); this.setPeople(people);
-    const [beetle, taxi, barge] = trafficGeos(), r = this.r; this.sets = [];
-    const set = (geo, n, make) => { const m = instanced(geo, n), cars = []; for (let i = 0; i < n; i++) { const c = make(i); cars.push(c); const t = r.pick(COLS); m.geometry.attributes.aTint.setXYZ(i, t.r, t.g, t.b); } scene.add(m); this.sets.push({ m, cars }); };
+    const [sedan, cab, sport, hauler] = trafficGeos(), r = this.r; this.sets = [];
+    const set = (geo, n, make) => { const m = instanced(geo, n, gloss), cars = []; for (let i = 0; i < n; i++) { const c = make(i); cars.push(c); const t = r.pick(COLS); m.geometry.attributes.aTint.setXYZ(i, t.r, t.g, t.b); } scene.add(m); this.sets.push({ m, cars }); };
     const lane = (hs, sp, big) => { const ns = r.chance(.5); let k; do k = 40 + 80 * r.int(-12, 8); while (ns && (Math.abs(k) < 130 || Math.abs(k) === 200 && hs[0] < 20)); const dir = r.chance(.5) ? 1 : -1; return { ns, k: k + dir * (big ? 5 : 3.4), dir, s: r.range(-1150, 1150), y: r.pick(hs) + (ns ? 0 : 14), v: sp * r.range(.85, 1.2), cur: 1, w: r() * 9 }; };
-    set(beetle, 190, () => lane([48, 84, 122, 160], 24)); set(taxi, 70, () => lane([48, 84, 122], 27)); set(barge, 12, () => lane([66, 138, 186], 8, 1));
-    set(beetle, 60, () => { const c = lane([0], 11); c.ns = false; c.k = 40 + 80 * r.int(-11, 7) + c.dir * 4; c.y = .12; c.ground = true; return c; });
+    const H = [44, 62, 82, 104, 128, 152, 178, 206, 236];
+    set(sedan, 170, () => lane(H, 26)); set(cab, 90, () => lane(H.slice(0, 6), 28)); set(sport, 90, () => lane(H, 36)); set(hauler, 26, () => lane([72, 140, 192, 250], 13, 1));
+    set(sedan, 44, () => { const c = lane([0], 12); c.ns = false; c.k = 40 + 80 * r.int(-11, 7) + c.dir * 4; c.y = .12; c.ground = true; return c; });
+    // headlight shafts on the traffic nearest you
+    const sh = shaft(26, 3.4, '#ffe3b8', .17); this.beams = new THREE.InstancedMesh(sh.geometry, sh.material, 70); this.beams.frustumCulled = false; this.beams.renderOrder = 9; scene.add(this.beams);
     this.trains = city.rails.map((x, i) => { const t = new THREE.Mesh(trainGeo(), lit); t.position.set(x, 16.2, 0); t.dir = i ? -1 : 1; t.s = i * 300; scene.add(t); return t; });
-    this.whale = makeWhale(); scene.add(this.whale); this.jellies = [[-120, 46, 120, '#ff6a4d', '#ffe14d'], [80, 54, 300, '#ff4fa3', '#a56bff'], [-240, 40, 60, '#ffb02e', '#ff4fa3'], [520, 60, 300, '#5dffb0', '#b6ff3c'], [-620, 130, 200, '#ff8de0', '#a56bff']].map(([x, y, z, a, b], i) => { const j = makeJelly(a, b); j.userData = { x, y, z, i }; j.scale.setScalar(1.3 + i % 2 * .5); scene.add(j); return j; });
+    this.whale = makeWhale(); scene.add(this.whale); this.jellies = [[-120, 46, 120, '#ff2f4f', '#ff8de0'], [80, 54, 300, '#ff4fa3', '#a56bff'], [-240, 40, 60, '#2fd0b0', '#9fd8ff'], [520, 60, 300, '#5dffb0', '#b6ff3c'], [-620, 130, 200, '#ff8de0', '#a56bff']].map(([x, y, z, a, b], i) => { const j = makeJelly(a, b); j.userData = { x, y, z, i }; j.scale.setScalar(1.3 + i % 2 * .5); scene.add(j); return j; });
     this.cup = makeTeacup(); this.cup.position.set(-17, 21, 150); this.cup.scale.setScalar(1.3); scene.add(this.cup);
     this.birds = []; this.o = new THREE.Object3D();
   }
-  setPeople(n) { if (this.crowd) this.scene.remove(this.crowd.mesh); this.crowd = new Crowd(n); this.scene.add(this.crowd.mesh); this.walkers = []; for (let i = 0; i < n; i++) { this.crowd.look(i, randomLook(this.r)); this.walkers.push({ bi: 999, bj: 0, s: 0, dir: this.r.chance(.5) ? 1 : -1, v: this.r.range(1, 1.9), off: this.r.range(-.7, .7), ph: this.r() * 9, umb: this.r.chance(.82) ? 1 : 0, stop: 0 }); } }
+  setPeople(n) { if (this.crowd) this.scene.remove(this.crowd.mesh); this.crowd = new Crowd(n); this.scene.add(this.crowd.mesh); this.walkers = []; for (let i = 0; i < n; i++) { { const k = randomLook(this.r); if (i % 5 === 4) { k.skin = '#3a444c'; k.hair = '#8dffea'; k.coat = '#20262b'; } this.crowd.look(i, k); } this.walkers.push({ bi: 999, bj: 0, s: 0, dir: this.r.chance(.5) ? 1 : -1, v: this.r.range(1, 1.9), off: this.r.range(-.7, .7), ph: this.r() * 9, umb: i % 5 !== 4 && this.r.chance(.5) ? 1 : 0, stop: 0 }); } }
   // A walker goes round and round a block: s runs along its four sides.
   spot(w) { const R = 31.8 + w.off, L = R * 2, s = ((w.s % (L * 4)) + L * 4) % (L * 4), k = Math.floor(s / L), t = s - k * L - R, X = w.bi * 80, Z = w.bj * 80, d = w.dir > 0 ? 0 : Math.PI; return k === 0 ? [X + t, Z - R, Math.PI / 2 + d] : k === 1 ? [X + R, Z + t, d] : k === 2 ? [X - t, Z + R, -Math.PI / 2 + d] : [X - R, Z - t, Math.PI + d]; }
   update(dt, t, pl, cam, dawn, rain) {
@@ -26,7 +30,7 @@ export class Life {
     if (near) { this.walkers.forEach((w, i) => {
       let [x, z, yaw] = this.spot(w); const dx = x - P.x, dz = z - P.z, d2 = dx * dx + dz * dz;
       if (d2 > 150 * 150 || w.bi === 999) { let n = 0; do { const a = this.r() * TAU, q = w.bi === 999 ? this.r.range(8, 130) : this.r.range(95, 140); w.bi = clamp(Math.round((P.x + Math.cos(a) * q) / 80), -13, 13); w.bj = clamp(Math.round((P.z + Math.sin(a) * q) / 80), -13, 9); } while (districtOf(w.bi * 80, w.bj * 80) === 'marrow' && n++ < 5); w.s = this.r() * 260; [x, z, yaw] = this.spot(w); }
-      w.stop = damp(w.stop, d2 < 2.2 ? 1 : 0, 5, dt); const v = w.v * (1 - w.stop); w.s += w.dir * v * dt; w.ph += v * dt * 3.3; w.yaw = w.yaw === undefined ? yaw : w.yaw + angDiff(w.yaw, yaw) * Math.min(1, dt * 7);
+      w.stop = damp(w.stop, d2 < 2.2 ? 1 : 0, 5, dt); const v = w.v * (1 - w.stop); w.s += w.dir * v * dt; w.ph += v * dt * 3.3; w.x = x; w.z = z; w.yaw = w.yaw === undefined ? yaw : w.yaw + angDiff(w.yaw, yaw) * Math.min(1, dt * 7);
       this.crowd.pose(i, x, 0, z, w.yaw, w.ph, .55 * (1 - w.stop), w.umb * (rain > .3 ? 1 : 0), 0);
     }); this.crowd.flush(); }
     const o = this.o; for (const { m, cars } of this.sets) { cars.forEach((c, i) => {
@@ -35,6 +39,7 @@ export class Life {
       const y = c.y + Math.sin(t * .8 + c.w) * (c.ground ? .05 : .9), yaw = c.ns ? (c.dir > 0 ? 0 : Math.PI) : (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2); c.px = c.ns ? c.k : c.s; c.py = y; c.pz = c.ns ? c.s : c.k;
       o.position.set(c.px, y, c.pz); o.rotation.set(0, yaw, 0); const e = clamp((1150 - Math.abs(c.s)) / 60, .001, 1); o.scale.setScalar(e); o.updateMatrix(); m.setMatrixAt(i, o.matrix);
     }); m.instanceMatrix.needsUpdate = true; }
+    let bn = 0; for (const { cars } of this.sets) for (const c of cars) { if (bn >= 70 || c.ground) continue; if ((c.px - P.x) ** 2 + (c.py - P.y) ** 2 + (c.pz - P.z) ** 2 > 48000) continue; o.position.set(c.px, c.py + .6, c.pz); o.rotation.set(0, c.ns ? (c.dir > 0 ? 0 : Math.PI) : (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2), 0); o.scale.setScalar(1); o.translateZ(2.6); o.updateMatrix(); this.beams.setMatrixAt(bn++, o.matrix); } this.beams.count = bn; this.beams.instanceMatrix.needsUpdate = true;
     for (const tr of this.trains) { tr.s += tr.dir * 26 * dt; if (Math.abs(tr.s) > 1300) tr.s = -Math.sign(tr.s) * 1290; tr.position.z = tr.s; tr.rotation.y = tr.dir > 0 ? 0 : Math.PI; tr.visible = Math.abs(tr.s + 160) < 900; }
     const a = t * .017, W = (u, v) => v.set(Math.cos(u) * 430, 205 + Math.sin(u * 3) * 34, -190 + Math.sin(u) * 480), q = this._v ||= new THREE.Vector3(); W(a, this.whale.position); W(a + .03, q); this.whale.lookAt(q); this.whale.scale.setScalar(1.25);
     for (const j of this.jellies) { const u = j.userData; j.position.set(u.x + Math.sin(t * .11 + u.i) * 22, u.y + Math.sin(t * 1.4 + .6) * 1.1 + Math.sin(t * .2 + u.i) * 5, u.z + Math.cos(t * .09 + u.i) * 22); } this.cup.rotation.y = t * .5;

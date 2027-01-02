@@ -6,9 +6,9 @@ import { NOMIRROR } from './render.js';
 export const CELL = 80, ROAD = 20, LAND = { x0: -1090, x1: 1090, z0: -1090, z1: 772 };
 export const onLand = (x, z) => x > LAND.x0 && x < LAND.x1 && z > LAND.z0 && z < LAND.z1;
 export const DISTRICTS = {
-  lantern: { name: 'Lanternrow', col: '#ffb02e', hues: ['#ffb02e', '#ff6a4d', '#ff4fa3', '#ffe14d'] },
-  spindles: { name: 'The Spindles', col: '#a56bff', hues: ['#a56bff', '#7d8bff', '#ff8de0', '#c9b8ff'] },
-  terraces: { name: 'The Terraces', col: '#ff8de0', hues: ['#ff8de0', '#ff6a4d', '#ffb02e', '#a56bff'] },
+  lantern: { name: 'Lanternrow', col: '#ffb02e', hues: ['#e0a060', '#ff2f4f', '#2fd0b0', '#ff3fa0'] },
+  spindles: { name: 'The Spindles', col: '#9fd8ff', hues: ['#ff2f4f', '#dfeaff', '#ff8a2e', '#dfeaff'] },
+  terraces: { name: 'The Terraces', col: '#ff5c9a', hues: ['#ff3fa0', '#ff9a2e', '#ff2f4f', '#ffc44d'] },
   glass: { name: 'Glasshouse', col: '#b6ff3c', hues: ['#b6ff3c', '#5dffb0', '#e8ff9a', '#ffe14d'] },
   foundry: { name: 'The Foundry', col: '#ff6a4d', hues: ['#ff6a4d', '#ff8a2e', '#ffb02e', '#ff4f4f'] },
   dock: { name: 'Drydock', col: '#5dffb0', hues: ['#5dffb0', '#7d8bff', '#ffe14d', '#ff6a4d'] },
@@ -21,7 +21,7 @@ export function districtAt(i, j) {
 }
 export const districtOf = (x, z) => districtAt(Math.round(x / CELL), Math.round(z / CELL));
 // Blocks left open for set pieces (block i, block j)
-export const PLACES = { office: [0, 2], garage: [3, 3], terrace: [-7, 1], dome: [7, 2], yard: [8, -5], pier: [-2, 9], market: [-3, 0], museum: [-4, -4], mastA: [-9, -5], mastB: [5, 7], mastC: [10, 4] };
+export const PLACES = { office: [0, 2], garage: [3, 3], terrace: [-7, 1], dome: [7, 2], yard: [8, -5], pier: [-2, 9], market: [-3, 0], halcyon: [-4, -4], mastA: [-9, -5], mastB: [5, 7], mastC: [10, 4] };
 const reserved = new Set(Object.values(PLACES).map(p => p.join()));
 export const placePos = k => new THREE.Vector3(PLACES[k][0] * CELL, 0, PLACES[k][1] * CELL);
 
@@ -33,7 +33,7 @@ void main(){ vec3 s=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].
  gl_Position=projectionMatrix*viewMatrix*p; }`;
 const FACADE_F = LIGHT + /* glsl */`
 varying vec3 vL,vNl,vN,vP,vCol; varying vec4 vD; varying vec3 vS;
-vec3 lampTone(float r){ return r<.42?vec3(1.,.46,.13):r<.56?vec3(1.,.66,.34):r<.76?vec3(.50,.40,1.):r<.90?vec3(1.,.20,.46):vec3(.45,1.,.40); }
+vec3 lampTone(float r){ return r<.34?vec3(.95,.46,.17):r<.56?vec3(.80,.62,.42):r<.92?vec3(.30,.55,.56):vec3(1.,.08,.14); }
 // Looks through the glass into a little made-up room.
 vec3 room(vec2 g,vec2 sz,vec3 rd,float s,vec3 tone){
   vec3 d=vec3(rd.x,rd.y,max(rd.z,.05)); float D=sz.x*.9; vec3 p=vec3(g*sz,0.);
@@ -56,7 +56,7 @@ void main(){
     #endif
     vec2 fw=fwidth(f)+1e-4;
     float grime=vn(f*vec2(.5,.09)+seed*31.)*.5+vn(f*vec2(2.3,.5)+seed)*.3;
-    alb*=.45+.6*grime;
+    alb*=.30+.55*grime;alb*=1.-.45*smoothstep(.45,.9,vn(vec2(f.x*.7+seed*9.,f.y*.035)));
     if(st>.5){
       vec2 cw=st<1.5?vec2(3.1,3.1):st<2.5?vec2(2.1,3.7):st<3.5?vec2(3.6,3.5):st<4.5?vec2(7.,6.):vec2(2.8,4.2);
       vec2 mg=st<1.5?vec2(.24,.24):st<2.5?vec2(.06,.20):st<3.5?vec2(.14,.22):st<4.5?vec2(.28,.33):vec2(.05,.05);
@@ -67,7 +67,7 @@ void main(){
       float r=h21(id+seed*57.3),r2=h21(id*1.7+seed*13.1);
       float floorOn=step(.55,h11(id.y*3.1+seed*9.)); float dd=st<2.5&&st>1.5?dens*mix(.35,1.5,floorOn):dens;
       float on=step(r,shop?.86:dd); vec3 tone=lampTone(shop?fract(h21(floor(id*.5)+seed*7.)*3.7):st>1.5&&st<2.5?(r2>.8?r2:h11(seed*77.)):r2);
-      float bl=.10+1.15*pow(h21(id+seed*3.),1.5);
+      float bl=.10+1.15*pow(h21(id+seed*3.),1.9);
       if(r2>.985)on*=step(.35,fract(uTime*.37+r*9.)); 
       vec3 inside=tone*bl*(1.05-.5*g.y)*(.7+.3*step(.5,fract(g.x*2.+r)));
       #ifndef CYL
@@ -76,7 +76,7 @@ void main(){
       float curt=st<1.5?step(.62,r2)*step(g.x,.5+.4*r):0.; inside=mix(inside,tone*.35*bl,curt);
       float lod=smoothstep(.25,.9,max(a.x,a.y));
       float cov=(1.-2.*mg.x)*(1.-2.*mg.y);
-      em+=mix(inside*on*win,lampTone(shop?fract(h21(floor(id*.5)+seed*7.)*3.7):h11(seed*77.))*dens*cov*.34,lod)*(shop?.72:.95)*mix(1.,.28,uDawn);
+      em+=mix(inside*on*win,lampTone(shop?fract(h21(floor(id*.5)+seed*7.)*3.7):h11(seed*77.))*dens*cov*.22,lod)*(shop?.72:.95)*mix(1.,.28,uDawn);
       gloss=mix(.2,.95,win*(1.-lod*.5)); alb=mix(alb,vec3(.018,.02,.035),win*.9*(1.-lod)+lod*cov*.6);
       float fl=smoothstep(.0,.05+a.y,abs(g.y-.03)); alb*=mix(.55,1.,fl);
       if(shop){ float aw=smoothstep(.86,.88,g.y); vec3 ac=vec3(h11(seed+id.x*.3),h11(seed*2.+id.x),h11(seed*5.+2.)); alb=mix(alb,mix(ac,vec3(.8,.75,.7),step(.5,fract(f.x*.8)))*.5,aw); }
@@ -191,7 +191,7 @@ export class City {
       for (let k = 0; k < n; k++) {
         const t = r.range(-.42, .42) * len;
         if (r.chance(.42) && h > 9) { // a tall blade sticking out over the pavement
-          const s = Math.min(r.range(5, 13), h * .7), y = r.range(4 + s / 2, Math.max(4.2 + s / 2, Math.min(h - s / 2, 26))), i = r.int(0, 15), px = x + ax * (off + s / 8 + .25) + az * t, pz = z + az * (off + s / 8 + .25) + ax * t;
+          const s = Math.min(r.range(6, 17), h * .7), y = r.range(4 + s / 2, Math.max(4.2 + s / 2, Math.min(h - s / 2, 32))), i = r.int(0, 15), px = x + ax * (off + s / 8 + .25) + az * t, pz = z + az * (off + s / 8 + .25) + ax * t;
           const c = this.signs.add('t', i, px + Math.abs(az) * .17, y, pz + Math.abs(ax) * .17, ax ? 0 : Math.PI / 2, s, 1); this.signs.add('t', i, px - Math.abs(az) * .17, y, pz - Math.abs(ax) * .17, ax ? Math.PI : -Math.PI / 2, s, 1);
           this.put(0, px, y - s / 2, pz, ax ? s / 4 : .28, s, ax ? .28 : s / 4, { col: '#101018', detail: true }); this.light(px + ax * 3, pz + az * 3, c, 20, .85);
         } else { const s = Math.min(r.range(5, 11), len * .8), y = r.range(5.2, Math.max(5.4, Math.min(h - 1.5, 13))), i = r.int(0, 31), tt = clamp(t, -len / 2 + s / 2, len / 2 - s / 2); const c = this.signs.add('w', i, x + ax * (off + .28) + az * tt, y, z + az * (off + .28) + ax * tt, yaw, s, 1); this.put(0, x + ax * (off + .11) + az * tt, y - s / 8, z + az * (off + .11) + ax * tt, ax ? .24 : s, s / 4, ax ? s : .24, { col: '#101018', detail: true }); this.light(x + ax * (off + 5) + az * tt, z + az * (off + 5) + ax * tt, c, 20, .9); }
@@ -214,9 +214,9 @@ export class City {
     for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
       const out = { x: a === 0 ? -1 : a === n - 1 ? 1 : 0, z: b === 0 ? -1 : b === n - 1 ? 1 : 0 };
       if (n === 3 && !out.x && !out.z) { this.light(X, Z, r.pick(D.hues), 16, .6); continue; }
-      const x = X - 28 + (a + .5) * L, z = Z - 28 + (b + .5) * L, w = L - r.range(1.5, 3.5), d = L - r.range(1.5, 3.5); let y = 0, W = w, K = d; const seed = r(), col = r.pick(['#3b2a30', '#2c2836', '#40302a', '#2a3030', '#382438']), floors = r.int(1, 3);
+      const x = X - 28 + (a + .5) * L, z = Z - 28 + (b + .5) * L, w = L - r.range(1.5, 3.5), d = L - r.range(1.5, 3.5); let y = 0, W = w, K = d; const seed = r(), col = r.pick(['#3b2a30', '#2c2836', '#40302a', '#2a3030', '#382438']), floors = r.int(2, 4);
       for (let f = 0; f < floors; f++) { const h = r.range(6, 17); this.put(3, x, y, z, W, h, K, { col, seed: seed + f, dens: .33, solid: true }); y += h; this.put(0, x, y - .5, z, W + .7, .5, K + .7, { col: '#1c1820', detail: true }); W *= r.range(.7, .95); K *= r.range(.7, .95); }
-      this.roofs.push([x, y, z]); this.roofStuff(r, x, y, z, W, K, 3); this.wallSigns(r, x, z, w, d, 16, out, n === 3 ? 3 : 5, D);
+      this.roofs.push([x, y, z]); this.roofStuff(r, x, y, z, W, K, 3); this.wallSigns(r, x, z, w, d, 30, out, n === 3 ? 3 : 5, D);
       if (out.x) for (let k = 0; k < 4; k++) { const yy = r.range(5, 14); this.put(0, x + out.x * (w / 2 + .4), yy, z + r.range(-.4, .4) * d, .8, .9, 1.2, { col: '#32303a', detail: true }); }
       if (out.x && r.chance(.5)) this.stall(r, x + out.x * (w / 2 + 2.6), z + r.range(-4, 4), out.x, D);
     }
@@ -226,17 +226,22 @@ export class City {
     for (const s of [-1, 1]) this.put(0, x, 0, z + s * 1.7, .1, 2.7, .1, { col: '#1a161c', detail: true }); this.put(0, x + side * .3, 2.7, z, 2.6, .18, 4.2, { col: c, detail: true }); this.put(6, x, 2.55, z, .2, .1, 3.6, { col: '#ffd9a0', glow: 4, detail: true }); this.halos.push([x, 2.4, z, '#ffc98a', 6]); this.light(x, z, '#ffb26b', 14, .9); this.streetProps.push([x + side * 2, z]);
   }
   d_spindles(r, X, Z, D, i, j) {
-    const near = clamp(1.25 - Math.hypot(i, j + 6) / 9, .35, 1), seed = r(), col = r.pick(['#1d1c2b', '#23212c', '#191f2b', '#2a2230']), ph = r.range(14, 30);
+    const near = clamp(1.25 - Math.hypot(i, j + 6) / 9, .35, 1), seed = r(), col = r.pick(['#15191d', '#1a1c1e', '#12181c', '#1e1a1a']), ph = r.range(14, 30);
     this.put(3, X, 0, Z, 56, ph, 56, { col, seed, dens: .5, solid: true }); this.wallSigns(r, X, Z, 56, 56, ph, { x: r.pick([-1, 1]), z: r.pick([-1, 1]) }, 3, D);
     const two = r.chance(.4), ts = two ? [[-14, -14, 24], [14, 14, 24]] : [[0, 0, r.range(34, 46)]];
     for (const [ox, oz, w0] of ts) {
-      const H = (90 + r() * 250) * near + 30, cyl = r.chance(.28); let y = ph, w = w0, left = H; const tiers = r.int(2, 4), x = X + ox, z = Z + oz, st = r.chance(.75) ? 2 : 5, hue = r.pick(D.hues);
+      const H = (110 + r() * 310) * near + 30, cyl = r.chance(.28); let y = ph, w = w0, left = H; const tiers = r.int(2, 4), x = X + ox, z = Z + oz, st = r.chance(.75) ? 2 : 5, hue = r.pick(D.hues);
       for (let t = 0; t < tiers; t++) {
         const h = t === tiers - 1 ? left : left * r.range(.4, .6); left -= h;
         if (cyl) { this.put(st, x, y, z, w, h, w, { col, seed: seed + t, dens: .34, cyl: true }); const q = w * .43; this.solid(x - q, y, z - q, x + q, y + h, z + q); }
         else this.put(st, x, y, z, w, h, w, { col, seed: seed + t, dens: .34, solid: true });
-        y += h; this.put(6, x, y - .7, z, w + .5, .5, w + .5, { col: hue, glow: 1.5, cyl });
-        if (!cyl && r.chance(.45)) for (const [a, b] of [[1, 1], [-1, -1], [1, -1], [-1, 1]]) this.put(6, x + a * w / 2, y - h, z + b * w / 2, .5, h, .5, { col: hue, glow: 1.1, dens: 1, seed });
+        if (!cyl) for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { // ribs, ducts and bolted-on machine rooms
+          const o = w / 2; for (let k = 0; k < 3; k++) { const q = (k - 1) * w * .3; if (r.chance(.6)) this.put(0, x + ax * (o + .7) + az * q, y, z + az * (o + .7) + ax * q, ax ? 1.6 : 1.1, h * r.range(.55, 1), ax ? 1.1 : 1.6, { col: '#0e1114' }); }
+          if (r.chance(.5)) { const yy = y + h * r.range(.2, .8), q = r.range(-.25, .25) * w; this.put(2, x + ax * (o + 1.6) + az * q, yy, z + az * (o + 1.6) + ax * q, ax ? 3.4 : w * .34, r.range(6, 13), ax ? w * .34 : 3.4, { col: '#14181c', seed: r(), dens: .7 }); }
+        }
+        if (!two && t === 1 && r.chance(.5)) (this.tickers ||= []).push([x, y + h * .45, z, w]);
+        y += h; this.put(6, x, y - .7, z, w + .5, .28, w + .5, { col: hue, glow: 1.1, cyl });
+        if (!cyl && r.chance(.18)) for (const [a, b] of [[1, 1], [-1, -1], [1, -1], [-1, 1]]) this.put(6, x + a * w / 2, y - h, z + b * w / 2, .5, h, .5, { col: hue, glow: 1.1, dens: 1, seed });
         w *= r.range(.62, .86);
       }
       this.roofs.push([x, y, z]); this.put(0, x, y, z, 1, r.range(16, 40), 1, { col: '#15151d' }); this.halos.push([x, y + 24, z, '#ff3b4a', 14]);
@@ -277,7 +282,7 @@ export class City {
     this.rails = [-200, 200]; for (const x of this.rails) { this.put(0, x, 15, -160, 3.4, 1.2, 1850, { col: '#26232e' }); this.solid(x - 1.7, 15, -1085, x + 1.7, 16.2, 765); for (const s of [-1, 1]) this.put(6, x + s * 1.75, 15.3, -160, .1, .25, 1850, { col: '#ff8de0', glow: 1.3 }); for (let z = -1080; z < 770; z += 40) { this.put(0, x, 0, z, 1.5, 15, 1.5, { col: '#201e28', solid: true }); } }
   }
   lanterns(r) { // strings of paper lanterns across the market streets
-    this.strings = []; for (let i = -4; i <= 4; i++) for (let j = -1; j <= 5; j++) for (let k = 0; k < 3; k++) { if (!r.chance(.62)) continue; const z = j * CELL - 22 + k * 20 + r.range(-3, 3), x = i * CELL + 40; if (Math.abs(x) === 200) continue; this.strings.push([x, z, r.range(8, 10.5), r.pick(['#ff7a3c', '#ffb02e', '#ff4f6a', '#ffe08a'])]); this.light(x, z, '#ff8a3c', 17, .75); }
+    this.strings = []; for (let i = -4; i <= 4; i++) for (let j = -1; j <= 5; j++) for (let k = 0; k < 3; k++) { if (!r.chance(.62)) continue; const z = j * CELL - 22 + k * 20 + r.range(-3, 3), x = i * CELL + 40; if (Math.abs(x) === 200) continue; const sh = r.range(8, 10.5), col = r.pick(['#ff4a3c', '#ffb02e', '#ff2f5a', '#5fe0c0']); this.strings.push([x, z, sh, col]); this.light(x, z, col, 15, .6); }
   }
   farCity(r) { for (let k = 0; k < 220; k++) { const a = r() * TAU, d = r.range(1750, 2500), h = r.range(60, 420), w = r.range(50, 130); this.put(2, Math.cos(a) * d, -2, Math.sin(a) * d, w, h, w, { col: '#14131d', dens: .28, seed: r() }); } }
   // ---- Marrow Tower: a tuning fork as tall as the clouds, with the storm humming between its prongs ----
@@ -303,7 +308,13 @@ export class City {
     [x, z] = P('yard'); for (const a of [-20, 20]) { this.put(0, x + a, 0, z - 20, 11, 30, 11, { col: '#3b2c28', cyl: true }); this.solid(x + a - 4.6, 0, z - 24.6, x + a + 4.6, 30, z - 15.4); this.steam.push([x + a, 30, z - 20, 8]); } this.put(4, x, 0, z - 22, 24, 12, 14, { col: '#35302f', dens: .8, seed: .6, solid: true }); this.light(x, z, '#ff8a2e', 36, 1); this.put(6, x, 0, z + 8, 7, .12, 7, { col: '#ff6a2e', glow: 1.5, cyl: true });
     [x, z] = P('pier'); this.light(x, z, '#5dffb0', 34, .9); this.put(4, x - 18, 0, z - 12, 16, 7, 20, { col: '#2e4444', dens: .9, seed: .4, solid: true }); this.signs.add('w', 25, x - 9.7, 5.4, z - 12, Math.PI / 2, 9, 1.2); this.boat = [x + 30, LAND.z1 + 22];
     [x, z] = P('market'); for (let a = -2; a <= 2; a++) for (let b = -1; b <= 1; b++) this.stall(r, x + a * 11, z + b * 17 + 4, a < 0 ? 1 : -1, DISTRICTS.lantern); this.light(x, z, '#ff8a3c', 50, .8);
-    [x, z] = P('museum'); this.put(2, x, 0, z, 46, 20, 46, { col: '#2c2444', seed: .9, dens: .6, solid: true }); this.roofs.push([x, 20, z]); this.signs.add('a', 1, x, 32, z + 2, 0, 22, .8); this.signs.add('a', 1, x, 32, z + 1, Math.PI, 22, .8); this.put(0, x, 20, z + 1.5, 22, 23, .8, { col: '#14131d', solid: true }); this.light(x, z + 36, '#ffb02e', 34, .9);
+    [x, z] = P('halcyon'); { // Halcyon: a white-striped needle over three guarded decks
+      const hc = { col: '#0f1216', solid: true }; this.put(2, x, 0, z, 56, 30, 56, { ...hc, seed: .9, dens: .25 }); this.put(2, x, 30, z - 14, 20, 250, 20, { ...hc, seed: .33, dens: .5 }); for (let k = 0; k < 9; k++) this.put(6, x, 54 + k * 27, z - 14, 20.6, .5, 20.6, { col: '#f4efff', glow: 2 });
+      this.decks = [[x, 30, z], [x - 17, 50, z + 14], [x + 17, 72, z + 14]]; for (const d of this.decks.slice(1)) { this.put(0, d[0], d[1] - 1.2, d[2], 22, 1.2, 24, { ...hc, col: '#1c2126' }); this.put(6, d[0], d[1] - .5, d[2], 22.4, .2, 24.4, { col: '#ff3b5c', glow: 1.6 }); }
+      for (const [a, y, b] of [[-20, 30, -18], [-8, 30, 6], [10, 30, 8], [22, 30, 2], [-22, 30, 20], [-22, 50, 8], [-12, 50, 20], [12, 72, 8], [22, 72, 20]]) this.put(0, x + a, y, z + b, 4, 2.6, 3, { col: '#20262b', solid: true, detail: true });
+      this.terminals = [[x + 22, 30, z - 20], [x - 17, 50, z + 21], [x + 17, 72, z + 21]]; for (const q of this.terminals) { this.put(0, ...q, 1.3, 1.1, .7, { col: '#1b2024' }); this.put(6, q[0], q[1] + 1.1, q[2], 1.1, .9, .1, { col: '#8dffea', glow: 1.8 }); this.halos.push([q[0], q[1] + 2, q[2], '#8dffea', 14]); }
+      this.sentryPosts = [[x - 12, 30, z + 12, 12, 9, .5], [x + 16, 30, z - 8, 8, 14, .42], [x - 17, 50, z + 14, 7, 7, .6], [x + 17, 72, z + 14, 7, 8, .75]]; this.light(x, z + 36, '#f4efff', 34, .8); this.light(x, z - 38, '#ff3b5c', 30, .7);
+    }
     for (const k of ['mastA', 'mastB', 'mastC']) { [x, z] = P(k); this.put(2, x, 0, z, 34, 64, 34, { col: '#262433', seed: r(), dens: .3, solid: true }); this.put(6, x, 64, z, 34.4, .2, 34.4, { col: '#ffe14d', glow: 1.2 }); this.put(0, x - 8, 64, z - 8, 1.6, 34, 1.6, { col: '#8a5a1e', solid: true }); for (let q = 0; q < 4; q++) this.put(0, x - 8, 72 + q * 7, z - 8, 9 - q * 2, .4, .4, { col: '#8a5a1e' }); this.halos.push([x - 8, 99, z - 8, '#ffe14d', 24]); this.vents.push([x + 27, 0, z, 1]); this.light(x, z + 25, '#ffe14d', 30, .7); }
   }
   // ---- turn the lists into meshes ----
@@ -325,7 +336,7 @@ export class City {
   }
   bakeLight() {
     const S = 1024, k = S / LMAP, cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, S, S); x.globalCompositeOperation = 'lighter'; const c = new THREE.Color();
-    for (const [X, Z, col, rad, a] of this.lights) { const u = (X + LMAP / 2) * k, v = (Z + LMAP / 2) * k, R = Math.max(2, rad * k * 1.25), g = x.createRadialGradient(u, v, 0, u, v, R); c.set(col).convertLinearToSRGB(); const s = `${c.r * 255 | 0},${c.g * 255 | 0},${c.b * 255 | 0}`; g.addColorStop(0, `rgba(${s},${a * .36})`); g.addColorStop(.4, `rgba(${s},${a * .13})`); g.addColorStop(1, `rgba(${s},0)`); x.fillStyle = g; x.fillRect(u - R, v - R, R * 2, R * 2); }
+    for (const [X, Z, col, rad, a] of this.lights) { const u = (X + LMAP / 2) * k, v = (Z + LMAP / 2) * k, R = Math.max(2, rad * k * 1.25), g = x.createRadialGradient(u, v, 0, u, v, R); c.set(col).convertLinearToSRGB(); const s = `${c.r * 255 | 0},${c.g * 255 | 0},${c.b * 255 | 0}`; g.addColorStop(0, `rgba(${s},${a * .40})`); g.addColorStop(.4, `rgba(${s},${a * .13})`); g.addColorStop(1, `rgba(${s},0)`); x.fillStyle = g; x.fillRect(u - R, v - R, R * 2, R * 2); }
     const t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; U.uLightMap.value = t; this.lightCanvas = cv; if (!U.uReflOn.value) U.uRefl.value = t;
   }
   buildLanterns() {
