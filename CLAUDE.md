@@ -22,7 +22,8 @@ It was made for Hugh, who is seven. He plays it; his dad (William) asks for the 
 
 ```
 index.html          the hub page: the shelf of Hugh's games
-polis-world/        the game (everything below is in here)
+polis-world/        Polis World (the file table just below is this game)
+nightjar/           Nightjar (see *Nightjar* near the end)
 ```
 
 | File | What it is |
@@ -210,3 +211,27 @@ The same game exists twice more, and they do **not** share code:
 - **An earlier web version** written by another assistant, in `RomanCityBuilder/web`.
 
 When William asks for something "in both", he means this one and the iPhone app.
+
+## Nightjar (January 2027)
+
+An open-world detective game in `nightjar/`: an original neon-noir city, Vesper, with its own story and characters. Shares
+no code or saves with Polis World. Three.js 0.170.0 from the CDN; fonts are in `nightjar/fonts` (Open Font License).
+
+| File | What it is |
+| --- | --- |
+| `index.html` | the page, the CSS, the title screen, the HUD markup |
+| `game.js` | the player, the Moth, the story runner, side jobs, saving, the camera |
+| `story.js` | every line of dialogue, the steps of the story in order, clues, lost things, shop prices |
+| `city.js` | grows the whole city from one seed: districts, towers, set pieces, what you can bump into, the wet street shader |
+| `core.js` | shared uniforms, the lighting code used by every material, the model builder |
+| `render.js` | quality settings, the mirror pass for wet streets, glow, rain, the finished picture |
+| `models.js` `life.js` `signs.js` `audio.js` `input.js` `ui.js` | models; crowds and traffic; sign pictures; sound and music made in code; controls; windows |
+
+- Save key `nightjar-save-1`, settings `nightjar-settings`. The save holds the story position as an index into `STEPS`
+  in `story.js`. **Adding or removing a step moves everyone's place**: bump the save's `v` and convert, and fix the
+  numbers in `game.js` that compare `S.step` (wings at 6, tower open at 17, and so on).
+- Changing the order of random calls in `city.js` moves buildings. Clues, rings, race courses and lost things sit at
+  fixed spots, so replay them afterwards.
+- No dynamic lights here either: `bakeLight` paints every sign and lamp into one top-down picture that all shaders read.
+- Nothing hurts the player or anyone else; magpies are switched off and fly home. Keep it that way, and keep lines short.
+- `?debug` puts the game on `window.nj`. Set `nj.frozen = true`, step it with `nj.frame(1/30)`, draw with `nj.R.render()`.
