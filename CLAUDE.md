@@ -226,6 +226,8 @@ CDN; fonts are in `nightjar/fonts` (Open Font License).
 | `humans.js` | loads the people, bends their joints, and shades skin, hair, cloth and eyes |
 | `people/*.bin` | the cast, built by `tools/make_people.py` from MakeHuman's public-domain (CC0) anatomy data. Don't hand-edit: change `CAST` in the tool and run it again |
 | `city.js` | grows the whole city from one seed: districts, towers, set pieces, what you can bump into, the wet street shader |
+| `interiors.js` | the ways inside: which buildings get doors, the shops and what they trade, tower lobbies, the sky lounges, how rooms are lit |
+| `surfaces/*.webp` | photographed marble, concrete, asphalt and granite, packed by `tools/make_surfaces.py` from four Poly Haven textures (CC0) |
 | `cars.js` | the four cars you drive, the sky traffic, the Wardens' craft, headlight shafts, the cockpit |
 | `tech.js` | call signs, people scans, hologram replays, hacked billboards, the drone show, Wardens, sentries, news ribbons |
 | `core.js` | shared uniforms, the lighting code used by every material, the model builder |
@@ -235,6 +237,16 @@ CDN; fonts are in `nightjar/fonts` (Open Font License).
 - **The look.** Vesper is rich, spotless and run by an AI called Lumen: black glass, white stone, ice-blue light. Red is kept
   for tail lights and danger. `City.paint` turns any other colour given to `put` or `light` into this palette. Trees are drawn
   in groups near the camera only (`groves`); before that they were 15 million triangles.
+- **Photographed surfaces.** `loadSurfaces` in `core.js` loads them as two four-layer pictures: detail (stored relative to its
+  own average, so `City.paint` still decides the colour) and relief (bumps, with roughness in blue). Pale stone gets marble,
+  darker walls concrete, roads asphalt, pavements granite; glass towers get none. If they don't load, flat stand-ins are used.
+- **Going inside.** `planDoors` picks 32 shops and 9 towers after the city has grown, without using the city's random
+  numbers, so it can't move a building. It keeps clear of clues, people, parcels and race rings. Shops and the lobby are rooms
+  out past the sea (`ROOM`), one per kind, shared by every door of that kind. While `game.room` is set, `focus()` gives
+  the street door, so saves, the map and side jobs carry on from there; use `pl.pos` for where the player really is. The
+  lounges are real glass rooms on the tower roofs. Doors stay shut while Wardens are chasing.
+- **Trading.** `GOODS` and `KINDS` in `interiors.js`; `price()` never lets a shop pay as much as it charges for the same thing.
+  Belongings are `bag` in the save (8 at most); older saves simply start with an empty one.
 - **The plot, so it stays consistent.** Wren wiped their own memory so that Halcyon couldn't read it. The rain carries Hush,
   a drug that makes people forget; it has really rained for three years, not forty. Night Radio is Iris, Wren's mother and
   Odalys's daughter ("Finch & Daughter"), and the radio tune is the lullaby that stops the storm engine. Wren can be a boy

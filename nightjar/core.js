@@ -19,7 +19,9 @@ export function rng(seed) {
 
 // One set of uniforms, shared by reference: change a value here and every material sees it.
 const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); blank.needsUpdate = true;
+const flat = v => { const t = new THREE.DataArrayTexture(new Uint8Array([...v, ...v, ...v, ...v]), 1, 1, 4); t.needsUpdate = true; return t; };
 export const U = {
+  uSurfC: { value: flat([147, 147, 147, 255]) }, uSurfN: { value: flat([128, 128, 150, 255]) },
   uTime: { value: 0 }, uDawn: { value: 0 }, uFlash: { value: 0 }, uRain: { value: 1 },
   uLightMap: { value: blank }, uLampPos: { value: new THREE.Vector3(0, -99, 0) }, uLampDir: { value: new THREE.Vector3(0, 0, 1) },
   uLampCol: { value: new THREE.Color(0, 0, 0) }, uSun: { value: new THREE.Vector3(0.75, 0.3, 0.55).normalize() },
@@ -27,6 +29,22 @@ export const U = {
   uSense: { value: 0 }, uPlayer: { value: new THREE.Vector3() }, uDetail: { value: 1 },
 };
 
+// Photographed stone, concrete, asphalt and granite (see tools/make_surfaces.py). If they can't load, the flat stand-ins above stay.
+export async function loadSurfaces(size = 1024, aniso = 8) {
+  const one = async (name, u) => {
+    const im = new Image(); im.src = new URL(`./surfaces/${name}.webp`, import.meta.url).href; await im.decode();
+    const c = document.createElement('canvas'); c.width = size; c.height = size * 4; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, size, size * 4);
+    const t = new THREE.DataArrayTexture(new Uint8Array(x.getImageData(0, 0, size, size * 4).data.buffer), size, size, 4);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; u.value = t;
+  };
+  await Promise.all([one('detail', U.uSurfC), one('relief', U.uSurfN)]).catch(e => console.warn('Plain surfaces: the photographed ones did not load', e));
+}
+// Layers: 0 marble, 1 concrete, 2 asphalt, 3 granite. Slopes are passed in, so it is safe inside branches.
+export const SURF = /* glsl */`
+uniform highp sampler2DArray uSurfC,uSurfN;
+vec3 surfC(vec2 u,float l,vec2 dx,vec2 dy){vec3 c=textureGrad(uSurfC,vec3(u,l),dx,dy).rgb;return c*c*3.;}
+vec3 surfN(vec2 u,float l,vec2 dx,vec2 dy){vec3 c=textureGrad(uSurfN,vec3(u,l),dx,dy).rgb;return vec3(c.xy*2.-1.,c.z);}
+`;
 export const LMAP = 2400; // metres covered by the light map
 
 // Neon light is baked into one top-down picture of the city: every sign and lamp is a soft coloured splat.

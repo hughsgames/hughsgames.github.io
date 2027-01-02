@@ -1,5 +1,5 @@
 // Vesper: a whole city grown from one number. Streets, towers, signs, lamps, and what you can bump into.
-import { THREE, U, LIGHT, SKY, LMAP, rng, clamp, shared, Model, lit, lit2, litMaterial, glowPoints, TAU } from './core.js';
+import { THREE, U, LIGHT, SURF, SKY, LMAP, rng, clamp, shared, Model, lit, lit2, litMaterial, glowPoints, TAU } from './core.js';
 import { Signs } from './signs.js';
 import { NOMIRROR } from './render.js';
 
@@ -31,7 +31,7 @@ varying vec3 vL,vNl,vN,vP,vCol; varying vec4 vD; varying vec3 vS;
 void main(){ vec3 s=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
  vS=s; vL=position*s; vNl=normal; vec4 p=instanceMatrix*vec4(position,1.); vP=p.xyz; vN=normalize(mat3(instanceMatrix)*(normal/(s*s))); vCol=aCol; vD=aData;
  gl_Position=projectionMatrix*viewMatrix*p; }`;
-const FACADE_F = LIGHT + /* glsl */`
+const FACADE_F = LIGHT + SURF + /* glsl */`
 varying vec3 vL,vNl,vN,vP,vCol; varying vec4 vD; varying vec3 vS;
 vec3 lampTone(float r){ return r<.46?vec3(.74,.87,1.):r<.74?vec3(.30,.58,1.):r<.90?vec3(.92,.84,.74):vec3(.07,.24,1.); }
 // Looks through the glass into a little made-up room.
@@ -50,16 +50,17 @@ void main(){
   if(st>5.5){ float pulse=vD.z>.5?.55+.45*sin(uTime*2.+seed*6.+vL.y*.05):1.; gl_FragColor=vec4(fogged(vCol*vD.w*pulse*mix(1.,.4,uDawn),vP),1.); return; }
   vec3 alb=vCol, em=vec3(0.); float gloss=.25; vec2 f=vec2(0.); vec3 T;
   bool side=abs(vNl.y)<.5;
+  bool pale=dot(vCol,vec3(.33))>.16; float lay=pale&&(st<3.5||st>4.5)?0.:1.; vec2 sz=vec2(lay<.5?2.6:2.7);
   if(side){
     #ifdef CYL
     f=vec2(atan(vL.z/vS.z,vL.x/vS.x)*vS.x*.5,vL.y); T=vec3(-n.z,0.,n.x);
     #else
     bool ax=abs(vNl.x)>.5; f=vec2(ax?vL.z+vS.z*.5:vL.x+vS.x*.5,vL.y); T=ax?vec3(0,0,1):vec3(1,0,0);
     #endif
-    vec2 fw=fwidth(f)+1e-4;
+    vec2 fw=fwidth(f)+1e-4; vec2 su=f/sz+seed*vec2(3.7,5.3),sx=dFdx(f)/sz,sy=dFdy(f)/sz;
     float grime=vn(f*vec2(.5,.09)+seed*31.)*.5+vn(f*vec2(2.3,.5)+seed)*.3;
     bool glassy=(st>1.5&&st<2.5)||st>4.5; alb*=.86+.22*grime;
-    if(uDetail>.5&&dist<130.){ float k=smoothstep(130.,25.,dist); vec2 ps=glassy?vec2(2.1,3.7):vec2(3.1,1.55),pf=abs(fract(f/ps+vec2(.5*step(.5,fract(f.y/ps.y*.5)),0.))-.5); float seam=smoothstep(.488,.498,max(pf.x,pf.y)); alb*=1.-.55*seam*k; if(!glassy){ float v=fbm(f*vec2(.9,1.3)+seed*17.+fbm(f*2.1+seed)*1.6),vein=smoothstep(.035,.0,abs(v-.5)); alb=mix(alb,alb*.52,vein*k*.7); alb*=.92+.14*vn(f*26.); gloss+=.30*k; } else gloss+=.35*k; }
+    if(uDetail>.5&&dist<130.){ float k=smoothstep(130.,25.,dist); vec2 ps=glassy?vec2(2.1,3.7):vec2(3.1,1.55),pf=abs(fract(f/ps+vec2(.5*step(.5,fract(f.y/ps.y*.5)),0.))-.5); float seam=smoothstep(.488,.498,max(pf.x,pf.y)); alb*=1.-.55*seam*k; if(!glassy){ vec3 sc=surfC(su,lay,sx,sy),sn=surfN(su,lay,sx,sy); float big=vn(f*.21+seed*23.); sc=pow(sc,vec3(lay<.5?2.2:1.9)); alb*=mix(vec3(1.),sc,k)*(.78+.44*big)*(1.+clamp(sn.y*1.6+sn.x*.5,-.6,.9)*k); n=normalize(n+(T*sn.x+vec3(0.,1.,0.)*sn.y)*(lay<.5?.9:1.6)*k); gloss=mix(gloss,mix(.95,.12,sn.z)+(lay<.5?.25:0.),k); } else gloss+=.35*k; }
     if(st>.5){
       vec2 cw=st<1.5?vec2(3.1,3.1):st<2.5?vec2(2.1,3.7):st<3.5?vec2(3.6,3.5):st<4.5?vec2(7.,6.):vec2(2.8,4.2);
       vec2 mg=st<1.5?vec2(.24,.24):st<2.5?vec2(.06,.20):st<3.5?vec2(.14,.22):st<4.5?vec2(.28,.33):vec2(.05,.05);
@@ -89,7 +90,7 @@ void main(){
       if(st>3.5&&st<4.5) alb*=.75+.3*sin(f.x*5.)*exp(-dist*.03);
     } else { alb*=.85+.3*step(.06,fract(f.y*.5))*step(.04,fract(f.x*.4)); }
   } else {
-    float pd=smoothstep(.5,.62,fbm(vP.xz*.22+seed)); alb*=.5+.4*vn(vP.xz*1.7); gloss=mix(.2,1.,pd);
+    float pd=smoothstep(.5,.62,fbm(vP.xz*.22+seed)); vec2 tu=vP.xz/2.7,tx=dFdx(tu),ty=dFdy(tu); if(uDetail>.5&&dist<130.){ float k=smoothstep(130.,25.,dist); vec3 sn=surfN(tu,lay,tx,ty); alb*=mix(vec3(1.),surfC(tu,lay,tx,ty),k); n=normalize(n+vec3(sn.x,0.,sn.y)*.7*k*(1.-pd)); } alb*=.5+.4*vn(vP.xz*1.7); gloss=mix(.2,1.,pd);
   }
   alb*=mix(.45,1.,smoothstep(0.,1.6,vL.y))*mix(.72,1.,smoothstep(0.,1.2,vS.y-vL.y));
   vec3 c=alb*lightAt(vP,n)*1.35+em;
@@ -100,19 +101,22 @@ void main(){
   gl_FragColor=vec4(fogged(c,vP),1.);
 }`;
 
-const GROUND_F = LIGHT + SKY + /* glsl */`
+const GROUND_F = LIGHT + SKY + SURF + /* glsl */`
 varying vec3 vP; uniform sampler2D uRefl; uniform mat4 uReflM; uniform float uReflOn;
 vec2 rip(vec2 p){ vec2 o=vec2(0.); for(int i=0;i<2;i++){ vec2 q=p*(1.6+float(i)*.9)+float(i)*7.3; vec2 id=floor(q); float r=h21(id+float(i)*19.); float t=fract(uTime*(1.1+r*.5)+r*7.); vec2 c=fract(q)-.5-(vec2(h21(id+3.),h21(id+8.))-.5)*.5; float d=length(c); float w=sin((d-t*.48)*46.)*smoothstep(.10,.0,abs(d-t*.48))*(1.-t); o+=c/max(d,.01)*w; } return o; }
 void main(){
   vec3 V=cameraPosition-vP; float dist=length(V); V/=dist; vec2 p=vP.xz; float near=exp(-dist*.02);
   float land=step(${LAND.x0}.,p.x)*step(p.x,${LAND.x1}.)*step(${LAND.z0}.,p.y)*step(p.y,${LAND.z1}.);
   vec3 alb,gl=vec3(0.); float wet; vec2 dn=vec2(0.); float fw=max(fwidth(p.x),fwidth(p.y));
+  vec2 au=p/3.,gu=p/2.3,ax=dFdx(au),ay=dFdy(au),gx=dFdx(gu),gy=dFdy(gu); vec3 rel=vec3(0.,0.,.6);
   if(land>.5){
     vec2 q=mod(p+40.,80.)-40.; vec2 a=abs(q); float mx=max(a.x,a.y);
     float n1=vn(p*9.),pud=fbm(p*.085+3.);
     wet=smoothstep(.44,.60,pud);
     if(mx>30.){
-      alb=vec3(.022,.025,.031)*(.85+.3*n1*near);
+      // two turned copies of the same asphalt, mixed by a slow pattern, so the repeat never shows
+      vec2 a2=vec2(au.y,-au.x)*.83+.37,bx=vec2(ax.y,-ax.x)*.83,by=vec2(ay.y,-ay.x)*.83; float w=smoothstep(.38,.62,vn(p*.16)); vec3 r2=surfN(a2,2.,bx,by); r2.xy=vec2(-r2.y,r2.x);
+      rel=mix(surfN(au,2.,ax,ay),r2,w); alb=vec3(.050,.055,.064)*mix(surfC(au,2.,ax,ay),surfC(a2,2.,bx,by),w)*(.8+.4*vn(p*.31));
       float pa=max(1.-fw*1.5,0.);
       vec2 e=40.-a; bool nsRoad=a.x>30.; bool ew=a.y>30.;
       if(nsRoad!=ew){ float cr=nsRoad?e.x:e.y,al=nsRoad?p.y:p.x,alq=nsRoad?a.y:a.x;
@@ -124,11 +128,12 @@ void main(){
     } else {
       vec2 sz=vec2(1.6,.8),sp=p/sz; sp.x+=.5*step(.5,fract(sp.y*.5)); vec2 t=fract(sp),ic=floor(sp); float ln=smoothstep(.0,.012+fw,min(min(t.x,1.-t.x)*sz.x,min(t.y,1.-t.y)*sz.y));
       float v=fbm(p*.75+h21(ic)*9.+fbm(p*2.3)*1.4),vein=smoothstep(.04,.0,abs(v-.5)); vec3 dk=vec3(.034,.038,.046)*(.7+.6*h21(ic)),wh=vec3(.30,.32,.35)*(.88+.16*h21(ic+4.));
-      float band=step(23.,mx)*step(mx,24.6)+step(.985,h21(ic+31.)); alb=mix(dk+vein*.05*near,wh-vein*.11*near,clamp(band,0.,1.))*mix(.55,1.,ln);
+      float band=step(23.,mx)*step(mx,24.6)+step(.985,h21(ic+31.)); band=clamp(band,0.,1.); vec2 ju=h21(ic+2.)*vec2(7.1,3.3); vec3 gc=surfC(gu+ju,3.,gx,gy),mc=surfC(gu*.9+ju,0.,gx*.9,gy*.9); rel=mix(surfN(gu+ju,3.,gx,gy),surfN(gu*.9+ju,0.,gx*.9,gy*.9),band);
+      gc=pow(gc,vec3(1.8)); mc=pow(mc,vec3(2.2)); alb=mix(dk*1.35*gc,wh*mc,band)*mix(.55,1.,ln);
       alb=mix(alb,vec3(.34,.36,.40),smoothstep(29.3,29.6,mx)); wet=max(wet*.8,.55); gl+=vec3(.50,.76,1.)*smoothstep(.05+fw,.015,abs(mx-28.0))*.55;
     }
     dn=(vec2(vn(p*3.+uTime*.6),vn(p*3.+9.-uTime*.5))-.5)*.05*wet+rip(p)*.16*near*uRain*(1.-uDawn)*(.35+wet);
-    dn+=(vec2(vn(p*14.),vn(p*14.+40.))-.5)*.07*(1.-wet)*near;
+    float film=smoothstep(.55,.95,wet); dn+=rel.xy*mix(.34,.03,film)*near; wet=clamp(wet*mix(1.25,.45,rel.z*(1.-film)),0.,1.);
   } else {
     alb=vec3(.008,.011,.02); wet=.92;
     dn=(vec2(vn(p*.35+uTime*.5),vn(p*.35+9.-uTime*.4))-.5)*.20+(vec2(vn(p*1.3-uTime),vn(p*1.3+5.+uTime))-.5)*.12*exp(-dist*.006); dn+=rip(p)*.12*near*uRain*(1.-uDawn);
@@ -144,8 +149,8 @@ void main(){
     vec3 R=reflect(-V,n); refl=fogTint(vP+R*90.)*1.3+mix(vec3(0.),skyCol(vec3(R.x,abs(R.y),R.z)),.6);
     for(int i=1;i<5;i++){ float t=float(i)*9.; refl+=lmap(p+R.xz*t+dn*30.,1.5+float(i)*.3)*exp(-abs(R.y)*t*.16)*.32; }
   }
-  vec3 c=alb*lightAt(vec3(p.x,.01,p.y),vec3(0,1,0))*1.5;
-  c=mix(c,refl,fr*mix(.55,1.,wet)); c+=gl*mix(1.,.2,uDawn); if(false){ float oil=smoothstep(.62,.74,fbm(p*.4+40.))*wet*near; c+=oil*.10*(.5+.5*cos(6.28*(vec3(0.,.33,.67)+fbm(p*1.3)*2.+ndv)))*(length(refl)+.15); }
+  vec3 tl=lmap(p+vec2(5.,0.),2.5)-lmap(p-vec2(5.,0.),2.5),tm=lmap(p+vec2(0.,5.),2.5)-lmap(p-vec2(0.,5.),2.5); vec2 ld=vec2(dot(tl,vec3(.33)),dot(tm,vec3(.33))); ld/=length(ld)+.05; vec3 c=alb*lightAt(vec3(p.x,.01,p.y),vec3(0,1,0))*1.5*(1.+clamp(dot(rel.xy,ld)*2.2,-.7,1.4)*near*(1.-wet*.6));
+  c=mix(c,refl,fr*mix(.38,1.,wet)); c+=gl*mix(1.,.2,uDawn); if(false){ float oil=smoothstep(.62,.74,fbm(p*.4+40.))*wet*near; c+=oil*.10*(.5+.5*cos(6.28*(vec3(0.,.33,.67)+fbm(p*1.3)*2.+ndv)))*(length(refl)+.15); }
   if(land<.5&&p.y<${LAND.z1 + 1.5}) c+=vec3(.2,.5,.35)*.0;
   if(uSense>.01){ float d=length(p-uPlayer.xz); c+=vec3(.05,.11,.015)*uSense*smoothstep(.95,1.,abs(fract(d*.02-uTime*.5)*2.-1.))*exp(-d*.018); }
   gl_FragColor=vec4(fogged(c,vP),1.);
@@ -275,7 +280,7 @@ export class City {
     const q = this.lx ||= rng(5150); for (let k = 0; k < 14; k++) { const e = q.int(0, 3), t = q.range(-25, 25), a = e < 2 ? t : (e === 2 ? 25.5 : -25.5), b = e < 2 ? (e ? 25.5 : -25.5) : t; this.tree(X + a, ph + .7, Z + b, q.range(.7, 1.15), q); } this.put(6, X + q.pick([-23, 23]), ph + .76, Z, 5, .06, 16, { col: '#3f9dff', glow: .9 });
   }
   dressTower(x, y, z, w, h, cyl, last) {
-    const q = this.lx ||= rng(5150), W = '#c8d0d8'; for (let v = y + q.range(10, 16); v < y + h - 6; v += q.range(11, 19)) { this.put(0, x, v, z, w + 1.5, .32, w + 1.5, { col: W, cyl }); if (q.chance(.35)) this.put(6, x, v - .1, z, w + 1.1, .09, w + 1.1, { col: q.chance(.6) ? '#dcecff' : '#3d8dff', glow: 1.3, cyl }); }
+    if (last) (this.tops ||= []).push({ x, z, top: y + h, w }); const q = this.lx ||= rng(5150), W = '#c8d0d8'; for (let v = y + q.range(10, 16); v < y + h - 6; v += q.range(11, 19)) { this.put(0, x, v, z, w + 1.5, .32, w + 1.5, { col: W, cyl }); if (q.chance(.35)) this.put(6, x, v - .1, z, w + 1.1, .09, w + 1.1, { col: q.chance(.6) ? '#dcecff' : '#3d8dff', glow: 1.3, cyl }); }
     if (h > 50 && q.chance(.75)) { const v = y + h * q.range(.45, .7); this.put(5, x, v, z, w + 3, 7, w + 3, { col: '#1a2836', seed: q(), dens: .95, cyl }); this.put(0, x, v + 7, z, w + 4.4, .5, w + 4.4, { col: W, cyl }); this.put(0, x, v - .5, z, w + 4.4, .5, w + 4.4, { col: W, cyl }); if (!cyl) for (const s of [-1, 1]) for (let k = 0; k < 3; k++) this.tree(x + s * (w / 2 + .9), v + 7.5, z + (k - 1) * w * .3, .42, q); }
     if (!last && !cyl) for (const [a, b] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { this.tree(x + a * (w / 2 - 1.3), y + h, z + b * (w / 2 - 1.3), q.range(.55, .85), q); }
     if (last) { const r0 = w * .5; for (const s of [-1, 1]) for (const e of [0, 1]) this.put(0, x + (e ? 0 : s * (r0 - .2)), y + h, z + (e ? s * (r0 - .2) : 0), e ? w : .4, 5, e ? .4 : w, { col: '#1a222b' }); this.put(6, x, y + h + 5, z, w + .3, .22, w + .3, { col: '#dcecff', glow: 1.7, cyl }); if (w > 13) { this.put(6, x + w * .2, y + h + .05, z, w * .36, .06, w * .5, { col: '#3f9dff', glow: .9 }); this.put(6, x - w * .22, y + h + .05, z, 7.5, .08, 7.5, { col: '#dcecff', glow: 1.2, cyl: true }); this.put(0, x - w * .22, y + h + .08, z, 6.9, .08, 6.9, { col: '#11161c', cyl: true }); } }
