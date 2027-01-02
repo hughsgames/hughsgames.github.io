@@ -49,7 +49,7 @@ export class Renderer {
         x*=1.-r*mix(1.25,.45,dawn);
         x=tone(x*mix(1.3,.92,dawn));
         float l=dot(x,vec3(.2126,.7152,.0722));
-        x=mix(x,x*vec3(1.02,.99,.97)+vec3(.001,.005,.007)*(1.-l),1.-dawn);
+        x=mix(x,x*vec3(.97,1.,1.045)+vec3(.0,.002,.007)*(1.-l),1.-dawn);
         x=mix(vec3(l),x,1.16);x=mix(x*x*(3.-2.*x),x,mix(.62,.9,dawn));
         if(sense>.01){vec3 s=mix(vec3(l)*vec3(.30,.62,.58),x,.42);x=mix(x,s*.82,sense*.9)+vec3(.02,.12,.09)*sense*smoothstep(.12,.55,r);}
         x+=red*vec3(.5,.1,.3)*r*2.;

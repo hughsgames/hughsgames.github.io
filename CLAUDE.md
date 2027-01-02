@@ -232,6 +232,9 @@ CDN; fonts are in `nightjar/fonts` (Open Font License).
 | `render.js` | quality settings, the mirror pass for wet streets, glow, rain, the finished picture |
 | `models.js` `life.js` `signs.js` `audio.js` `input.js` `ui.js` | people and robots; crowds and traffic; sign pictures; sound and music made in code; controls; windows |
 
+- **The look.** Vesper is rich, spotless and run by an AI called Lumen: black glass, white stone, ice-blue light. Red is kept
+  for tail lights and danger. `City.paint` turns any other colour given to `put` or `light` into this palette. Trees are drawn
+  in groups near the camera only (`groves`); before that they were 15 million triangles.
 - **The plot, so it stays consistent.** Wren wiped their own memory so that Halcyon couldn't read it. The rain carries Hush,
   a drug that makes people forget; it has really rained for three years, not forty. Night Radio is Iris, Wren's mother and
   Odalys's daughter ("Finch & Daughter"), and the radio tune is the lullaby that stops the storm engine. Wren can be a boy

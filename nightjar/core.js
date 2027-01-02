@@ -40,10 +40,10 @@ float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return f
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+17.1;a*=.5;}return s;}
 vec3 lmap(vec2 p,float lod){vec3 c=textureLod(uLightMap,p/${LMAP}.+.5,lod).rgb;c=c*c*2.1;float l=dot(c,vec3(.33));return max(mix(vec3(l),c,1.35),0.);}
-vec3 skyHorizon(){return mix(vec3(.019,.028,.031),vec3(1.05,.56,.38),uDawn);}
+vec3 skyHorizon(){return mix(vec3(.012,.022,.044),vec3(1.05,.56,.38),uDawn);}
 vec3 fogTint(vec3 p){
   float h=exp(-max(p.y,0.)/150.);
-  vec3 night=mix(vec3(.006,.010,.014),vec3(.017,.026,.029),h)+lmap(p.xz,5.5)*.075*h;
+  vec3 night=mix(vec3(.003,.007,.015),vec3(.009,.018,.036),h)+lmap(p.xz,5.5)*.075*h;
   vec3 day=mix(vec3(.40,.38,.56),vec3(.92,.50,.34),h);
   return mix(night,day,uDawn)+uFlash*vec3(.16,.17,.26);
 }
@@ -57,7 +57,7 @@ vec3 lightAt(vec3 p,vec3 n){
   float h=max(p.y,0.);
   vec3 near=lmap(p.xz+n.xz*4.,1.5)*exp(-h/8.)*.85*(.55+.45*clamp(1.-n.y,0.,1.)+.35*max(n.y,0.));
   vec3 wide=lmap(p.xz+n.xz*16.,4.5)*exp(-h/30.)*.13;
-  vec3 amb=mix(vec3(.009,.012,.018),vec3(.019,.026,.034),n.y*.5+.5);
+  vec3 amb=mix(vec3(.008,.013,.022),vec3(.018,.029,.046),n.y*.5+.5);
   vec3 c=near+wide+amb;
   vec3 L=p-uLampPos;float d=length(L);vec3 l=L/max(d,.01);
   float cone=smoothstep(.72,.95,dot(l,uLampDir));
@@ -75,7 +75,7 @@ vec3 skyCol(vec3 d){
   float c=fbm(q*1.1+uTime*.008);float c2=fbm(q*2.7-uTime*.013+c);
   float cl=smoothstep(.32,.8,c*.65+c2*.4);
   vec3 night=mix(skyHorizon(),vec3(.003,.005,.008),pow(up,.45));
-  night+=cl*mix(vec3(.060,.030,.018),vec3(.010,.030,.033),c2)*(1.-up*.65);
+  night+=cl*mix(vec3(.014,.026,.052),vec3(.030,.040,.058),c2)*(1.-up*.65);
   night+=uFlash*cl*vec3(.9,.95,1.5)*smoothstep(.0,.3,up);
   float s=max(dot(d,uSun),0.);
   vec3 day=mix(vec3(1.1,.60,.40),vec3(.24,.36,.66),pow(up,.5));
@@ -113,12 +113,12 @@ export function litMaterial({ side = THREE.FrontSide, transparent = false, opaci
         float rim=pow(1.-max(dot(n,v),0.),3.);
         vec3 L=lightAt(vP,n);L=mix(L,vec3(dot(L,vec3(.33))),.38*(1.-uDawn));vec3 c=vC*L*1.6+rim*(lmap(vP.xz,3.)*exp(-vP.y/60.)*.8+mix(vec3(.05,.04,.1),vec3(.4,.25,.15),uDawn));
         #ifdef INSIDE
-        c=vC*(vec3(.10,.11,.13)+vec3(.55,.30,.10)*max(dot(n,normalize(vec3(0.,1.,0.))),0.)*.35+uFlash*.5+uDawn*.9)+rim*vec3(.05,.035,.02)*(1.+uDawn*6.);
+        c=vC*(vec3(.10,.11,.13)+vec3(.14,.30,.55)*max(dot(n,normalize(vec3(0.,1.,0.))),0.)*.35+uFlash*.5+uDawn*.9)+rim*vec3(.02,.04,.07)*(1.+uDawn*6.);
         #endif
         #ifdef GLOSS
         if(vG<.01){vec3 R=reflect(-v,n);float f=.10+.9*pow(1.-max(dot(n,v),0.),4.);float y=vP.y+R.y*26.;
           vec3 e=fogTint(vP+R*90.)*2.+lmap(vP.xz+R.xz*26.,2.5)*exp(-max(y,0.)/38.)*.7+mix(vec3(0.),vec3(1.1,.62,.45),uDawn*max(R.y,0.));
-          float w=smoothstep(.78,.95,vn(vec2(atan(R.z,R.x)*11.,R.y*15.+vP.y*.05)+vP.xz*.03))*smoothstep(.75,.1,abs(R.y));e+=w*mix(vec3(1.,.55,.22),vec3(1.,.2,.28),h11(floor(vP.x*.02)))*.55*(1.-uDawn);
+          float w=smoothstep(.78,.95,vn(vec2(atan(R.z,R.x)*11.,R.y*15.+vP.y*.05)+vP.xz*.03))*smoothstep(.75,.1,abs(R.y));e+=w*mix(vec3(.75,.88,1.),vec3(.20,.48,1.),h11(floor(vP.x*.02)))*.55*(1.-uDawn);
           c=c*.8+e*f*1.25;}
         #endif
         c+=vC*vG*uGlow;

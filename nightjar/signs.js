@@ -1,10 +1,10 @@
 // All the writing in Vesper: shop signs, tall blade signs and big adverts, painted once into one picture.
 import { THREE, rng, shared, LIGHT } from './core.js';
 
-const WIDE = ['HOT NOODLES', 'TEA & TOAST', 'NEURAL INK', 'FLYING CARS', 'OPEN ALL NIGHT', 'HOTEL ORBIT', 'MEMORY SHOP', 'LANTERN SHOP', 'CAFE ZERO', 'GOOD SOUP', 'ROBOT CLINIC', 'SPARE PARTS', 'BOOKS', 'CLOUD NINE', 'DUMPLINGS', 'NIGHT POST',
-  'FINCH & DAUGHTER', 'FIZZ BAR', 'BOOTS', 'RADIO HUT', 'CHROME', 'SLEEP PODS', 'BATTERIES', 'ARCADE', 'CAKE', 'DREAM BAR', 'DROID HOSPITAL', 'MAPS', 'WARM COATS', 'NIGHT MARKET', 'GARDEN', 'PARCELS'];
-const TALL = ['NOODLES', 'HOTEL', 'ARCADE', 'TEA', 'SOUP', 'CARS', 'VESPER', 'DREAMS', 'CHROME', 'RADIO', 'LAMPS', 'CAKE', 'DROIDS', 'BUNS', 'GLOW', 'OPEN'];
-const HUES = ['#ff2f4f', '#ffb02e', '#ff6a2e', '#eaf4ff', '#ff3fa0', '#ffd24a', '#b6ff3c', '#ff2f4f', '#9fd8ff'];
+const WIDE = ['HOT NOODLES', 'AZUR', 'NEURAL INK', 'TANAGER MOTORS', 'LUMEN CARE', 'HOTEL ORBIT', 'ARCHIVE NINE', 'PRIVATE SKY', 'CAFE ZERO', 'THE RESERVE', 'ROBOT CLINIC', 'SILICA', 'BOOKS', 'CLOUD NINE', 'OBSIDIAN', 'NIGHT POST',
+  'FINCH & DAUGHTER', 'NORTH GLASS', 'ATELIER 88', 'RADIO HOUSE', 'CHROME', 'SLEEP SUITES', 'VOLT', 'GALLERY', 'PALE & CO', 'DREAM BAR', 'HALCYON AIR', 'MERCER', 'WHITE ROOM', 'NIGHT MARKET', 'GARDEN CLUB', 'COURIER'];
+const TALL = ['NOODLES', 'HOTEL', 'GALLERY', 'AZUR', 'LUMEN', 'CARS', 'VESPER', 'DREAMS', 'CHROME', 'RADIO', 'SILICA', 'SUITES', 'ROBOTS', 'VOLT', 'GLASS', 'OPEN'];
+const HUES = ['#eaf4ff', '#9fcbff', '#eaf4ff', '#5ea6ff', '#eaf4ff', '#cfe4ff', '#3d8dff', '#eaf4ff', '#8fc4ff'];
 const S = 2048;
 
 // Vesper's own alphabet: little made-up glyphs of arcs, dots and bars.
@@ -31,48 +31,34 @@ function paint() {
   WIDE.forEach((t, i) => {
     const X = (i % 4) * 512, Y = (i >> 2) * 128, col = HUES[i % HUES.length], c2 = HUES[(i * 5 + 3) % HUES.length];
     x.save(); x.beginPath(); x.rect(X, Y, 512, 128); x.clip();
-    const solid = i % 4 === 3; if (solid) { x.fillStyle = col; x.globalAlpha = .8; x.fillRect(X + 6, Y + 6, 500, 116); x.globalAlpha = 1; }
-    else { x.lineWidth = 4; neon(x, c2, 12, () => { x.beginPath(); x.roundRect(X + 12, Y + 12, 488, 104, 20); x.stroke(); }); }
-    const g = r.chance(.6); let px = 72; x.font = font(px); while (x.measureText(t).width > (g ? 340 : 440)) { px -= 4; x.font = font(px); }
-    if (solid) { x.fillStyle = '#120818'; x.fillText(t, X + 256 + (g ? 45 : 0), Y + 68); } else neon(x, col, 16, () => x.fillText(t, X + 256 + (g ? 45 : 0), Y + 68));
+    const solid = i % 8 === 7; if (solid) { x.fillStyle = col; x.globalAlpha = .8; x.fillRect(X + 6, Y + 6, 500, 116); x.globalAlpha = 1; }
+    else { x.lineWidth = 2; neon(x, c2, 5, () => { x.beginPath(); x.moveTo(X + 40, Y + 112); x.lineTo(X + 472, Y + 112); x.stroke(); }); }
+    const g = r.chance(.6) && i % 3 === 1, classy = i !== 0 && i !== 16, font = p => classy ? `600 ${p}px "Saira Condensed", "Arial Narrow", sans-serif` : `${p}px "Tilt Neon", "Arial Rounded MT Bold", sans-serif`; let px = 72; x.letterSpacing = classy ? '7px' : '0px'; x.font = font(px); while (x.measureText(t).width > (g ? 340 : 440)) { px -= 4; x.font = font(px); }
+    if (solid) { x.fillStyle = '#04070c'; x.fillText(t, X + 256 + (g ? 45 : 0), Y + 68); } else neon(x, col, 8, () => x.fillText(t, X + 256 + (g ? 45 : 0), Y + 68));
     if (g) { x.lineWidth = 7; if (solid) { x.strokeStyle = '#120818'; glyph(x, r, X + 64, Y + 64, 72); } else { const s = r() * 1e6 | 0; neon(x, c2, 12, () => glyph(x, rng(s), X + 64, Y + 64, 72)); } }
     x.restore();
   });
   TALL.forEach((t, i) => {
     const X = i * 128, Y = 1024, col = HUES[(i * 2 + 1) % HUES.length], c2 = HUES[(i * 7 + 2) % HUES.length], s = r() * 1e6 | 0;
-    x.save(); x.beginPath(); x.rect(X, Y, 128, 512); x.clip(); x.lineWidth = 4;
-    neon(x, c2, 10, () => { x.beginPath(); x.roundRect(X + 10, Y + 10, 108, 492, 24); x.stroke(); });
+    x.save(); x.beginPath(); x.rect(X, Y, 128, 512); x.clip(); x.lineWidth = 2; x.letterSpacing = '0px';
+    neon(x, c2, 5, () => { x.beginPath(); x.moveTo(X + 14, Y + 24); x.lineTo(X + 14, Y + 488); x.stroke(); });
     if (i % 3 === 2) { x.lineWidth = 8; neon(x, col, 14, () => { const q = rng(s); for (let k = 0; k < 5; k++) glyph(x, q, X + 64, Y + 66 + k * 95, 76); }); }
-    else { const n = t.length, st = Math.min(92, 460 / n); x.font = font(Math.min(78, st * .95)); neon(x, col, 14, () => { for (let k = 0; k < n; k++) x.fillText(t[k], X + 64, Y + 256 + (k - (n - 1) / 2) * st); }); }
+    else { const n = t.length, st = Math.min(92, 460 / n); x.font = font(Math.min(78, st * .95)); x.font = `600 ${Math.min(78, st * .95)}px "Saira Condensed", sans-serif`; neon(x, col, 7, () => { for (let k = 0; k < n; k++) x.fillText(t[k], X + 64, Y + 256 + (k - (n - 1) / 2) * st); }); }
     x.restore();
   });
   const ad = (i, bg, fn) => { x.save(); x.translate(i * 512, 1536); x.beginPath(); x.rect(0, 0, 512, 512); x.clip(); const g = x.createLinearGradient(0, 0, 0, 512); bg.forEach((b, k) => g.addColorStop(k / (bg.length - 1), b)); x.fillStyle = g; x.fillRect(0, 0, 512, 512); fn(); x.restore(); };
   const txt = (t, y, px, col) => { x.font = font(px); x.fillStyle = col; x.fillText(t, 256, y); };
-  ad(0, ['#3a0a3c', '#c02a78'], () => { // socks
-    x.strokeStyle = '#ffe14d'; x.lineWidth = 46; x.lineCap = x.lineJoin = 'round';
-    for (const [dx, c1] of [[-70, '#ffe14d'], [70, '#b6ff3c']]) { x.strokeStyle = c1; x.beginPath(); x.moveTo(236 + dx, 110); x.lineTo(236 + dx, 240); x.lineTo(290 + dx, 290); x.stroke(); x.strokeStyle = '#3a0a3c'; x.lineWidth = 8; x.beginPath(); x.moveTo(214 + dx, 140); x.lineTo(258 + dx, 140); x.moveTo(214 + dx, 165); x.lineTo(258 + dx, 165); x.stroke(); x.lineWidth = 46; }
-    txt('SELF-DRYING SOCKS', 390, 50, '#fff'); txt('the future is warm', 455, 42, '#ffe14d');
-  });
-  ad(1, ['#240a4a', '#ff7a3c', '#ffd36b'], () => { // the sun museum
-    x.fillStyle = '#fff3c4'; x.beginPath(); x.arc(256, 210, 86, 0, 7); x.fill(); x.strokeStyle = '#fff3c4'; x.lineWidth = 12; for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283; x.beginPath(); x.moveTo(256 + Math.cos(a) * 108, 210 + Math.sin(a) * 108); x.lineTo(256 + Math.cos(a) * 142, 210 + Math.sin(a) * 142); x.stroke(); }
-    txt('REMEMBER THE SUN?', 405, 50, '#240a4a'); txt('museum, floor nine', 458, 36, '#240a4a');
-  });
-  ad(2, ['#07140c', '#1f6a3c'], () => { // tea
-    x.fillStyle = '#b6ff3c'; x.beginPath(); x.moveTo(140, 200); x.lineTo(350, 200); x.quadraticCurveTo(340, 320, 245, 320); x.quadraticCurveTo(150, 320, 140, 200); x.fill(); x.strokeStyle = '#b6ff3c'; x.lineWidth = 18; x.beginPath(); x.arc(355, 245, 32, -1.6, 1.8); x.stroke();
-    x.strokeStyle = '#eaffd0'; x.lineWidth = 10; for (let k = 0; k < 3; k++) { x.beginPath(); x.moveTo(195 + k * 50, 175); x.bezierCurveTo(165 + k * 50, 140, 225 + k * 50, 120, 195 + k * 50, 80); x.stroke(); }
-    txt('TEA FIXES IT', 395, 68, '#fff'); txt('most things, anyway', 455, 38, '#b6ff3c');
-  });
-  ad(3, ['#120a3a', '#5a2fd0'], () => { // moths
-    x.fillStyle = '#ffb0f0'; for (const s2 of [-1, 1]) { x.beginPath(); x.moveTo(256, 230); x.bezierCurveTo(256 + s2 * 60, 60, 256 + s2 * 220, 80, 256 + s2 * 180, 210); x.bezierCurveTo(256 + s2 * 160, 330, 256 + s2 * 60, 320, 256, 230); x.fill(); }
-    x.fillStyle = '#120a3a'; x.beginPath(); x.ellipse(256, 215, 18, 86, 0, 0, 7); x.fill();
-    txt('FLY HOME', 400, 74, '#fff'); txt('tanager motors', 458, 40, '#ffb0f0');
-  });
+  const big = (t, y, px, col, sp = '4px') => { x.letterSpacing = sp; x.font = `600 ${px}px "Saira Condensed", sans-serif`; x.fillStyle = col; x.fillText(t, 256, y); x.letterSpacing = '0px'; };
+  ad(0, ['#02050a', '#0a1c38'], () => { for (let k = 0; k < 9; k++) { const h = 70 + Math.sin(k * 1.7) * 40 + k * 16; x.fillStyle = k % 3 === 1 ? '#3d8dff' : '#dfeaf6'; x.globalAlpha = .35 + k * .07; x.fillRect(92 + k * 38, 330 - h, 20, h); } x.globalAlpha = 1; big('PRIVATE SKY', 395, 74, '#fff'); big('homes above the weather', 455, 34, '#8fc4ff', '2px'); });
+  ad(1, ['#eef5fc', '#a9c9ec'], () => { x.strokeStyle = '#0a1626'; x.lineWidth = 5; for (let k = 0; k < 6; k++) { x.beginPath(); x.arc(256, 190, 24 + k * 22, .5 + k * .3, 4.9 + k * .22); x.stroke(); } big('HALCYON', 395, 84, '#0a1626', '8px'); big('dry air. clear mind.', 455, 36, '#1d4f9a', '2px'); });
+  ad(2, ['#010204', '#04102a'], () => { for (let k = 0; k < 420; k++) { const a = k * 2.39996, q = Math.sqrt(k / 420) * 128; x.fillStyle = k % 7 ? '#3d8dff' : '#fff'; x.globalAlpha = .3 + .7 * (k / 420); x.fillRect(256 + Math.cos(a) * q, 185 + Math.sin(a) * q, 4, 4); } x.globalAlpha = 1; big('LUMEN', 395, 92, '#fff', '14px'); big('I have taken care of it', 455, 36, '#8fc4ff', '2px'); });
+  ad(3, ['#060a10', '#1b2a3c'], () => { x.fillStyle = '#e8f1fa'; x.beginPath(); x.moveTo(70, 225); x.quadraticCurveTo(210, 120, 330, 165); x.lineTo(452, 212); x.quadraticCurveTo(300, 236, 70, 225); x.fill(); x.fillStyle = '#04070c'; x.beginPath(); x.moveTo(205, 160); x.quadraticCurveTo(270, 130, 335, 172); x.lineTo(215, 184); x.fill(); x.strokeStyle = '#3d8dff'; x.lineWidth = 7; x.beginPath(); x.moveTo(90, 252); x.lineTo(430, 240); x.stroke(); big('TANAGER', 395, 84, '#fff', '8px'); big('fly home', 455, 38, '#8fc4ff', '2px'); });
   return c;
 }
 export class Signs {
   constructor() { this.list = []; }
   // kind: w (wide 4:1), t (tall 1:4), a (advert, square)
-  add(kind, i, x, y, z, yaw, size, bright = 1) { this.list.push([kind, i, x, y, z, yaw, size, bright]); return kind === 'w' ? HUES[i % HUES.length] : kind === 't' ? HUES[(i * 2 + 1) % HUES.length] : ['#ff4fa3', '#ffb02e', '#8dff6a', '#8a5cff'][i % 4]; }
+  add(kind, i, x, y, z, yaw, size, bright = 1) { this.list.push([kind, i, x, y, z, yaw, size, bright]); return kind === 'w' ? HUES[i % HUES.length] : kind === 't' ? HUES[(i * 2 + 1) % HUES.length] : ['#3d7dff', '#58b4ff', '#8dff6a', '#8a5cff'][i % 4]; }
   build() {
     const tex = new THREE.CanvasTexture(paint()); tex.anisotropy = 8; tex.colorSpace = THREE.NoColorSpace; this.tex = tex;
     const n = this.list.length, g = new THREE.PlaneGeometry(1, 1), m = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({
