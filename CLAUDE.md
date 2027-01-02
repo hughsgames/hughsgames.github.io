@@ -223,7 +223,8 @@ CDN; fonts are in `nightjar/fonts` (Open Font License).
 | `index.html` | the page, the CSS, the title screen, the HUD markup |
 | `game.js` | the player, the car, the grapple, the story runner, side jobs, chases, saving, the camera |
 | `story.js` | every line of dialogue, the steps of the story in order, clues, stolen memories, shop prices |
-| `humans.js` | the people: bodies, faces, hair, clothes, and the shader that bends their joints |
+| `humans.js` | loads the people, bends their joints, and shades skin, hair, cloth and eyes |
+| `people/*.bin` | the cast, built by `tools/make_people.py` from MakeHuman's public-domain (CC0) anatomy data. Don't hand-edit: change `CAST` in the tool and run it again |
 | `city.js` | grows the whole city from one seed: districts, towers, set pieces, what you can bump into, the wet street shader |
 | `cars.js` | the four cars you drive, the sky traffic, the Wardens' craft, headlight shafts, the cockpit |
 | `tech.js` | call signs, people scans, hologram replays, hacked billboards, the drone show, Wardens, sentries, news ribbons |

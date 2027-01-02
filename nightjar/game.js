@@ -6,7 +6,7 @@ import { makePip, lamplingGeo, makeBeam, ringGeo, ringMat, trinketGeo } from './
 import { Model } from './core.js';
 import { CARS, makeCar, Cockpit } from './cars.js';
 import { newCall, goodCall, dossier, Echo, Hacks, Swarm, Wardens, Sentries, tickers } from './tech.js';
-import { Crowd } from './humans.js';
+import { Crowd, loadPeople } from './humans.js';
 import { Life } from './life.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
@@ -43,7 +43,7 @@ class Game {
     this.audio = new Audio(); Object.assign(this.audio.vol, { music: pref.music, sound: pref.sound }); this.ui = new UI(this.audio); this.ui.read = pref.read; this.input = new Input($('view')); this.input.sens = .4 + pref.sens * 1.2;
     await step('Building the towers…'); try { await Promise.race([document.fonts.load('40px "Tilt Neon"'), new Promise(r => setTimeout(r, 2500))]); } catch {}
     this.city = new City(this.scene); this.city.generate(); await step('Plugging in the neon…'); this.city.build();
-    await step('Waking everyone up…'); this.life = new Life(this.scene, this.city, this.R.q.people); this.ui.prepMap(this.city); this.cast(); this.things(); this.gadgets();
+    await step('Waking everyone up…'); await loadPeople([...Object.values(WHO).filter(w => w.body).map(w => w.body.who), 'wren_boy', 'wren_girl', 'crowd_m1', 'crowd_m2', 'crowd_f1', 'crowd_f2'], k => { $('load').textContent = `Waking everyone up… ${Math.round(k * 100)}%`; }); this.life = new Life(this.scene, this.city, this.R.q.people); this.ui.prepMap(this.city); this.cast(); this.things(); this.gadgets();
     addEventListener('resize', () => this.R.resize()); this.wire(); this.applyStep(true);
     $('load').textContent = ''; $('play').disabled = false; $('play').textContent = this.hasSave ? 'Carry on' : 'Play'; $('fresh').hidden = !this.hasSave; $('play').focus(); $('drive').disabled = false; this.dare = readDare(); if (this.dare) { const d = this.dare; $('dare').hidden = false; $('dare').className = 'big'; $('dare').textContent = `Beat ${d.call}: ${RACES[d.race].name} in ${d.t.toFixed(1)}s`; }
     let last = performance.now(); const loop = now => { const dt = Math.min(.1, (now - last) / 1000); last = now; if (!this.frozen && !document.hidden) { this.frame(dt); this.R.render(); if (this.mode === 'play' && !document.hidden) this.R.pace(dt); } requestAnimationFrame(loop); }; requestAnimationFrame(loop);
@@ -62,7 +62,7 @@ class Game {
     const sc = this.scene; this.echo = new Echo(sc); this.hacks = new Hacks(sc, this.city.signs); this.hacks.paint(this.S.call); this.hacks.show(this.S.hacks); this.swarm = new Swarm(sc); this.wardens = new Wardens(sc, this.city); this.sentries = new Sentries(sc, this.city.sentryPosts); this.cockpit = new Cockpit(sc); tickers(sc, this.city.tickers || []);
     this.line = new THREE.Mesh(new Model().cyl(.03, .03, 1, { at: [0, .5, 0], color: '#8dffea', glow: 3 }, 6).ball(.14, { at: [0, 1, 0], color: '#d8fff6', glow: 4 }, 8, 6).build(), lit); this.line.visible = false; this.line.frustumCulled = false; sc.add(this.line);
   }
-  dress(make) { if (make) { if (this.hero) this.scene.remove(this.hero.mesh); this.hero = new Crowd(1, { sex: 'y', hero: true, hair: this.S.girl ? 'tail' : 'short', coat: 'jacket', eyes: '#5a3a1e' }); this.scene.add(this.hero.mesh); } this.hero.look(0, { coat: '#1c2226', skin: '#9c6440', leg: '#14181b', hair: '#24140e', umb: UMBS[this.S.umb % UMBS.length] }); }
+  dress(make) { if (make) { if (this.hero) this.scene.remove(this.hero.mesh); this.hero = new Crowd(1, { who: this.S.girl ? 'wren_girl' : 'wren_boy', hero: true, eyes: '#5a3a1e' }); this.scene.add(this.hero.mesh); } this.hero.look(0, { coat: '#1c2226', skin: '#b88662', leg: '#14181b', hair: '#24140e', umb: UMBS[this.S.umb % UMBS.length] }); }
   things() {
     const sc = this.scene, r = rng(808);
     this.clueMesh = []; for (const s of SITES) s.clues.forEach((c, k) => { const g = new THREE.Group(), m = new THREE.Mesh(new Model().box(.5, .5, .5, { at: [0, .25, 0], color: '#5a4030' }).box(.3, .05, .3, { at: [0, .53, 0], color: '#fff3d8', glow: .8 }).ring(.55, .03, { at: [0, .05, 0], rot: [Math.PI / 2, 0, 0], color: '#b6ff3c', glow: 2.4 }).build(), lit), b = makeBeam('#b6ff3c', .5, 14); g.add(m, b); g.position.set(...c.at); g.visible = false; sc.add(g); this.clueMesh.push({ g, b, site: s.id, k, c }); });

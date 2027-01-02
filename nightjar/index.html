@@ -56,6 +56,7 @@
   body.learned #keys,body.cockpit #keys,body.cockpit #mini{display:none}
   #comm{position:absolute;left:50%;top:78px;width:min(620px,64vw);margin-left:calc(min(620px,64vw) / -2);padding:9px 18px 11px;background:rgba(5,9,10,.8);border-top:3px solid var(--c);font-size:18px;line-height:1.4;text-align:center;opacity:0;transition:opacity .2s}#comm.on{opacity:1}#comm b{display:block;font:600 19px var(--neon);color:var(--c)}body.touch #comm{top:104px}#heat.on~#comm,#heat.on+#spd+#scan+#comm{top:120px}
   .notes{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}.notes button{aspect-ratio:1;font:600 44px var(--neon);color:var(--c);border:3px solid var(--c);background:#0a0e10}.notes .on{background:var(--c);color:#08090b;box-shadow:0 0 40px var(--c)}#stxt{font-size:21px;font-weight:600;min-height:1.6em}
+  body.talking #toasts{opacity:0}
   #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}#flash.go{animation:fl .5s}@keyframes fl{0%{opacity:.9}}
   #veil{position:fixed;inset:0;background:#05030c;opacity:0;pointer-events:none;transition:opacity .6s;z-index:2}#veil.on{opacity:1}
   #touch{display:none}body.touch.playing:not(.talking) #touch{display:block}body.touch #keys{display:none}#stick{display:none;position:fixed;width:120px;height:120px;border:3px solid rgba(246,239,255,.45);border-radius:50%;pointer-events:none}#nub{position:absolute;left:33px;top:33px;width:48px;height:48px;border-radius:50%;background:rgba(246,239,255,.6)}
