@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="description" content="Nightjar: an open-world flying-car mystery in a city where it has rained for forty years.">
+<meta name="description" content="Nightjar: an open-world flying-car thriller. You have until sunrise to remember why you forgot.">
 <title>Nightjar</title>
 <style>
   @font-face{font-family:'Tilt Neon';src:url(fonts/tilt-neon.woff2) format('woff2');font-display:swap}
@@ -54,6 +54,8 @@
   #scan{position:absolute;left:0;top:0;display:none;border-left:3px solid var(--lime);background:rgba(4,10,10,.8);padding:6px 12px;font-size:14px;line-height:1.35;color:#d6fff6;max-width:230px}#scan b{display:block;font:600 21px var(--neon)}
   #lock{display:block;margin:6px auto}.p-crack .opts button{text-align:center;font:600 30px var(--neon)}
   body.learned #keys,body.cockpit #keys,body.cockpit #mini{display:none}
+  #comm{position:absolute;left:50%;top:78px;width:min(620px,64vw);margin-left:calc(min(620px,64vw) / -2);padding:9px 18px 11px;background:rgba(5,9,10,.8);border-top:3px solid var(--c);font-size:18px;line-height:1.4;text-align:center;opacity:0;transition:opacity .2s}#comm.on{opacity:1}#comm b{display:block;font:600 19px var(--neon);color:var(--c)}body.touch #comm{top:104px}#heat.on~#comm,#heat.on+#spd+#scan+#comm{top:120px}
+  .notes{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}.notes button{aspect-ratio:1;font:600 44px var(--neon);color:var(--c);border:3px solid var(--c);background:#0a0e10}.notes .on{background:var(--c);color:#08090b;box-shadow:0 0 40px var(--c)}#stxt{font-size:21px;font-weight:600;min-height:1.6em}
   #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}#flash.go{animation:fl .5s}@keyframes fl{0%{opacity:.9}}
   #veil{position:fixed;inset:0;background:#05030c;opacity:0;pointer-events:none;transition:opacity .6s;z-index:2}#veil.on{opacity:1}
   #touch{display:none}body.touch.playing:not(.talking) #touch{display:block}body.touch #keys{display:none}#stick{display:none;position:fixed;width:120px;height:120px;border:3px solid rgba(246,239,255,.45);border-radius:50%;pointer-events:none}#nub{position:absolute;left:33px;top:33px;width:48px;height:48px;border-radius:50%;background:rgba(246,239,255,.6)}
@@ -68,15 +70,15 @@
 <div id="hud">
   <div id="goal" class="calm"></div><div id="compass" class="calm"></div>
   <div id="purse" class="calm"><span id="money">0</span><div id="timer"></div></div>
-  <div id="place"></div><div id="heat" class="calm"><span></span><i></i></div><div id="spd" class="calm"><span><b id="kmh">0</b><small>km/h</small></span><span><b id="alt">0</b><small>m up</small></span></div><div id="scan" class="calm"></div><div id="marks" class="calm"></div><div id="aim" class="calm"></div>
+  <div id="place"></div><div id="heat" class="calm"><span></span><i></i></div><div id="spd" class="calm"><span><b id="kmh">0</b><small>km/h</small></span><span><b id="alt">0</b><small>m up</small></span></div><div id="scan" class="calm"></div><div id="comm" class="calm" aria-live="polite"></div><div id="marks" class="calm"></div><div id="aim" class="calm"></div>
   <canvas id="mini" class="calm" width="200" height="200"></canvas>
-  <div id="keys" class="calm"><span class="foot">Visor<kbd>Q</kbd><br>Grapple<kbd>Click</kbd><br>Jump, then hold to glide<kbd>Space</kbd><br></span><span class="fly">Up and down<kbd>Space</kbd><kbd>C</kbd><br>Fast<kbd>Shift</kbd><br>Spark<kbd>Click</kbd><br>Sit inside<kbd>V</kbd><br></span>Whistle for your car<kbd>F</kbd><br>Map<kbd>M</kbd> Notebook<kbd>J</kbd> Help<kbd>H</kbd></div>
+  <div id="keys" class="calm"><span class="foot">Visor<kbd>Q</kbd><br>Grapple<kbd>Click</kbd><br>Jump, then hold to glide<kbd>Space</kbd><br></span><span class="fly">Scanner<kbd>Q</kbd><br>Hop out<kbd>E</kbd><br>Up and down<kbd>Space</kbd><kbd>C</kbd><br>Fast<kbd>Shift</kbd><br>Spark<kbd>Click</kbd><br>Sit inside<kbd>V</kbd><br></span>Whistle for your car<kbd>F</kbd><br>Map<kbd>M</kbd> Notebook<kbd>J</kbd> Help<kbd>H</kbd></div>
   <div id="toasts"></div><div id="prompt" class="calm"></div><div id="bigtitle"></div>
 </div>
 <div id="touch">
   <button data-act="jump" style="--x:24px;--y:30px">Up</button><button data-act="use" id="tuse" style="--x:112px;--y:30px">Use</button><button data-act="boost" style="--x:24px;--y:118px">Fast</button>
   <button data-act="down" class="fly" style="--x:200px;--y:30px">Down</button><button data-act="zap" class="fly" style="--x:112px;--y:118px">Spark</button>
-  <button data-act="zap" class="foot" style="--x:112px;--y:118px">Zip line</button><button data-act="sense" class="sm foot" style="--x:120px;--y:206px">Visor</button><button data-act="call" class="sm foot" style="--x:32px;--y:206px">Car</button><button data-act="view" class="sm fly" style="--x:32px;--y:206px">Inside</button>
+  <button data-act="zap" class="foot" style="--x:112px;--y:118px">Zip line</button><button data-act="sense" class="sm" style="--x:120px;--y:206px">Scan</button><button data-act="call" class="sm foot" style="--x:32px;--y:206px">Car</button><button data-act="view" class="sm fly" style="--x:32px;--y:206px">Inside</button>
   <button data-act="map" class="top" style="--x:-130px">Map</button><button data-act="notes" class="top" style="--x:-46px">Notes</button><button data-act="menu" class="top" style="--x:46px">Pause</button>
   <div id="stick"><div id="nub"></div></div>
 </div>
@@ -84,10 +86,10 @@
 <div id="flash"></div><div id="veil"></div>
 <div id="title">
   <h1>Nig<i>h</i>tjar</h1>
-  <p class="sub">Forty years of rain. A city that never sleeps. Somebody is stealing its lights.</p>
+  <p class="sub">You wiped your own memory an hour ago. You had a very good reason.</p>
   <div class="row"><button class="big" id="play" disabled>Play</button><button id="dare" hidden></button><button id="drive" disabled>Just drive</button><button id="fresh" hidden>Start again</button><button id="aloud" aria-pressed="false">Read words aloud: off</button></div>
   <p id="load" role="status">Switching on the city…</p>
-  <p class="sign">Your call sign: <b id="call"></b> <button id="recall">Pick another</button></p>
+  <p class="sign">Your call sign: <b id="call"></b> <button id="recall">Pick another</button> <button id="who2">Wren: boy</button></p>
   <p class="home"><a href="../">Back to Hugh’s Games</a></p>
 </div>
 <div id="panel"><div id="pbox" role="dialog" aria-modal="true"><div id="pbody"></div><button id="pclose" aria-label="Close">✕</button></div></div>

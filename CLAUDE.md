@@ -214,7 +214,7 @@ When William asks for something "in both", he means this one and the iPhone app.
 
 ## Nightjar (January 2027)
 
-An open-world flying-car mystery in `nightjar/`: an original neon-noir city, Vesper, with its own story, cars and
+An open-world flying-car thriller in `nightjar/`: an original neon-noir city, Vesper, with its own story, cars and
 characters. It is meant to feel nothing like Polis World, and shares no code or saves with it. Three.js 0.170.0 from the
 CDN; fonts are in `nightjar/fonts` (Open Font License).
 
@@ -222,7 +222,8 @@ CDN; fonts are in `nightjar/fonts` (Open Font License).
 | --- | --- |
 | `index.html` | the page, the CSS, the title screen, the HUD markup |
 | `game.js` | the player, the car, the grapple, the story runner, side jobs, chases, saving, the camera |
-| `story.js` | every line of dialogue, the steps of the story in order, clues, lost things, shop prices |
+| `story.js` | every line of dialogue, the steps of the story in order, clues, stolen memories, shop prices |
+| `humans.js` | the people: bodies, faces, hair, clothes, and the shader that bends their joints |
 | `city.js` | grows the whole city from one seed: districts, towers, set pieces, what you can bump into, the wet street shader |
 | `cars.js` | the four cars you drive, the sky traffic, the Wardens' craft, headlight shafts, the cockpit |
 | `tech.js` | call signs, people scans, hologram replays, hacked billboards, the drone show, Wardens, sentries, news ribbons |
@@ -230,9 +231,15 @@ CDN; fonts are in `nightjar/fonts` (Open Font License).
 | `render.js` | quality settings, the mirror pass for wet streets, glow, rain, the finished picture |
 | `models.js` `life.js` `signs.js` `audio.js` `input.js` `ui.js` | people and robots; crowds and traffic; sign pictures; sound and music made in code; controls; windows |
 
+- **The plot, so it stays consistent.** Wren wiped their own memory so that Halcyon couldn't read it. The rain carries Hush,
+  a drug that makes people forget; it has really rained for three years, not forty. Night Radio is Iris, Wren's mother and
+  Odalys's daughter ("Finch & Daughter"), and the radio tune is the lullaby that stops the storm engine. Wren can be a boy
+  or a girl, so no line may say which. The clock (`CLOCK`) moves with the story, never with real time.
+- The car is the way to get about: the game always starts in the driving seat (`wake`), and people, clues and masts can
+  all be reached from it. Only the Halcyon break-in is on foot. `comm` lines play while you fly; `say` lines are scenes.
 - Save key `nightjar-save-1`, settings `nightjar-settings`. The save holds the story position as an index into `STEPS`
-  in `story.js`. **Adding or removing a step moves everyone's place**: bump the save's `v`, convert it in `upgrade()`, and
-  fix the numbers in `game.js` that compare `S.step` (car at 6, Halcyon's shield until 15, tower open at 21, and so on).
+  in `story.js`. **Adding or removing a step moves everyone's place**: bump the save's `v` and convert it in `upgrade()`.
+  `game.js` compares places with `AT('id')`, never with a number.
 - *Just drive* and friends' dares run on a throwaway save (`sandbox()`, `this.toy`); `save()` does nothing there.
 - A dare is a link, `?beat=race.time.CALL-7`, with no server behind it. Call signs come only from the word list in
   `tech.js`, and the link is ignored unless it fits exactly, so nobody can type a real name or a rude word into it.

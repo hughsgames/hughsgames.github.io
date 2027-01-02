@@ -2,9 +2,9 @@
 import { THREE, U, LIGHT, SKY, shared, pxScale, clamp } from './core.js';
 
 export const QUALITY = {
-  fast: { name: 'Fast', scale: 0.75, refl: 0, bloom: 4, msaa: 0, rain: 2500, far: 1700, people: 60 },
-  balanced: { name: 'Balanced', scale: 1, refl: 0.33, bloom: 5, msaa: 2, rain: 6000, far: 3600, people: 110 },
-  amazing: { name: 'Amazing', scale: 1.5, refl: 0.6, bloom: 6, msaa: 4, rain: 11000, far: 4200, people: 170 },
+  fast: { name: 'Fast', scale: 0.75, refl: 0, bloom: 4, msaa: 0, rain: 2500, far: 1700, people: 60, ao: 0 },
+  balanced: { name: 'Balanced', scale: 1, refl: 0.33, bloom: 5, msaa: 2, rain: 6000, far: 3600, people: 100, ao: 8 },
+  amazing: { name: 'Amazing', scale: 1.5, refl: 0.6, bloom: 6, msaa: 4, rain: 11000, far: 4200, people: 152, ao: 14 },
 };
 export function detectQuality(gl) {
   let n = ''; try { const e = gl.getExtension('WEBGL_debug_renderer_info'); n = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch {}
@@ -32,15 +32,19 @@ export class Renderer {
     this.up = M(`varying vec2 v;uniform sampler2D t;uniform vec2 px;uniform float k;
       void main(){vec3 c=vec3(0);for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){float w=(x==0?2.:1.)*(y==0?2.:1.);c+=w*texture2D(t,v+vec2(x,y)*px).rgb;}gl_FragColor=vec4(c/16.*k,1.);}`, { t: { value: null }, px: { value: new THREE.Vector2() }, k: { value: 1 } });
     this.up.blending = THREE.AdditiveBlending; this.up.transparent = true;
-    this.fin = M(`varying vec2 v;uniform sampler2D t,b;uniform float time,lens,dawn,sense,asp,fade,red;
+    this.fin = M(`varying vec2 v;uniform sampler2D t,b,dz;uniform float ao,far,dof,foc;uniform vec2 px;uniform float time,lens,dawn,sense,asp,fade,red;
       float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
       vec2 drops(vec2 u){vec2 o=vec2(0.);for(int i=0;i<2;i++){float s=7.+float(i)*6.;vec2 g=u*vec2(asp,1.)*s;float col=floor(g.x);g.y+=time*(.25+.5*h(vec2(col,i)));vec2 id=floor(g),f=fract(g)-.5;float r=h(id+float(i)*7.);
         if(r>.66){vec2 c=vec2(h(id+3.)-.5,h(id+5.)-.5)*.5;vec2 d=f-c;float m=smoothstep(.16*r,.0,length(d*vec2(1.,.75)));o+=d*m*1.1;}}return o;}
+      float lin(vec2 u){float d=texture2D(dz,u).x*2.-1.;return 2.*.15*far/(far+.15-d*(far-.15));}
+      float shade(vec2 u,float z){ float o=0.,a=h(u*731.)*6.28,R=clamp(.62/z,.003,.07); for(int i=0;i<14;i++){ if(float(i)>=ao)break; a+=2.4; float r=R*sqrt((float(i)+.5)/ao); float q=z-lin(u+vec2(cos(a),sin(a)*asp)*r); o+=smoothstep(.02+z*.002,.16+z*.004,q)*smoothstep(1.5,.35,q); } return 1.-o/ao*1.15; }
       vec3 tone(vec3 x){x*=.92;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
       void main(){
         vec2 u=v;if(lens>.01)u-=drops(v)*lens;
         vec2 c=u-.5;float r=dot(c,c);vec2 ca=c*r*.010;
         vec3 x=vec3(texture2D(t,u+ca).r,texture2D(t,u).g,texture2D(t,u-ca).b);
+        if(ao>.5){ float z=lin(u); if(dof>.01){ float k=dof*smoothstep(.5,3.5,abs(z-foc))*(z<foc?.35:1.); vec3 s=x;float w=1.; for(int i=0;i<16;i++){ float a=float(i)*2.4,r=sqrt(float(i)+.6)*1.9*k; vec2 q=u+vec2(cos(a),sin(a))*r*px*1.5; float g=lin(q)>foc-.4?1.:.08; s+=min(texture2D(t,q).rgb,vec3(5.))*g; w+=g; } x=s/w; }
+          if(z<140.){ float A=mix(max(shade(u,z),.25),1.,clamp(dof*1.2,0.,1.)); float lum=dot(x,vec3(.3,.6,.1)); x*=mix(mix(A,1.,smoothstep(60.,140.,z)),1.,smoothstep(.35,1.4,lum)); } }
         x+=texture2D(b,u).rgb*mix(.19,.08,dawn);
         x*=1.-r*mix(1.25,.45,dawn);
         x=tone(x*mix(1.3,.92,dawn));
@@ -51,7 +55,7 @@ export class Renderer {
         x+=red*vec3(.5,.1,.3)*r*2.;
         x=pow(x,vec3(1./2.2))+(h(v*917.+fract(time))-.5)*.022;
         gl_FragColor=vec4(x*fade,1.);
-      }`, { t: { value: null }, b: { value: null }, time: { value: 0 }, lens: { value: 0 }, dawn: U.uDawn, sense: U.uSense, asp: { value: 1 }, fade: { value: 1 }, red: { value: 0 } });
+      }`, { t: { value: null }, b: { value: null }, dz: { value: null }, ao: { value: 0 }, far: { value: 3600 }, dof: { value: 0 }, foc: { value: 2 }, px: { value: new THREE.Vector2() }, time: { value: 0 }, lens: { value: 0 }, dawn: U.uDawn, sense: U.uSense, asp: { value: 1 }, fade: { value: 1 }, red: { value: 0 } });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: shared({}),
       vertexShader: 'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}',
@@ -91,7 +95,7 @@ export class Renderer {
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.fin.uniforms.asp.value = w / h;
     for (const t of this.targets || []) t.dispose();
     const T = (a, b, o) => new THREE.WebGLRenderTarget(Math.max(2, a | 0), Math.max(2, b | 0), { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
-    this.main = T(W, H, { samples: this.q.msaa }); this.chain = [];
+    this.main = T(W, H, { samples: this.q.msaa }); if (this.q.ao) { this.main.depthTexture = new THREE.DepthTexture(W, H); this.main.depthTexture.type = THREE.UnsignedIntType; } this.chain = [];
     for (let i = 1; i <= this.q.bloom; i++) this.chain.push(T(W >> i, H >> i, { depthBuffer: false }));
     this.refl = this.q.refl ? T(W * this.q.refl, H * this.q.refl, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }) : null;
     this.targets = [this.main, ...this.chain, ...(this.refl ? [this.refl] : [])];
@@ -121,7 +125,7 @@ export class Renderer {
     let src = this.main.texture, w = this.W, h = this.H;
     this.chain.forEach((t, i) => { const u = this.down.uniforms; u.t.value = src; u.px.value.set(1 / w, 1 / h); u.first.value = i === 0 ? 1 : 0; this.pass(this.down, t); src = t.texture; w = t.width; h = t.height; });
     for (let i = this.chain.length - 1; i > 0; i--) { const t = this.chain[i], u = this.up.uniforms; u.t.value = t.texture; u.px.value.set(1 / t.width, 1 / t.height); this.pass(this.up, this.chain[i - 1]); }
-    const f = this.fin.uniforms; f.t.value = this.main.texture; f.b.value = this.chain[0].texture; f.time.value = U.uTime.value % 1000; f.lens.value = this.lens * clamp(1 - U.uDawn.value);
+    const f = this.fin.uniforms; f.t.value = this.main.texture; f.b.value = this.chain[0].texture; f.time.value = U.uTime.value % 1000; f.ao.value = this.q.ao || 0; f.dz.value = this.main.depthTexture || null; f.far.value = this.cam.far; f.px.value.set(1 / this.W, 1 / this.H); f.dof.value = this.dof || 0; f.foc.value = this.focus || 2; f.lens.value = this.lens * clamp(1 - U.uDawn.value);
     this.pass(this.fin, null);
   }
 }

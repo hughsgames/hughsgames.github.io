@@ -39,8 +39,10 @@ vec3 room(vec2 g,vec2 sz,vec3 rd,float s,vec3 tone){
   vec3 d=vec3(rd.x,rd.y,max(rd.z,.05)); float D=sz.x*.9; vec3 p=vec3(g*sz,0.);
   vec3 t=vec3(d.x>0.?(sz.x-p.x)/d.x:-p.x/d.x, d.y>0.?(sz.y-p.y)/d.y:-p.y/d.y, D/d.z);
   float m=min(t.x,min(t.y,t.z)); vec3 h=p+d*m; vec3 c;
-  if(m==t.z){ vec2 q=h.xy/sz; float sh=step(.5,fract(q.y*4.))*step(.2,h21(floor(vec2(q.x*9.+s*9.,q.y*4.)))); c=mix(vec3(.5,.42,.4),vec3(h11(s+1.),h11(s+2.),h11(s+3.)),.5)*(.55+.45*sh); c+=step(h21(floor(vec2(q.x*14.,q.y*8.))+s),.1)*.6; }
+  if(m==t.z){ vec2 q=h.xy/sz; float rw=floor(q.y*4.),ry=fract(q.y*4.),cx=q.x*11.+rw*3.7,ix=floor(cx),fx=fract(cx); float it=step(.14,fx)*step(fx,.86)*step(ry,.22+.55*h21(vec2(ix,rw+s*9.)))*step(.07,ry)*step(q.y,.8); c=mix(vec3(.30,.26,.24)*(.7+.5*q.y),vec3(h21(vec2(ix,s)),h21(vec2(ix,s+2.)),h21(vec2(ix,s+4.)))*.8+.12,it); c*=mix(.35,1.,smoothstep(.02,.07,ry)); }
   else if(m==t.y) c=d.y>0.?vec3(1.5):vec3(.22,.16,.14); else c=mix(vec3(.5),vec3(h11(s+4.),h11(s+5.),h11(s+6.)),.5)*.7;
+  // somebody at home, seen against the light
+  float who=h11(s+11.),pt=D*.42/d.z; if(who>.58&&pt<m){ vec2 e=p.xy+d.xy*pt-vec2(sz.x*(.25+.5*h11(s+12.))+sin(uTime*(.2+who*.3)+s)*.18,0.); float y=e.y/1.75; float w=y<.5?.13:y<.84?mix(.16,.24,smoothstep(.5,.78,y)):.0; float body=step(abs(e.x),w)*step(0.,y),hd=step(length(vec2(e.x,(y-.93)*1.5)),.115); c=mix(c,vec3(.035,.03,.03),max(body,hd)); }
   return c*tone*mix(tone,vec3(1.),.35)*(1.35-.6*h.z/D);
 }
 void main(){
@@ -57,6 +59,7 @@ void main(){
     vec2 fw=fwidth(f)+1e-4;
     float grime=vn(f*vec2(.5,.09)+seed*31.)*.5+vn(f*vec2(2.3,.5)+seed)*.3;
     alb*=.30+.55*grime;alb*=1.-.45*smoothstep(.45,.9,vn(vec2(f.x*.7+seed*9.,f.y*.035)));
+    if(uDetail>.5&&dist<130.){ float k=smoothstep(130.,25.,dist); vec2 ps=st>1.5&&st<2.5?vec2(2.1,3.7):vec2(2.05,1.45),pf=abs(fract(f/ps)-.5); float seam=smoothstep(.482,.497,max(pf.x,pf.y)),bolt=smoothstep(.05,.02,length((pf-vec2(.45,.43))*ps)); alb*=1.-.6*seam*k; alb+=bolt*.06*k; float b0=fbm(f*4.+seed*9.); vec2 gr=vec2(b0-fbm(f*4.+seed*9.+vec2(.22,0.)),b0-fbm(f*4.+seed*9.+vec2(0.,.22))); n=normalize(n+(T*gr.x+vec3(0.,1.,0.)*gr.y)*1.1*k); alb*=1.-.45*k*smoothstep(.55,.9,vn(vec2(f.x*5.,f.y*.22+seed*7.))); alb*=.8+.45*vn(f*19.)*k+.2*(1.-k); gloss+=.35*k*smoothstep(.5,.8,vn(vec2(f.x*3.,f.y*.3+3.))); }
     if(st>.5){
       vec2 cw=st<1.5?vec2(3.1,3.1):st<2.5?vec2(2.1,3.7):st<3.5?vec2(3.6,3.5):st<4.5?vec2(7.,6.):vec2(2.8,4.2);
       vec2 mg=st<1.5?vec2(.24,.24):st<2.5?vec2(.06,.20):st<3.5?vec2(.14,.22):st<4.5?vec2(.28,.33):vec2(.05,.05);
@@ -86,6 +89,7 @@ void main(){
   } else {
     float pd=smoothstep(.5,.62,fbm(vP.xz*.22+seed)); alb*=.5+.4*vn(vP.xz*1.7); gloss=mix(.2,1.,pd);
   }
+  alb*=mix(.45,1.,smoothstep(0.,1.6,vL.y))*mix(.72,1.,smoothstep(0.,1.2,vS.y-vL.y));
   vec3 c=alb*lightAt(vP,n)*1.35+em;
   float fr=.03+.97*pow(1.-max(dot(n,V),0.),5.);
   vec3 R=reflect(-V,n); vec3 env=mix(fogTint(vP+R*120.)*1.7,skyHorizon(),clamp(R.y,0.,1.))+lmap(vP.xz+R.xz*22.,3.)*exp(-max(vP.y+R.y*22.,0.)/30.)*.9;
@@ -113,6 +117,7 @@ void main(){
         float dash=step(.5,fract(al*.125))*smoothstep(.18+fw,.10,cr); alb+=dash*vec3(.45,.36,.16)*pa;
         float zeb=step(24.,alq)*step(alq,28.)*step(.5,fract(cr*.5+.2))*step(cr,9.); alb+=zeb*vec3(.22)*max(pa,.3);
       }
+      if(near>.25){ vec2 mh=(fract((p-vec2(36.,7.))/vec2(80.,40.))-.5)*vec2(80.,40.); float md=length(mh); float ml=smoothstep(.62,.58,md); alb=mix(alb,vec3(.03)+.05*step(.5,fract(md*9.))*step(.5,fract(atan(mh.y,mh.x)*3.)),ml); float cr=abs(vn(p*.9)-.5)+.5*abs(vn(p*2.7)-.5); alb*=mix(.35,1.,smoothstep(.0,.035,cr)); float pt=step(.72,h21(floor(p/vec2(7.,5.)))); alb*=1.-.35*pt; }
       wet=max(wet,smoothstep(8.2,9.7,min(a.x>30.?e.x:99.,a.y>30.?e.y:99.))*.9);
     } else {
       vec2 t=fract(p*(mx>24.?.5:.25)); float ln=smoothstep(.0,.03+fw,min(min(t.x,1.-t.x),min(t.y,1.-t.y)));
@@ -137,7 +142,7 @@ void main(){
     for(int i=1;i<5;i++){ float t=float(i)*9.; refl+=lmap(p+R.xz*t+dn*30.,1.5+float(i)*.3)*exp(-abs(R.y)*t*.16)*.32; }
   }
   vec3 c=alb*lightAt(vec3(p.x,.01,p.y),vec3(0,1,0))*1.5;
-  c=mix(c,refl,fr*mix(.55,1.,wet));
+  c=mix(c,refl,fr*mix(.55,1.,wet)); if(land>.5&&near>.2){ float oil=smoothstep(.62,.74,fbm(p*.4+40.))*wet*near; c+=oil*.10*(.5+.5*cos(6.28*(vec3(0.,.33,.67)+fbm(p*1.3)*2.+ndv)))*(length(refl)+.15); }
   if(land<.5&&p.y<${LAND.z1 + 1.5}) c+=vec3(.2,.5,.35)*.0;
   if(uSense>.01){ float d=length(p-uPlayer.xz); c+=vec3(.05,.11,.015)*uSense*smoothstep(.95,1.,abs(fract(d*.02-uTime*.5)*2.-1.))*exp(-d*.018); }
   gl_FragColor=vec4(fogged(c,vP),1.);
@@ -185,6 +190,11 @@ export class City {
   }
   // Signs on whichever walls face a street
   wallSigns(r, x, z, w, d, h, out, n, D) {
+    { const q = this.q ||= rng(991), F = []; if (out.x) F.push([Math.sign(out.x), 0]); if (out.z) F.push([0, Math.sign(out.z)]); for (const [ax, az] of F) { const len = ax ? d : w, o = (ax ? w : d) / 2, at = (t, e) => [x + ax * (o + e) + az * t, z + az * (o + e) + ax * t], B = (t, y, e, lw, hh, dp, opt) => { const [a, b] = at(t, e); this.put(opt.glow ? 6 : 0, a, y, b, ax ? dp : lw, hh, ax ? lw : dp, { detail: true, ...opt }); };
+      for (let k = 0; k < 5; k++) { const t = q.range(-.44, .44) * len, y = 5 + q() * Math.max(2, h - 7); B(t, y, .38, 1.15, .82, .72, { col: '#2b2f31' }); B(t, y + .1, .76, .8, .6, .05, { col: '#0c0e0f' }); if (q.chance(.3)) B(t + .42, y + .62, .77, .07, .07, .05, { col: '#ff2f4f', glow: 4 }); }
+      for (let k = 0; k < 3; k++) { const t = q.range(-.47, .47) * len; B(t, 0, .14, .16, h * q.range(.5, .95), .16, { col: q.pick(['#2a2420', '#1f2628', '#33261c']) }); }
+      for (let k = 0; k < 2; k++) { if (h < 12 || q.chance(.35)) continue; const t = q.range(-.32, .32) * len, y = 7 + Math.floor(q() * (h - 10) / 3.1) * 3.1; B(t, y, .65, 3.4, .16, 1.3, { col: '#1b1f21' }); B(t, y + .16, 1.27, 3.4, .06, .05, { col: '#1b1f21' }); B(t, y + 1.05, 1.27, 3.4, .07, .06, { col: '#31383b' }); for (let g = -4; g <= 4; g++) B(t + g * .41, y + .16, 1.27, .04, .9, .04, { col: '#262c2e' }); if (q.chance(.5)) B(t + q.range(-1.2, 1.2), y + .16, .7, .5, .55, .4, { col: '#2f4a30' }); if (q.chance(.5)) B(t, y + 2.4, .2, 1.6, .1, .1, { col: q.pick(['#ffb060', '#8dffea', '#ff3fa0']), glow: 2.4 }); }
+    } }
     const sides = []; if (out.x > 0) sides.push([1, 0]); if (out.x < 0) sides.push([-1, 0]); if (out.z > 0) sides.push([0, 1]); if (out.z < 0) sides.push([0, -1]);
     for (const [ax, az] of sides) {
       const len = ax ? d : w, off = (ax ? w : d) / 2, yaw = Math.atan2(ax, az);
@@ -194,7 +204,7 @@ export class City {
           const s = Math.min(r.range(6, 17), h * .7), y = r.range(4 + s / 2, Math.max(4.2 + s / 2, Math.min(h - s / 2, 32))), i = r.int(0, 15), px = x + ax * (off + s / 8 + .25) + az * t, pz = z + az * (off + s / 8 + .25) + ax * t;
           const c = this.signs.add('t', i, px + Math.abs(az) * .17, y, pz + Math.abs(ax) * .17, ax ? 0 : Math.PI / 2, s, 1); this.signs.add('t', i, px - Math.abs(az) * .17, y, pz - Math.abs(ax) * .17, ax ? Math.PI : -Math.PI / 2, s, 1);
           this.put(0, px, y - s / 2, pz, ax ? s / 4 : .28, s, ax ? .28 : s / 4, { col: '#101018', detail: true }); this.light(px + ax * 3, pz + az * 3, c, 20, .85);
-        } else { const s = Math.min(r.range(5, 11), len * .8), y = r.range(5.2, Math.max(5.4, Math.min(h - 1.5, 13))), i = r.int(0, 31), tt = clamp(t, -len / 2 + s / 2, len / 2 - s / 2); const c = this.signs.add('w', i, x + ax * (off + .28) + az * tt, y, z + az * (off + .28) + ax * tt, yaw, s, 1); this.put(0, x + ax * (off + .11) + az * tt, y - s / 8, z + az * (off + .11) + ax * tt, ax ? .24 : s, s / 4, ax ? s : .24, { col: '#101018', detail: true }); this.light(x + ax * (off + 5) + az * tt, z + az * (off + 5) + ax * tt, c, 20, .9); }
+        } else { const s = Math.min(r.range(5, 11), len * .8), y = r.range(5.2, Math.max(5.4, Math.min(h - 1.5, 13))), i0 = r.int(0, 31), i = i0 === 16 ? 17 : i0, tt = clamp(t, -len / 2 + s / 2, len / 2 - s / 2); const c = this.signs.add('w', i, x + ax * (off + .28) + az * tt, y, z + az * (off + .28) + ax * tt, yaw, s, 1); this.put(0, x + ax * (off + .11) + az * tt, y - s / 8, z + az * (off + .11) + ax * tt, ax ? .24 : s, s / 4, ax ? s : .24, { col: '#101018', detail: true }); this.light(x + ax * (off + 5) + az * tt, z + az * (off + 5) + ax * tt, c, 20, .9); }
       }
     }
   }
@@ -207,7 +217,7 @@ export class City {
       this['d_' + dk](r, X, Z, D, i, j);
       if (r.chance(.3)) { const vx = X + r.pick([-33, 33]), vz = Z + r.range(-24, 24); this.vents.push([vx, 0, vz]); }
     }
-    this.bridges(r); this.marrow(); this.places(r); this.farCity(r); this.lanterns(r);
+    this.bridges(r); this.marrow(); this.places(r); this.farCity(r); this.lanterns(r); this.clutter();
   }
   d_lantern(r, X, Z, D) {
     const n = r.chance(.5) ? 3 : 2, L = 56 / n;
@@ -284,6 +294,20 @@ export class City {
   lanterns(r) { // strings of paper lanterns across the market streets
     this.strings = []; for (let i = -4; i <= 4; i++) for (let j = -1; j <= 5; j++) for (let k = 0; k < 3; k++) { if (!r.chance(.62)) continue; const z = j * CELL - 22 + k * 20 + r.range(-3, 3), x = i * CELL + 40; if (Math.abs(x) === 200) continue; const sh = r.range(8, 10.5), col = r.pick(['#ff4a3c', '#ffb02e', '#ff2f5a', '#5fe0c0']); this.strings.push([x, z, sh, col]); this.light(x, z, col, 15, .6); }
   }
+  // Everything a street collects: parked cars, vending machines, bins, crates, barriers, holo-signs and cables.
+  clutter() {
+    const r = rng(7171); this.parked = []; this.cables = []; for (let i = -13; i <= 13; i++) for (let j = -13; j <= 9; j++) { if (districtAt(i, j) === 'marrow') continue; const X = i * CELL, Z = j * CELL, D = DISTRICTS[districtAt(i, j)];
+      for (const s of [-1, 1]) for (let k = 0; k < 3; k++) if (r.chance(.42)) { const x = X + s * 34.1, z = Z - 18 + k * 18 + r.range(-3, 3); this.parked.push([x, z, r.chance(.5) ? 0 : Math.PI, r.int(0, 2)]); this.solid(x - 1, 0, z - 2.5, x + 1, 1.4, z + 2.5); }
+      for (let k = 0; k < 4; k++) { const ns = r.chance(.5), s = r.pick([-1, 1]), t = r.range(-25, 25), a = 29.2, x = X + (ns ? s * a : t), z = Z + (ns ? t : s * a), kind = r(), P = (st, ox, y, oz, w, h, d, o) => this.put(st, x + ox, y, z + oz, w, h, d, { detail: true, ...o });
+        if (kind < .26) { const c = r.pick(['#ff2f4f', '#8dffea', '#ffb02e', '#eaf4ff', '#ff3fa0']); P(0, 0, 0, 0, 1.05, 2.05, 1.05, { col: '#15191b', solid: true }); for (const q of [-1, 1]) { P(6, ns ? q * .53 : 0, .75, ns ? 0 : q * .53, ns ? .03 : .8, 1.05, ns ? .8 : .03, { col: c, glow: 1.3 }); for (let b = 0; b < 3; b++) P(0, ns ? q * .555 : 0, .95 + b * .3, ns ? 0 : q * .555, ns ? .02 : .78, .05, ns ? .78 : .02, { col: '#0a0c0d' }); } this.light(x, z, c, 9, .55); }
+        else if (kind < .5) { for (let b = 0; b < 3; b++) P(0, r.range(-.9, .9), 0, r.range(-.9, .9), .62, r.range(.85, 1.1), .62, { col: r.pick(['#23302c', '#2c2624', '#26292c']), cyl: true }); }
+        else if (kind < .72) { P(0, 0, 0, 0, 1.3, .9, 1, { col: '#3a2c1e' }); P(0, .2, .9, .05, .9, .7, .8, { col: '#30261c' }); P(0, 1.1, 0, .4, .8, .6, .8, { col: '#2b3336' }); }
+        else if (kind < .88) { P(0, 0, 0, 0, .9, 1.5, .6, { col: '#1d2427' }); P(6, 0, 1.2, 0, .62, .05, .63, { col: '#ffb02e', glow: 2.5 }); P(0, 0, 1.5, 0, .1, 4, .1, { col: '#14181a' }); }
+        else { P(0, 0, 0, 0, .09, 3.3, .09, { col: '#14181a' }); const n = r.int(0, 30), c = this.signs.add('w', n === 16 ? 17 : n, x, 3.55, z, ns ? 0 : Math.PI / 2, 2.6, .9); this.signs.add('w', n === 16 ? 17 : n, x, 3.55, z, ns ? Math.PI : -Math.PI / 2, 2.6, .9); this.light(x, z, c, 9, .4); } }
+      for (const s of [-1, 1]) for (const t of [-1, 1]) { this.put(0, X + s * 29.4, 0, Z + t * 29.4, .22, .9, .22, { col: '#1a1e20', detail: true }); this.put(6, X + s * 29.4, .78, Z + t * 29.4, .24, .07, .24, { col: D.hues[0], glow: 2, detail: true }); }
+      for (let k = 0; k < 3; k++) { const y = r.range(9, 24), t = r.range(-24, 24), ew = r.chance(.5); ew ? this.cables.push([X + 28, y, Z + t, X + 52, y + r.range(-3, 3), Z + t + r.range(-5, 5)]) : this.cables.push([X + t, y, Z + 28, X + t + r.range(-5, 5), y + r.range(-3, 3), Z + 52]); }
+    }
+  }
   farCity(r) { for (let k = 0; k < 220; k++) { const a = r() * TAU, d = r.range(1750, 2500), h = r.range(60, 420), w = r.range(50, 130); this.put(2, Math.cos(a) * d, -2, Math.sin(a) * d, w, h, w, { col: '#14131d', dens: .28, seed: r() }); } }
   // ---- Marrow Tower: a tuning fork as tall as the clouds, with the storm humming between its prongs ----
   marrow() {
@@ -332,6 +356,7 @@ export class City {
     this.signMesh = this.signs.build(); this.scene.add(this.signMesh);
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(7000, 7000).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: shared({}), vertexShader: 'varying vec3 vP;void main(){vP=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}', fragmentShader: GROUND_F }));
     this.ground.layers.set(NOMIRROR); this.scene.add(this.ground); this.scene.add(glowPoints(this.halos));
+    { const L = []; for (const [a, b, c, d, e, f] of this.cables) for (let k = 0; k < 8; k++) for (const q of [k / 8, (k + 1) / 8]) L.push(a + (d - a) * q, b + (e - b) * q - Math.sin(q * Math.PI) * 1.7, c + (f - c) * q); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(L, 3)); this.scene.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x040506 }))); }
     this.buildLanterns(); this.buildPlants(); this.buildSteam(); this.buildStorm();
   }
   bakeLight() {

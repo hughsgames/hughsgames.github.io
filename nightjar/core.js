@@ -135,10 +135,10 @@ export class Model {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     _m.compose(new THREE.Vector3(...at), _q.setFromEuler(_e.set(...rot)), new THREE.Vector3(...scale));
     g.applyMatrix4(_m); _c.set(color);
-    const P = g.attributes.position.array, N = g.attributes.normal.array;
+    const P = g.attributes.position.array, N = g.attributes.normal.array, K = g.attributes.vc?.array;
     for (let i = 0; i < P.length; i += 3) {
       this.p.push(P[i], P[i + 1], P[i + 2]); this.n.push(N[i], N[i + 1], N[i + 2]);
-      this.c.push(_c.r, _c.g, _c.b); this.g.push(glow); this.k.push(part); this.r.push(role);
+      K ? this.c.push(_c.r * K[i], _c.g * K[i + 1], _c.b * K[i + 2]) : this.c.push(_c.r, _c.g, _c.b); this.g.push(glow); this.k.push(part); this.r.push(role);
     }
     return this;
   }
